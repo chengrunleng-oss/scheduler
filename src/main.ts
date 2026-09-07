@@ -260,7 +260,7 @@ function updateWorkspaceStorageStatus(): void {
   els.chooseWorkspaceDirectory.title = directoryAction;
   els.chooseWorkspaceDirectory.setAttribute("aria-label", directoryAction);
   els.reauthorizeWorkspaceDirectory.hidden = directoryRecovery !== "permission" || !storedDirectoryHandle;
-  for (const control of [els.exportData, els.importData, els.importHistory, els.resetDemo, els.undoAction, els.redoAction]) {
+  for (const control of [els.exportData, els.importData, els.importHistory, els.undoAction, els.redoAction]) {
     control.disabled = !local;
     control.setAttribute("aria-disabled", String(!local));
   }

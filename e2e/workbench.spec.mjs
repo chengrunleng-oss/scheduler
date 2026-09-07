@@ -1819,8 +1819,12 @@ test("attachments persist blobs, preview text, and insert image references into 
     expect(archive.file(item.path)).not.toBeNull();
   }
 
-  await page.locator("#resetDemo").click();
-  await page.locator("#confirmOk").click();
+  // 前端已移除「重置为示例数据」入口；此处改由后端重置为示例工作区，再测导入恢复。
+  await page.evaluate(async () => {
+    await globalThis.__workspaceBackendForTests.saveWorkspaceIndex(globalThis.__createDefaultStateForTests?.());
+  });
+  await page.reload();
+  await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
   await page.locator("#importFile").setInputFiles(downloadPath);
   await expect(page.locator("#importCenterDialog")).toBeVisible();
   await expect(page.locator("#importSourceMeta")).toContainText("v6");
