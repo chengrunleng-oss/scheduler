@@ -689,6 +689,39 @@ test("worklog editor shows Markdown source while history renders compiled HTML (
   await expect(historyContent).not.toContainText("**");
 });
 
+test("history records provide an expand-all / collapse-all toggle (TEST-V09-011)", async ({ page }) => {
+  const iso = (offsetDays) => {
+    const now = new Date();
+    now.setDate(now.getDate() + offsetDays);
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  };
+  await page.evaluate(async ({ dates }) => {
+    for (let index = 0; index < dates.length; index += 1) {
+      await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(20)}`, progressPercent: 10 * index });
+    }
+  }, { dates: [iso(0), iso(-1), iso(-2)] });
+  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+
+  const button = page.locator("#historyExpandAll");
+  await expect(button).toBeVisible();
+  // TEST-V09-011：默认只展开当天(active)记录，因此未“全部展开”。
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await expect(button).toHaveAttribute("aria-label", "全部展开历史记录");
+
+  // 展开全部。
+  await button.click();
+  await expect(page.locator("#worklogHistory .worklog-history-item.expanded")).toHaveCount(3, { timeout: 5_000 });
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await expect(button).toHaveAttribute("aria-label", "全部收起历史记录");
+
+  // 收起全部：仅保留当天(active)记录展开。
+  await button.click();
+  await expect(page.locator("#worklogHistory .worklog-history-item.expanded .history-content")).toHaveCount(1, { timeout: 5_000 });
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+});
+
 test("image dropped into daily record is stored as an attachment reference and survives reload (TEST-V08-014b)", async ({ page }) => {
   await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();

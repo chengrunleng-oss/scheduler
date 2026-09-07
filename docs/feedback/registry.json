@@ -496,6 +496,19 @@
   ],
   "findings": [
     {
+      "id": "TEST-V09-011",
+      "severity": "P2",
+      "category": "worklog-history-compiled-preview",
+      "kind": "enhancement",
+      "title": "历史记录默认折叠，复盘既往工作记录时看不到编译后的 md",
+      "status": "open",
+      "evidence": ["历史记录条目默认折叠(grid-template-rows:0fr)，除当天(active)记录外不展开，复盘过去日期记录时看不到编译后的内容。", "渲染管线正确：本地后端复现(标题/表格/加粗/图片/PDF链接)均编译为 HTML；对悬空附件引用以占位兜底、不抛错。"],
+      "resolution": "历史记录区头部新增「全部展开/收起」记录开关(不影响整体区块折叠)，点击立即展开/收起全部条目并同步图标/title/aria；放大视图与单条展开/折叠均同步按钮状态。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：历史记录工作区不显示编译后的 md 文档；复现确认是默认折叠所致、并非渲染失败。" }
+      ]
+    },
+    {
       "id": "TEST-V08-001",
       "severity": "P0",
       "category": "priority-persistence-race",

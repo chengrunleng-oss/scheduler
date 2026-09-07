@@ -102,6 +102,7 @@
   line-height: 1.75;
 }
 .section-zoom[aria-pressed="true"] { color: var(--teal); border-color: var(--line-strong); background: var(--teal-soft); }
+.section-history-expand[aria-pressed="true"] { color: var(--teal); border-color: var(--line-strong); background: var(--teal-soft); }
 .section-zoom-icon { display: inline-flex; }
 
 /* TEST-V08-026：历史记录放大视图改为“左侧日期目录 + 右侧记录列表”布局。 */

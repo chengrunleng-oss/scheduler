@@ -268,6 +268,7 @@ export function createWorkspaceController(
 
   async function renderWorklogHistory(): Promise<void> {
     els.worklogHistory.replaceChildren();
+    updateHistoryExpandAllButton();
     if (!activeTaskId || !backend.available) {
       els.worklogHistory.append(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无工作记录" }));
       return;
@@ -279,6 +280,7 @@ export function createWorkspaceController(
     }
     const items = await Promise.all(records.map((record) => createHistoryItem(record)));
     for (const item of items) els.worklogHistory.append(item);
+    updateHistoryExpandAllButton();
   }
 
   async function createHistoryItem(record: WorkLog): Promise<HTMLElement> {
@@ -782,6 +784,7 @@ export function createWorkspaceController(
           toggle?.setAttribute("aria-label", labelText.replace(/^展开/, "收起"));
           if (item.dataset.worklogId) expandedWorklogIds.add(item.dataset.worklogId);
         }
+        updateHistoryExpandAllButton();
         populateHistoryZoomToc();
         refreshHistoryTocActive();
       }
@@ -789,6 +792,41 @@ export function createWorkspaceController(
     if (zoomedButton !== els.zoomHistory) els.historyZoomToc.hidden = true;
     refreshZoomButtons();
   }
+
+  // TEST-V09-011：历史记录「全部展开/收起」记录开关（不影响整体区块折叠）。
+  function updateHistoryExpandAllButton(): void {
+    const items = [...els.worklogHistory.querySelectorAll<HTMLElement>(".worklog-history-item")];
+    const allExpanded = items.length > 0 && items.every((item) => item.classList.contains("expanded"));
+    els.historyExpandAll.querySelector("svg")?.remove();
+    const glyph = icon(allExpanded ? "ChevronsUp" : "ChevronsDown", 16);
+    glyph.dataset.expandGlyph = allExpanded ? "collapse" : "expand";
+    els.historyExpandAll.prepend(glyph);
+    els.historyExpandAll.title = allExpanded ? "全部收起历史记录" : "全部展开历史记录";
+    els.historyExpandAll.setAttribute("aria-label", allExpanded ? "全部收起历史记录" : "全部展开历史记录");
+    els.historyExpandAll.setAttribute("aria-pressed", String(allExpanded));
+  }
+  function setHistoryExpandAll(expand: boolean): void {
+    for (const item of els.worklogHistory.querySelectorAll<HTMLElement>(".worklog-history-item")) {
+      const id = item.dataset.worklogId ?? "";
+      const isActive = id === activeWorkLogId;
+      const expanded = expand || isActive;
+      item.classList.toggle("expanded", expanded);
+      const toggle = item.querySelector<HTMLButtonElement>("button[data-worklog-action='toggle']");
+      if (toggle) {
+        toggle.setAttribute("aria-expanded", String(expanded));
+        const label = toggle.getAttribute("aria-label") ?? "";
+        toggle.setAttribute("aria-label", label.replace(/^(展开|收起)/, expanded ? "收起" : "展开"));
+      }
+      if (expand) expandedWorklogIds.add(id);
+      else if (!isActive) expandedWorklogIds.delete(id);
+    }
+    updateHistoryExpandAllButton();
+  }
+  els.historyExpandAll.addEventListener("click", () => {
+    const items = [...els.worklogHistory.querySelectorAll<HTMLElement>(".worklog-history-item")];
+    const allExpanded = items.length > 0 && items.every((item) => item.classList.contains("expanded"));
+    setHistoryExpandAll(!allExpanded);
+  });
 
   // TEST-V08-026：历史记录放大视图的左侧日期目录；点击条目丝滑滚动到对应记录。
   function populateHistoryZoomToc(): void {
@@ -955,6 +993,7 @@ export function createWorkspaceController(
       else expandedWorklogIds.delete(item.dataset.worklogId ?? "");
       // TEST-V08-045：放大视图内折叠/展开会改变条目高度，同步刷新目录高亮。
       if (zoomedButton === els.zoomHistory) refreshHistoryTocActive();
+      updateHistoryExpandAllButton();
       if (expanded && button.dataset.worklogId !== activeWorkLogId) await changeWorkDate(button.dataset.workDate, false, button.dataset.worklogId);
       return;
     }
