@@ -389,12 +389,16 @@ export function createDragAndDrop(
                   collapseTemporaryFolders(null);
                   return;
                 }
-                // 已处理任务：拖到文件夹=移动(保留状态)；拖到任务行=不改变状态（不再自动恢复为待办）。
+                // 已处理任务：拖到文件夹=移动(保留状态)；拖到待办(active)任务行=恢复为待办；拖到已处理行=保持不变。
                 if (task && (task.status === "completed" || task.status === "discarded")) {
                   if (target?.kind === "folder-target") {
                     const folderId = String(target.folderId ?? "root") === "root" ? null : String(target.folderId ?? "");
                     store.dispatch({ type: "move-handled-task", id: taskId, folderId });
                     announce(`已将“${task.title}”移动。`);
+                  } else if (target?.kind === "task-target" && targetTask && targetTask.status === "active") {
+                    store.dispatch({ type: "move-handled-task", id: taskId, folderId: targetTask.folderId ?? null });
+                    store.dispatch({ type: "restore-task", id: taskId });
+                    announce(`已恢复“${task.title}”为待办。`);
                   }
                   collapseTemporaryFolders(null);
                   return;
