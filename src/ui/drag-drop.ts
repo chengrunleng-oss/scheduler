@@ -381,17 +381,20 @@ export function createDragAndDrop(
                   return;
                 }
                 const task = store.getState().tasks.find((item) => item.id === taskId);
-                // TEST-V09-010：已处理(completed/discarded)任务——拖到文件夹=移动(保留状态)；拖到待办行=恢复为待办。
+                const targetTask = target && target.kind === "task-target" ? store.getState().tasks.find((item) => item.id === String(target.targetId ?? "")) : null;
+                // TEST-V09-010（修正）：活动任务拖到已完成/不再需要条目上 → 自动标记为已完成。
+                if (task && task.status === "active" && targetTask && (targetTask.status === "completed" || targetTask.status === "discarded")) {
+                  store.dispatch({ type: "start-task-resolution", id: taskId, targetStatus: "completed" });
+                  announce(`“${task.title}”已标记为已完成，8 秒内可以撤销。`);
+                  collapseTemporaryFolders(null);
+                  return;
+                }
+                // 已处理任务：拖到文件夹=移动(保留状态)；拖到任务行=不改变状态（不再自动恢复为待办）。
                 if (task && (task.status === "completed" || task.status === "discarded")) {
                   if (target?.kind === "folder-target") {
                     const folderId = String(target.folderId ?? "root") === "root" ? null : String(target.folderId ?? "");
                     store.dispatch({ type: "move-handled-task", id: taskId, folderId });
                     announce(`已将“${task.title}”移动。`);
-                  } else if (target?.kind === "task-target") {
-                    const targetTask = store.getState().tasks.find((item) => item.id === String(target.targetId ?? ""));
-                    if (targetTask?.folderId) store.dispatch({ type: "move-handled-task", id: taskId, folderId: targetTask.folderId });
-                    store.dispatch({ type: "restore-task", id: taskId });
-                    announce(`已恢复“${task.title}”为待办。`);
                   }
                   collapseTemporaryFolders(null);
                   return;
