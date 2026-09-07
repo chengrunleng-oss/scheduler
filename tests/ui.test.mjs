@@ -368,7 +368,7 @@ test("attachments accept drag-and-drop upload and can reveal the task folder (TE
   assert.match(workspace, /dragenter/);
   assert.match(workspace, /dragleave/);
   assert.match(workspace, /"drop"/);
-  assert.match(workspace, /dataTransfer\?\.files/);
+  assert.match(workspace, /collectDroppedFiles/); // TEST-V09-012：拖拽文件/文件夹统一经此收集
   assert.match(workspace, /dropEffect = "copy"/);
   assert.match(workspace, /drag-over/);
   assert.match(workspace, /uploadAttachments/);

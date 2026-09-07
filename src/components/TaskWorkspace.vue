@@ -46,8 +46,9 @@
         <input id="attachmentFile" class="file-input" type="file" multiple />
         <input id="descriptionImportFile" class="file-input" type="file" accept="text/markdown,text/plain,.md,.markdown,.txt" />
         <input id="worklogImportFile" class="file-input" type="file" accept="text/markdown,text/plain,application/json,text/csv,.md,.markdown,.txt,.json,.csv,.log" />
+        <input id="attachmentFolder" class="file-input" type="file" webkitdirectory multiple />
         <div class="attachment-toolbar">
-          <button id="addAttachment" class="button primary" type="button"><i data-lucide="paperclip"></i><span>添加附件</span></button>
+          <button id="addAttachment" class="button primary" type="button"><i data-lucide="paperclip"></i><span>添加附件</span></button><button id="uploadFolder" class="button secondary" type="button"><i data-lucide="folder-plus"></i><span>上传文件夹</span></button>
           <button id="openTaskFolder" class="button secondary" type="button"><i data-lucide="folder-open"></i><span>打开任务文件夹</span></button>
           <button id="importDescription" class="button secondary" type="button"><i data-lucide="file-input"></i><span>导入长期描述</span></button>
           <button id="importWorklog" class="button secondary" type="button"><i data-lucide="notebook-tabs"></i><span>导入每日记录</span></button>

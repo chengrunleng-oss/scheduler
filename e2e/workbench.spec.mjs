@@ -722,6 +722,32 @@ test("history records provide an expand-all / collapse-all toggle (TEST-V09-011)
   await expect(button).toHaveAttribute("aria-pressed", "false");
 });
 
+test("picking a folder uploads each contained file as an attachment with its relative path (TEST-V09-012)", async ({ page }) => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "task-workbench-upload-"));
+  await mkdir(join(dir, "sub", "deep"), { recursive: true });
+  await writeFile(join(dir, "readme.md"), "# hi\n");
+  await writeFile(join(dir, "data.txt"), "hello\n");
+  await writeFile(join(dir, "sub", "a.png"), "png-bytes");
+  await writeFile(join(dir, "sub", "deep", "b.log"), "log-bytes");
+  try {
+    await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+    await page.locator("#attachmentsTab").click();
+    await expect(page.locator("#attachmentList")).toBeVisible();
+    await page.locator("#attachmentFolder").setInputFiles(dir);
+    await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(4);
+    const names = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).map((meta) => meta.name));
+    expect(names.some((name) => /sub\/deep\/b\.log$/.test(name))).toBeTruthy();
+    expect(names.some((name) => name.endsWith("readme.md"))).toBeTruthy();
+    expect(names.some((name) => name.includes("sub/a.png"))).toBeTruthy();
+    await expect(page.locator("#uploadFolder")).toBeVisible();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("image dropped into daily record is stored as an attachment reference and survives reload (TEST-V08-014b)", async ({ page }) => {
   await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();

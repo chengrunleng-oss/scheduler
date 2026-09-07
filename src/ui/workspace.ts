@@ -1012,6 +1012,13 @@ export function createWorkspaceController(
     }
   });
   els.addAttachment.addEventListener("click", () => els.attachmentFile.click());
+  // TEST-V09-012：上传文件夹（同一套入库流程，保留相对路径作为附件名）。
+  els.uploadFolder.addEventListener("click", () => els.attachmentFolder.click());
+  els.attachmentFolder.addEventListener("change", async () => {
+    const files = Array.from(els.attachmentFolder.files ?? []);
+    els.attachmentFolder.value = "";
+    await uploadAttachments(files.map((file) => makePathFile(file, file.webkitRelativePath || file.name)));
+  });
   els.importDescription.addEventListener("click", () => els.descriptionImportFile.click());
   els.importWorklog.addEventListener("click", () => els.worklogImportFile.click());
   // TEST-V08-019：文件选择器与拖拽共用同一套入库流程（20 MB 限制、逐项错误提示、刷新列表与空间）。
@@ -1032,6 +1039,45 @@ export function createWorkspaceController(
     if (uploaded) dialogs.toast(`已添加 ${uploaded} 个附件。`);
     for (const message of errors.slice(0, 3)) dialogs.toast(message);
     return uploaded;
+  }
+  // TEST-V09-012：拖拽支持文件夹——递归收集目录内全部文件，并以相对路径作为附件名。
+  async function collectDroppedFiles(event: DragEvent): Promise<File[]> {
+    const dt = event.dataTransfer;
+    if (!dt) return [];
+    const items = dt.items ? Array.from(dt.items) : [];
+    if (items.length) {
+      const out: File[] = [];
+      for (const item of items) {
+        if (item.kind !== "file") continue;
+        const file = item.getAsFile();
+        const entry = (item as DataTransferItem & { webkitGetAsEntry?: () => FileSystemEntry | null }).webkitGetAsEntry?.() ?? null;
+        if (file) out.push(file);
+        else if (entry) out.push(...await filesFromEntry(entry));
+      }
+      if (out.length) return out;
+    }
+    return Array.from(dt.files ?? []);
+  }
+  async function filesFromEntry(entry: FileSystemEntry): Promise<File[]> {
+    const out: File[] = [];
+    if (entry.isFile) {
+      const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject));
+      out.push(makePathFile(file, entry.fullPath.replace(/^\//, "")));
+    } else if (entry.isDirectory) {
+      const reader = (entry as FileSystemDirectoryEntry).createReader();
+      let batch = await readAllDirectoryEntries(reader);
+      while (batch.length) {
+        for (const child of batch) out.push(...await filesFromEntry(child));
+        batch = await readAllDirectoryEntries(reader);
+      }
+    }
+    return out;
+  }
+  function readAllDirectoryEntries(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
+    return new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+  }
+  function makePathFile(file: File, relativePath: string): File {
+    return new File([file], relativePath || file.name, { type: file.type, lastModified: file.lastModified });
   }
   function wireAttachmentDropZone(): void {
     const panel = els.attachmentsPanel;
@@ -1057,7 +1103,7 @@ export function createWorkspaceController(
       dragDepth = 0;
       panel.classList.remove("drag-over");
       if (!activeTaskId) return;
-      await uploadAttachments(Array.from(event.dataTransfer?.files ?? []));
+      await uploadAttachments(await collectDroppedFiles(event));
     });
   }
   wireAttachmentDropZone();
@@ -1073,16 +1119,16 @@ export function createWorkspaceController(
       const handledElsewhere = Boolean(target?.closest?.("#attachmentsPanel") || target?.closest?.(".markdown-editor"));
       event.dataTransfer.dropEffect = handledElsewhere || activeTaskId ? "copy" : "none";
     });
-    window.addEventListener("drop", (event) => {
+    window.addEventListener("drop", async (event) => {
       if (!(event instanceof DragEvent) || !hasFiles(event)) return;
       event.preventDefault();
       const target = event.target as HTMLElement | null;
       if (target?.closest?.("#attachmentsPanel") || target?.closest?.(".markdown-editor")) return; // 面板与编辑器自行处理
-      const files = Array.from(event.dataTransfer?.files ?? []);
       if (!activeTaskId) {
         dialogs.toast("先选中一个任务，再把文件拖进来上传为附件。");
         return;
       }
+      const files = await collectDroppedFiles(event);
       void uploadAttachments(files);
     });
   }

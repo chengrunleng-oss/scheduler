@@ -496,6 +496,19 @@
   ],
   "findings": [
     {
+      "id": "TEST-V09-012",
+      "severity": "P2",
+      "category": "folder-attachment-upload",
+      "kind": "enhancement",
+      "title": "无法把整个文件夹作为附件上传",
+      "status": "open",
+      "evidence": ["附件上传只接受单个文件：选择器/拖拽均走 flat File[]（input.files / dataTransfer.files），文件夹会被忽略。", "后端按单文件存储(attachment id + safeName 落盘)，带相对路径的 name 会被 safeName 消毒，安全。"],
+      "resolution": "附件区新增「上传文件夹」(webkitdirectory 输入)并按目录递归收集文件(webkitGetAsEntry)，每个文件以相对路径为附件名入库；拖拽文件/文件夹复用同一收集逻辑(getAsFile 优先、目录递归)。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：没有办法上传文件夹来作为附件吗；实现文件夹选择+拖拽递归。" }
+      ]
+    },
+    {
       "id": "TEST-V09-011",
       "severity": "P2",
       "category": "worklog-history-compiled-preview",
