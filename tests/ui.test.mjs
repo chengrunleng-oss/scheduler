@@ -373,7 +373,7 @@ test("attachments accept drag-and-drop upload and can reveal the task folder (TE
   assert.match(workspace, /drag-over/);
   assert.match(workspace, /uploadAttachments/);
   assert.match(workspace, /MAX_ATTACHMENT_BYTES/);
-  assert.match(workspace, /putAttachment\(activeTaskId, file\)/);
+  assert.match(workspace, /putAttachment\(activeTaskId, file, undefined, .*\.__folder/);
   assert.match(workspace, /revealTaskDirectory/);
   assert.match(workspace, /backend\.revealTaskDirectory/);
   assert.match(workspaceBackend, /revealTaskDirectory\?\(taskId: string\): Promise<boolean>/);

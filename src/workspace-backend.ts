@@ -99,7 +99,7 @@ export interface WorkspaceBackend {
   restoreWorkLog(record: WorkLog): Promise<void>;
 
   listAttachments(taskId: string): Promise<AttachmentMeta[]>;
-  putAttachment(taskId: string, file: File, now?: number): Promise<AttachmentMeta>;
+  putAttachment(taskId: string, file: File, now?: number, folder?: string): Promise<AttachmentMeta>;
   readAttachment(id: string): Promise<Blob | null>;
   saveAttachment(id: string, content: Blob): Promise<void>;
   renameAttachment(id: string, name: string): Promise<void>;

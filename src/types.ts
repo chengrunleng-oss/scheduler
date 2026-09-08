@@ -123,6 +123,8 @@ export interface AttachmentMeta {
   lastModified: number;
   kind: AttachmentKind;
   createdAt: number;
+  // TEST-V09-014：附件所属相对目录路径（"a/b"，空=根目录），用于嵌套文件夹存储。
+  folder?: string;
   contentHash?: string;
 }
 

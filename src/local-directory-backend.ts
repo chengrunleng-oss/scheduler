@@ -423,7 +423,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     return [...taskFile.attachments].sort((a, b) => b.createdAt - a.createdAt || a.name.localeCompare(b.name));
   }
 
-  async putAttachment(taskId: string, file: File, now = Date.now()): Promise<AttachmentMeta> {
+  async putAttachment(taskId: string, file: File, now = Date.now(), folder = ""): Promise<AttachmentMeta> {
     if (file.size > MAX_ATTACHMENT_BYTES) throw new Error("单个附件不能超过 20 MB。");
     const taskDirectory = await this.getTaskDirectory(taskId);
     const id = createId("attachment", now);
@@ -436,12 +436,14 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       lastModified: file.lastModified || now,
       kind: detectAttachmentKind(file.name, file.type),
       createdAt: now,
+      folder,
     };
     await this.enqueueWrite(async () => {
       const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
       this.assertTaskRevision(taskFile);
       const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
-      await writeVerifiedBlob(attachments, attachmentFileName(meta), file);
+      const attachmentDir = await attachmentDirectory(attachments, meta.folder);
+      await writeVerifiedBlob(attachmentDir, attachmentFileName(meta), file);
       const hash = await hashBlob(file);
       meta.contentHash = hash;
       ensureContentHashes(taskFile).attachments[meta.id] = hash;
@@ -457,7 +459,8 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     if (!located) return null;
     const attachments = await located.taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
     try {
-      const blob = await (await attachments.getFileHandle(attachmentFileName(located.meta))).getFile();
+      const attachmentDir = await attachmentDirectory(attachments, located.meta.folder);
+      const blob = await (await attachmentDir.getFileHandle(attachmentFileName(located.meta))).getFile();
       this.expectedContentHashes.set(attachmentHashKey(id), await hashBlob(blob));
       return blob;
     } catch (error) {
@@ -474,7 +477,8 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       this.assertTaskRevision(located.taskFile);
       const attachments = await located.taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
       await this.assertAttachmentUnchanged(attachments, located.meta, located.taskFile);
-      await writeVerifiedBlob(attachments, attachmentFileName(located.meta), content);
+      const attachmentDir = await attachmentDirectory(attachments, located.meta.folder);
+      await writeVerifiedBlob(attachmentDir, attachmentFileName(located.meta), content);
       const hash = await hashBlob(content);
       const nextMeta = { ...located.meta, size: content.size, type: content.type || located.meta.type, contentHash: hash };
       ensureContentHashes(located.taskFile).attachments[id] = hash;
@@ -491,13 +495,14 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     if (!located) throw new Error("找不到要重命名的附件。");
     await this.enqueueWrite(async () => {
       const attachments = await located.taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
+      const attachmentDir = await attachmentDirectory(attachments, located.meta.folder);
       const sourceName = attachmentFileName(located.meta);
       this.assertTaskRevision(located.taskFile);
       await this.assertAttachmentUnchanged(attachments, located.meta, located.taskFile);
-      const blob = await (await attachments.getFileHandle(sourceName)).getFile();
+      const blob = await (await attachmentDir.getFileHandle(sourceName)).getFile();
       const nextMeta = { ...located.meta, name: normalized, kind: detectAttachmentKind(normalized, located.meta.type) };
-      await writeVerifiedBlob(attachments, attachmentFileName(nextMeta), blob);
-      if (sourceName !== attachmentFileName(nextMeta)) await removeIfExists(attachments, sourceName);
+      await writeVerifiedBlob(attachmentDir, attachmentFileName(nextMeta), blob);
+      if (sourceName !== attachmentFileName(nextMeta)) await removeIfExists(attachmentDir, sourceName);
       located.taskFile.attachments = located.taskFile.attachments.map((item) => item.id === id ? nextMeta : item);
       await this.writeTaskFile(located.taskDirectory, located.taskFile);
     });
@@ -510,7 +515,8 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       const attachments = await located.taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
       this.assertTaskRevision(located.taskFile);
       await this.assertAttachmentUnchanged(attachments, located.meta, located.taskFile);
-      await removeIfExists(attachments, attachmentFileName(located.meta));
+      const attachmentDir = await attachmentDirectory(attachments, located.meta.folder);
+      await removeIfExists(attachmentDir, attachmentFileName(located.meta));
       delete ensureContentHashes(located.taskFile).attachments[id];
       this.expectedContentHashes.delete(attachmentHashKey(id));
       located.taskFile.attachments = located.taskFile.attachments.filter((item) => item.id !== id);
@@ -665,7 +671,8 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
         await this.enqueueWrite(async () => {
           const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
           const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
-          await writeVerifiedBlob(attachments, attachmentFileName(meta), blob);
+          const attachmentDir = await attachmentDirectory(attachments, meta.folder);
+          await writeVerifiedBlob(attachmentDir, attachmentFileName(meta), blob);
           const hash = await hashBlob(blob);
           ensureContentHashes(taskFile).attachments[meta.id] = hash;
           this.expectedContentHashes.set(attachmentHashKey(meta.id), hash);
@@ -886,7 +893,8 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       if (!expected) throw new Error(`附件 ${meta.name} 缺少内容。`);
       const taskDirectory = await tasksDirectory.getDirectoryHandle(safeId(meta.taskId));
       const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY);
-      const actual = await (await attachments.getFileHandle(attachmentFileName(meta))).getFile();
+      const attachmentDir = await attachmentDirectory(attachments, meta.folder);
+      const actual = await (await attachmentDir.getFileHandle(attachmentFileName(meta))).getFile();
       if (await hashBlob(actual) !== await hashBlob(expected)) throw new Error(`附件 ${meta.name} 校验失败。`);
     }
   }
@@ -914,7 +922,8 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   ): Promise<void> {
     let blob: Blob;
     try {
-      blob = await (await attachments.getFileHandle(attachmentFileName(meta))).getFile();
+      const attachmentDir = await attachmentDirectory(attachments, meta.folder);
+      blob = await (await attachmentDir.getFileHandle(attachmentFileName(meta))).getFile();
     } catch (error) {
       if (isNotFound(error)) {
         throw new WorkspaceConflictError("本地附件已被移动或删除，未覆盖外部变更。", {
@@ -1172,6 +1181,14 @@ function shortStableHash(value: string): string {
   let hash = 2166136261;
   for (let index = 0; index < value.length; index += 1) { hash ^= value.charCodeAt(index); hash = Math.imul(hash, 16777619); }
   return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+async function attachmentDirectory(base: FileSystemDirectoryHandle, folder: string | undefined): Promise<FileSystemDirectoryHandle> {
+  let dir = base;
+  for (const part of (folder ?? "").split("/").filter(Boolean)) {
+    dir = await dir.getDirectoryHandle(part, { create: true });
+  }
+  return dir;
 }
 
 function attachmentFileName(meta: AttachmentMeta): string {

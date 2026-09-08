@@ -496,6 +496,19 @@
   ],
   "findings": [
     {
+      "id": "TEST-V09-014",
+      "severity": "P2",
+      "category": "folder-nested-storage",
+      "kind": "enhancement",
+      "title": "上传文件夹会拆散结构，需按原层级嵌套存储并以树状展示",
+      "status": "open",
+      "evidence": ["之前文件夹上传把每个文件压平成单个附件，破坏原目录结构。", "AttachmentMeta 无目录字段；attachmentFileName 把路径消毒为单文件名。"],
+      "resolution": "附件模型新增 folder 相对目录路径：putAttachment/read/save/rename/delete/导入导出/校验均按 folder 解析嵌套目录(attachments/<folder>/...，safeName 仅作用于文件名基名)；面板按 folder 分组渲染可折叠树状展示。上传文件夹(如 hbdds)存为 attachments/hbdds/__pycache__/... 层级保留。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户选择「真·嵌套文件夹存储」；实现嵌套目录存储 + 树状展示。" }
+      ]
+    },
+    {
       "id": "TEST-V09-013",
       "severity": "P2",
       "category": "editor-folder-drop",
