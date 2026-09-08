@@ -218,7 +218,9 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
         if (item.kind !== "file") continue;
         const file = item.getAsFile();
         const entry = (item as DataTransferItem & { webkitGetAsEntry?: () => FileSystemEntry | null }).webkitGetAsEntry?.() ?? null;
-        if (file) out.push(file);
+        // TEST-V09-013：目录一律递归收集（避免把 getAsFile 返回的、以文件夹命名的不可读伪文件当文件入库），非目录才用 getAsFile。
+        if (entry?.isDirectory) out.push(...await filesFromEntry(entry));
+        else if (file) out.push(file);
         else if (entry) out.push(...await filesFromEntry(entry));
       }
       if (out.length) return out;

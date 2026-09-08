@@ -751,7 +751,7 @@ test("picking a folder uploads each contained file as an attachment with its rel
   }
 });
 
-test("dropping a folder into the markdown editor uploads its files, not a broken entry (TEST-V09-013)", async ({ page }) => {
+test("dropping a folder into the markdown editor uploads its files via directory recursion, not a pseudo-file (TEST-V09-013)", async ({ page }) => {
   await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
@@ -768,7 +768,8 @@ test("dropping a folder into the markdown editor uploads its files, not a broken
     const origGetAsFile = DataTransferItem.prototype.getAsFile;
     const origWebkit = DataTransferItem.prototype.webkitGetAsEntry;
     let folderActive = true;
-    DataTransferItem.prototype.getAsFile = function () { if (folderActive) return null; return origGetAsFile.call(this); };
+    // 模拟真实场景：getAsFile 返回以文件夹名命名的不可读伪文件，但 webkitGetAsEntry 是目录；应递归收集目录内文件而非把伪文件入库。
+    DataTransferItem.prototype.getAsFile = function () { if (folderActive) return new File(["x"], "hbdds"); return origGetAsFile.call(this); };
     DataTransferItem.prototype.webkitGetAsEntry = function () { if (folderActive) return folderEntry; return origWebkit ? origWebkit.call(this) : null; };
     const dt = new DataTransfer();
     dt.items.add(new File(["x"], "ignored.png", { type: "image/png" }));
@@ -781,6 +782,7 @@ test("dropping a folder into the markdown editor uploads its files, not a broken
   const names = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).map((meta) => meta.name));
   expect(names.some((name) => name.endsWith("a.txt"))).toBeTruthy();
   expect(names.some((name) => name.includes("b.png"))).toBeTruthy();
+  expect(names.some((name) => name === "hbdds")).toBeFalsy();
 });
 
 test("image dropped into daily record is stored as an attachment reference and survives reload (TEST-V08-014b)", async ({ page }) => {
