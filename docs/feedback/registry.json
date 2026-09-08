@@ -496,6 +496,19 @@
   ],
   "findings": [
     {
+      "id": "TEST-V09-013",
+      "severity": "P2",
+      "category": "editor-folder-drop",
+      "kind": "enhancement",
+      "title": "整个文件夹拖入编辑器报「文件入库失败：file not found」",
+      "status": "open",
+      "evidence": ["编辑器 onDrop 用 dataTransfer.files，文件夹会被当成不可读的目录条目传给 putAttachment，浏览器文件系统访问据此抛 NotFoundError(「A requested file or directory could not be found」)。"],
+      "resolution": "编辑器拖拽改为递归收集目录内全部文件(webkitGetAsEntry)并以相对路径命名，再交 uploadFiles 入库；单文件拖拽仍走 getAsFile。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户确认：整个文件夹拖入编辑器报「文件 hbdds 入库失败：file not found」。" }
+      ]
+    },
+    {
       "id": "TEST-V09-012",
       "severity": "P2",
       "category": "folder-attachment-upload",

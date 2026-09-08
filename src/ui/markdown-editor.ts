@@ -207,6 +207,45 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   // 拖放/粘贴文件入库：监听绑定在编辑器宿主上，覆盖工具栏、源码与预览整块区域，
   // 而不是只覆盖 textarea；dragover 必须 preventDefault，浏览器才会把从资源管理器
   // 拖入的文件交给页面处理。
+  // TEST-V09-013：编辑器拖拽支持文件夹——递归收集目录内全部文件（相对路径命名），避免把不可读的目录条目当文件入库导致 NotFoundError。
+  async function collectDroppedFiles(event: DragEvent): Promise<File[]> {
+    const dt = event.dataTransfer;
+    if (!dt) return [];
+    const items = dt.items ? Array.from(dt.items) : [];
+    if (items.length) {
+      const out: File[] = [];
+      for (const item of items) {
+        if (item.kind !== "file") continue;
+        const file = item.getAsFile();
+        const entry = (item as DataTransferItem & { webkitGetAsEntry?: () => FileSystemEntry | null }).webkitGetAsEntry?.() ?? null;
+        if (file) out.push(file);
+        else if (entry) out.push(...await filesFromEntry(entry));
+      }
+      if (out.length) return out;
+    }
+    return Array.from(dt.files ?? []);
+  }
+  async function filesFromEntry(entry: FileSystemEntry): Promise<File[]> {
+    const out: File[] = [];
+    if (entry.isFile) {
+      const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject));
+      out.push(makePathFile(file, entry.fullPath.replace(/^\//, "")));
+    } else if (entry.isDirectory) {
+      const reader = (entry as FileSystemDirectoryEntry).createReader();
+      let batch = await readAllDirectoryEntries(reader);
+      while (batch.length) {
+        for (const child of batch) out.push(...await filesFromEntry(child));
+        batch = await readAllDirectoryEntries(reader);
+      }
+    }
+    return out;
+  }
+  function readAllDirectoryEntries(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
+    return new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+  }
+  function makePathFile(file: File, relativePath: string): File {
+    return new File([file], relativePath || file.name, { type: file.type, lastModified: file.lastModified });
+  }
   const acceptsFiles = (transfer: DataTransfer | null | undefined): boolean => {
     if (!options.uploadFiles || readonly || !transfer) return false;
     return [...transfer.items].some((item) => item.kind === "file");
@@ -226,12 +265,12 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
     dragDepth = Math.max(0, dragDepth - 1);
     if (dragDepth === 0) shell.classList.remove("drag-active");
   };
-  const onDrop = (event: DragEvent) => {
+  const onDrop = async (event: DragEvent) => {
     dragDepth = 0;
     shell.classList.remove("drag-active");
     if (!acceptsFiles(event.dataTransfer)) return;
     event.preventDefault();
-    const files = [...(event.dataTransfer?.files ?? [])];
+    const files = await collectDroppedFiles(event);
     if (files.length) void ingestFiles(files);
   };
   const onPaste = (event: ClipboardEvent) => {

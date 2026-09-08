@@ -751,6 +751,38 @@ test("picking a folder uploads each contained file as an attachment with its rel
   }
 });
 
+test("dropping a folder into the markdown editor uploads its files, not a broken entry (TEST-V09-013)", async ({ page }) => {
+  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  // 合成一个文件夹 drop：把 DataTransferItem 的 getAsFile/webkitGetAsEntry 替换为"目录条目"以便复现真实拖文件夹。
+  await page.evaluate(() => {
+    const fileA = new File(["aaa"], "a.txt", { type: "text/plain" });
+    const fileB = new File(["bbb"], "b.png", { type: "image/png" });
+    const entryA = { isFile: true, isDirectory: false, fullPath: "/folder/a.txt", file: (ok) => ok(fileA) };
+    const entryB = { isFile: true, isDirectory: false, fullPath: "/folder/sub/b.png", file: (ok) => ok(fileB) };
+    const folderEntry = {
+      isFile: false, isDirectory: true, fullPath: "/folder",
+      createReader: () => { let read = 0; return { readEntries: (ok) => { if (read === 0) { read += 1; ok([entryA, entryB]); } else ok([]); } }; },
+    };
+    const origGetAsFile = DataTransferItem.prototype.getAsFile;
+    const origWebkit = DataTransferItem.prototype.webkitGetAsEntry;
+    let folderActive = true;
+    DataTransferItem.prototype.getAsFile = function () { if (folderActive) return null; return origGetAsFile.call(this); };
+    DataTransferItem.prototype.webkitGetAsEntry = function () { if (folderActive) return folderEntry; return origWebkit ? origWebkit.call(this) : null; };
+    const dt = new DataTransfer();
+    dt.items.add(new File(["x"], "ignored.png", { type: "image/png" }));
+    folderActive = true;
+    document.querySelector("#worklogEditor").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    DataTransferItem.prototype.getAsFile = origGetAsFile;
+    DataTransferItem.prototype.webkitGetAsEntry = origWebkit;
+  });
+  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(2);
+  const names = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).map((meta) => meta.name));
+  expect(names.some((name) => name.endsWith("a.txt"))).toBeTruthy();
+  expect(names.some((name) => name.includes("b.png"))).toBeTruthy();
+});
+
 test("image dropped into daily record is stored as an attachment reference and survives reload (TEST-V08-014b)", async ({ page }) => {
   await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
