@@ -185,7 +185,7 @@ test("folder headings toggle on the whole row while inner actions stay independe
 test("workspace-open keeps a mirrored header and animates the wide layout in", () => {
   assert.match(css, /\.app-shell\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(0,\s*1fr\) 0px;\s*transition:\s*grid-template-columns/s);
   assert.match(css, /\.app-shell\.workspace-open\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(500px,\s*1fr\) clamp\(480px,\s*var\(--workspace-width, 620px\),\s*680px\)/s);
-  assert.match(css, /\.app-shell\.workspace-open \.list-head\s*\{[^}]*display:\s*grid[^}]*grid-template-areas:\s*"title actions actions" "meta priority date"/s);
+  assert.match(css, /\.app-shell\.workspace-open \.list-head\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto\s*auto\s*auto/s);
   assert.match(css, /\.app-shell\.workspace-open \.detail-panel\s*\{[^}]*animation:\s*workspace-panel-in/s);
   assert.doesNotMatch(css, /\.app-shell\.workspace-open \.list-head\s*\{\s*display:\s*none/);
 });

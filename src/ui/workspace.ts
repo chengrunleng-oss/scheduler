@@ -582,6 +582,16 @@ export function createWorkspaceController(
   }
 
   // 编辑器内拖入/粘贴的文件自动入库为附件，并返回插入光标处的 Markdown 引用片段。
+  // TEST-V09-012：把浏览器本地文件系统常见错误翻译成可操作提示（文件被移动/删除/位于不可访问路径或目录权限失效）。
+  function uploadErrorHint(error: unknown): string {
+    if (error instanceof DOMException && error.name === "NotFoundError") {
+      return "无法读取或写入该文件：它可能已被移动/删除、位于不可访问的路径/网络位置，或本地目录权限已失效。请打开任务文件夹确认文件仍在后重试。";
+    }
+    if (error instanceof DOMException && error.name === "NotAllowedError") {
+      return "没有读写权限：请重新授权本地目录后重试。";
+    }
+    return error instanceof Error ? error.message : String(error);
+  }
   async function uploadEditorFiles(files: File[]): Promise<string | null> {
     const task = currentTask();
     if (!task || !backend.available) return null;
@@ -601,7 +611,7 @@ export function createWorkspaceController(
         const meta = await backend.putAttachment(task.id, file);
         snippets.push(meta.kind === "image" ? attachmentImageMarkdown(meta.name, meta.id) : attachmentLinkMarkdown(meta.name, meta.id));
       } catch (error) {
-        dialogs.toast(`文件“${file.name}”入库失败：${error instanceof Error ? error.message : "未知错误"}`);
+        dialogs.toast(`文件“${file.name}”入库失败：${uploadErrorHint(error)}`);
       }
     }
     if (snippets.length) {
@@ -1032,7 +1042,7 @@ export function createWorkspaceController(
         await backend.putAttachment(activeTaskId, file);
         uploaded += 1;
       } catch (error) {
-        errors.push(error instanceof Error ? error.message : String(error));
+        errors.push(uploadErrorHint(error));
       }
     }
     await renderAttachments();

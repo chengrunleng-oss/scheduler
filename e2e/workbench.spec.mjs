@@ -572,9 +572,12 @@ test("opening a task keeps the column header visible and animated in the wide la
   const contract = await head.evaluate((node) => ({
     areas: getComputedStyle(node).gridTemplateAreas,
     display: getComputedStyle(node).display,
+    columns: getComputedStyle(node).gridTemplateColumns.split(" ").length,
   }));
   expect(contract.display).toBe("grid");
-  for (const area of ["title", "actions", "meta", "priority", "date"]) expect(contract.areas).toContain(area);
+  // TEST-V09-009：工作区打开后表头保持单行（grid-template-areas 为空、四列），「操作/优先级/截止日期」不再折行。
+  expect(contract.areas).toBe("none");
+  expect(contract.columns).toBeGreaterThanOrEqual(4);
   const shellTransition = await page.locator("#appShell").evaluate((node) => getComputedStyle(node).transitionProperty);
   expect(shellTransition).toContain("grid-template-columns");
 });
