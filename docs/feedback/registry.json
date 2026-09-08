@@ -496,6 +496,19 @@
   ],
   "findings": [
     {
+      "id": "TEST-V09-018",
+      "severity": "P2",
+      "category": "legacy-nested-attachment-cleanup",
+      "kind": "defect",
+      "title": "回退嵌套存储后无法删除旧版写入的带 folder 的附件",
+      "status": "open",
+      "evidence": ["回退到 zip 方案后，磁盘上仍保留旧版嵌套结构写入的附件(attachments/<folder>/...)，而当前代码按根目录定位，readAttachment/deleteAttachment 在 assertAttachmentUnchanged 读文件时抛 NotFounder(「本地附件已被移动或删除」)，界面删不掉。"],
+      "resolution": "向后兼容：AttachmentMeta 恢复 folder?；readAttachment/saveAttachment/renameAttachment/deleteAttachment/assertAttachmentUnchanged/导入恢复/校验 均按 meta.folder 用 attachmentDirectory 解析嵌套目录。新增上传仍为 zip 扁平(不写 folder)。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈回退后无法删除旧版本上传的附件；实现 folder 向后兼容读取/删除。" }
+      ]
+    },
+    {
       "id": "TEST-V09-015",
       "severity": "P2",
       "category": "folder-upload-zip",

@@ -821,6 +821,24 @@ test("attachments support batch delete, a scan loading indicator, and a local ca
   expect(names).toEqual(["two.txt"]);
 });
 
+test("can read + delete a legacy (folder) attachment after the revert (TEST-V09-018)", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const loaded = await globalThis.__workspaceBackendForTests.loadWorkspace();
+    const meta = { id: "attachment-legacy-A1", taskId: "task-1", name: "a.py", type: "application/octet-stream", size: 4, lastModified: 1, kind: "binary", createdAt: 1, folder: "hbdds" };
+    await globalThis.__workspaceBackendForTests.importSnapshot({ state: loaded.state, workLogs: [], attachments: [meta], attachmentBlobs: new Map([["attachment-legacy-A1", new Blob(["aaaa"], { type: "application/octet-stream" })]]) });
+    const list = await globalThis.__workspaceBackendForTests.listAttachments("task-1");
+    const read = await globalThis.__workspaceBackendForTests.readAttachment("attachment-legacy-A1");
+    let deleted = true;
+    try { await globalThis.__workspaceBackendForTests.deleteAttachment("attachment-legacy-A1"); } catch { deleted = false; }
+    const after = await globalThis.__workspaceBackendForTests.listAttachments("task-1");
+    return { list: list.map((m) => ({ name: m.name, folder: m.folder })), readSize: read?.size, deleted, afterCount: after.length };
+  });
+  expect(result.list.some((m) => m.name === "a.py" && m.folder === "hbdds")).toBeTruthy();
+  expect(result.readSize).toBe(4);
+  expect(result.deleted).toBe(true);
+  expect(result.afterCount).toBe(0);
+});
+
 test("image dropped into daily record is stored as an attachment reference and survives reload (TEST-V08-014b)", async ({ page }) => {
   await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();

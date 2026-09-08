@@ -123,6 +123,8 @@ export interface AttachmentMeta {
   lastModified: number;
   kind: AttachmentKind;
   createdAt: number;
+  // TEST-V09-018 向后兼容：旧版嵌套结构写入的附件带相对目录 folder（如 "hbdds"），读取/删除/重命名按它解析。
+  folder?: string;
   contentHash?: string;
 }
 
