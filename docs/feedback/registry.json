@@ -1558,6 +1558,7 @@
       "resolution": "过期任务可拖：拖到其它文件夹=移动(仍逾期)；拖到拖拽中浮现的改期横条(今天/明天/3天后/7天后/自定义)=改期脱离逾期。",
       "history": [
         { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段2/3/4。" },
+        { "date": "2026-09-08", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 666d701：单行表头 + 同步 TEST-V08-012/源码契约；用户确认仍在后修复。" },
         { "date": "2026-09-06", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit cdb319a；阶段2/3/4 实现完成。" },
         { "date": "2026-09-06", "event": "verified", "round": "deepseek/test-feedback-fixes", "evidence": "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。" },
         { "date": "2026-09-06", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "回归测试全部通过并被确认。" }
@@ -1613,13 +1614,16 @@
       "category": "workspace-header-wrap",
       "kind": "defect",
       "title": "打开工作区后「操作/优先级/截止日期」换行",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "666d701",
+      "verified_by": ["修复后 e2e TEST-V08-012 与 workspace-open 表头契约断言通过（单行四列、grid-template-areas 为空、高度 36px、不再折行）；75 Node 单测/validate:feedback/typecheck/check:dist 全绿。"],
       "evidence": [
-        "TaskBoard.vue:38 .list-head 用 --task-columns；<1340px 开工作区时响应式列宽不足致折行。"
+        "TaskBoard.vue:38 .list-head 用 --task-columns；≥1340px 的 workspace-open .list-head 原为双行 grid-template-areas，使「操作」与「优先级/截止日期」折行。"
       ],
-      "resolution": "Playwright 扫描探针(1000→1600 step50) 定位断点+修 CSS+固化回归。",
+      "resolution": "把 workspace-open .list-head 改为单行四列 minmax(0,1fr) auto auto auto + nowrap，标题弹性收窄、其余列按内容不再折行；同步源码契约与 e2e 断言。",
       "history": [
-        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段2/3/4。" }
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段2/3/4。" },
+        { "date": "2026-09-08", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 666d701：单行表头 + 同步 TEST-V08-012/源码契约；用户确认仍在后修复。" }
       ]
     },
     {
