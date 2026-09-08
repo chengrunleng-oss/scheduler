@@ -725,36 +725,26 @@ test("history records provide an expand-all / collapse-all toggle (TEST-V09-011)
   await expect(button).toHaveAttribute("aria-pressed", "false");
 });
 
-test("picking a folder stores it as a nested folder tree, not flattened (TEST-V09-012)", async ({ page }) => {
+test("picking a folder uploads each contained file as an attachment with its relative path (TEST-V09-012)", async ({ page }) => {
   const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
-  const { join, basename } = await import("node:path");
+  const { join } = await import("node:path");
   const dir = await mkdtemp(join(tmpdir(), "task-workbench-upload-"));
   await mkdir(join(dir, "sub", "deep"), { recursive: true });
   await writeFile(join(dir, "readme.md"), "# hi\n");
   await writeFile(join(dir, "data.txt"), "hello\n");
   await writeFile(join(dir, "sub", "a.png"), "png-bytes");
   await writeFile(join(dir, "sub", "deep", "b.log"), "log-bytes");
-  const root = basename(dir);
   try {
     await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
     await page.locator("#attachmentsTab").click();
     await expect(page.locator("#attachmentList")).toBeVisible();
     await page.locator("#attachmentFolder").setInputFiles(dir);
     await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(4);
-    const metas = await page.evaluate(async () => await globalThis.__workspaceBackendForTests.listAttachments("task-1"));
-    expect(metas.some((m) => m.name === "readme.md" && m.folder === root)).toBeTruthy();
-    expect(metas.some((m) => m.name === "data.txt" && m.folder === root)).toBeTruthy();
-    expect(metas.some((m) => m.name === "a.png" && m.folder === `${root}/sub`)).toBeTruthy();
-    expect(metas.some((m) => m.name === "b.log" && m.folder === `${root}/sub/deep`)).toBeTruthy();
-    // 树状展示：文件夹节点保留嵌套层级。
-    const folderNames = await page.locator("#attachmentList .attachment-folder-name").allTextContents();
-    expect(folderNames).toContain(root);
-    expect(folderNames).toContain("sub");
-    expect(folderNames).toContain("deep");
-    // 嵌套路径可读回（确认落盘为真实嵌套目录）。
-    const pyMeta = metas.find((m) => m.name === "b.log");
-    expect(await page.evaluate(async (id) => await globalThis.__workspaceBackendForTests.readAttachment(id), pyMeta.id)).not.toBeNull();
+    const names = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).map((meta) => meta.name));
+    expect(names.some((name) => /sub\/deep\/b\.log$/.test(name))).toBeTruthy();
+    expect(names.some((name) => name.endsWith("readme.md"))).toBeTruthy();
+    expect(names.some((name) => name.includes("sub/a.png"))).toBeTruthy();
     await expect(page.locator("#uploadFolder")).toBeVisible();
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -793,12 +783,6 @@ test("dropping a folder into the markdown editor uploads its files via directory
   expect(names.some((name) => name.endsWith("a.txt"))).toBeTruthy();
   expect(names.some((name) => name.includes("b.png"))).toBeTruthy();
   expect(names.some((name) => name === "hbdds")).toBeFalsy();
-  const metas = await page.evaluate(async () => await globalThis.__workspaceBackendForTests.listAttachments("task-1"));
-  const m0 = metas.find((m) => m.name === "a.txt");
-  const m1 = metas.find((m) => m.name === "b.png");
-  // mock 目录全路径为 /folder/a.txt、/folder/sub/b.png，故相对目录为 folder、folder/sub。
-  expect(m0?.folder).toBe("folder");
-  expect(m1?.folder).toBe("folder/sub");
 });
 
 test("image dropped into daily record is stored as an attachment reference and survives reload (TEST-V08-014b)", async ({ page }) => {

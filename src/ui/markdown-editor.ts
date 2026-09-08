@@ -246,13 +246,7 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
     return new Promise((resolve, reject) => reader.readEntries(resolve, reject));
   }
   function makePathFile(file: File, relativePath: string): File {
-    const parts = relativePath.split("/");
-    const base = parts.pop() || file.name;
-    const folder = parts.join("/");
-    const wrapped = new File([file], base, { type: file.type, lastModified: file.lastModified });
-    // TEST-V09-014：携带相对目录路径，供入库时按嵌套目录存储。
-    Object.defineProperty(wrapped, "__folder", { value: folder });
-    return wrapped;
+    return new File([file], relativePath || file.name, { type: file.type, lastModified: file.lastModified });
   }
   const acceptsFiles = (transfer: DataTransfer | null | undefined): boolean => {
     if (!options.uploadFiles || readonly || !transfer) return false;

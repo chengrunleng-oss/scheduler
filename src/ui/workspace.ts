@@ -21,37 +21,6 @@ export interface WorkspaceController {
   refreshAttachments(): Promise<void>;
 }
 
-interface AttachmentFolderNode {
-  name: string;
-  path: string;
-  children: Map<string, AttachmentFolderNode>;
-  files: AttachmentMeta[];
-}
-
-function buildAttachmentTree(items: AttachmentMeta[]): AttachmentFolderNode {
-  const root: AttachmentFolderNode = { name: "", path: "", children: new Map(), files: [] };
-  for (const meta of items) {
-    const segments = (meta.folder ?? "").split("/").filter(Boolean);
-    let node = root;
-    let path = "";
-    for (const segment of segments) {
-      path = path ? `${path}/${segment}` : segment;
-      let child = node.children.get(path);
-      if (!child) {
-        child = { name: segment, path, children: new Map(), files: [] };
-        node.children.set(path, child);
-      }
-      node = child;
-    }
-    node.files.push(meta);
-  }
-  return root;
-}
-
-function countFilesInNode(node: AttachmentFolderNode): number {
-  return node.files.length + [...node.children.values()].reduce((total, child) => total + countFilesInNode(child), 0);
-}
-
 export function createWorkspaceController(
   els: Elements,
   store: AppStore,
@@ -75,8 +44,6 @@ export function createWorkspaceController(
   let worklogTimer = 0;
   let attachmentPreviewUrl = "";
   let renameAttachmentId: string | null = null;
-  // TEST-V09-014：附件面板树状展示中已折叠的文件夹路径集合。
-  const collapsedAttachmentFolders = new Set<string>();
   let editorGeneration = 0;
   let deletedWorklog: WorkLog | null = null;
   let deletedWorklogWasActive = false;
@@ -461,8 +428,7 @@ export function createWorkspaceController(
       els.attachmentList.append(createElement("p", { className: "workspace-empty", text: "暂无附件" }));
       return;
     }
-    const tree = buildAttachmentTree(items);
-    appendAttachmentTree(els.attachmentList, tree, task.status === "active");
+    for (const meta of items) els.attachmentList.append(createAttachmentRow(meta, task.status === "active"));
   }
 
   function createAttachmentRow(meta: AttachmentMeta, editable: boolean): HTMLElement {
@@ -489,28 +455,6 @@ export function createWorkspaceController(
     if (editable) actions.append(attachmentButton("rename", "Pencil", "重命名附件"), attachmentButton("delete", "Trash2", "删除附件", true));
     row.append(info, actions);
     return row;
-  }
-
-  function appendAttachmentTree(container: HTMLElement, node: AttachmentFolderNode, editable: boolean): void {
-    for (const child of [...node.children.values()].sort((a, b) => a.name.localeCompare(b.name))) {
-      const group = createElement("div", { className: "attachment-folder" });
-      group.dataset.folderPath = child.path;
-      const head = createElement("button", { className: "attachment-folder-head" });
-      head.type = "button";
-      head.dataset.folderAction = "toggle";
-      const expanded = !collapsedAttachmentFolders.has(child.path);
-      head.setAttribute("aria-expanded", String(expanded));
-      head.append(icon(expanded ? "ChevronDown" : "ChevronRight", 15), icon("Folder", 16), createElement("span", { className: "attachment-folder-name", text: child.name }));
-      head.append(createElement("span", { className: "attachment-folder-count", text: String(countFilesInNode(child)) }));
-      group.append(head);
-      const files = createElement("div", { className: "attachment-folder-files" });
-      files.hidden = !expanded;
-      appendAttachmentTree(files, child, editable);
-      for (const meta of [...child.files].sort((a, b) => a.name.localeCompare(b.name))) files.append(createAttachmentRow(meta, editable));
-      group.append(files);
-      container.append(group);
-    }
-    for (const meta of [...node.files].sort((a, b) => a.name.localeCompare(b.name))) container.append(createAttachmentRow(meta, editable));
   }
 
   function attachmentButton(action: string, iconName: Parameters<typeof icon>[0], label: string, danger = false): HTMLButtonElement {
@@ -664,7 +608,7 @@ export function createWorkspaceController(
       done += 1;
       if (accepted.length > 1) dialogs.toast(`正在入库附件 ${done}/${accepted.length}：${file.name}`);
       try {
-        const meta = await backend.putAttachment(task.id, file, undefined, (file as File & { __folder?: string }).__folder ?? "");
+        const meta = await backend.putAttachment(task.id, file);
         snippets.push(meta.kind === "image" ? attachmentImageMarkdown(meta.name, meta.id) : attachmentLinkMarkdown(meta.name, meta.id));
       } catch (error) {
         dialogs.toast(`文件“${file.name}”入库失败：${uploadErrorHint(error)}`);
@@ -1095,7 +1039,7 @@ export function createWorkspaceController(
     for (const file of files) {
       try {
         if (file.size > MAX_ATTACHMENT_BYTES) throw new Error(`“${file.name}”超过 20 MB。`);
-        await backend.putAttachment(activeTaskId, file, undefined, (file as File & { __folder?: string }).__folder ?? "");
+        await backend.putAttachment(activeTaskId, file);
         uploaded += 1;
       } catch (error) {
         errors.push(uploadErrorHint(error));
@@ -1145,13 +1089,7 @@ export function createWorkspaceController(
     return new Promise((resolve, reject) => reader.readEntries(resolve, reject));
   }
   function makePathFile(file: File, relativePath: string): File {
-    const parts = relativePath.split("/");
-    const base = parts.pop() || file.name;
-    const folder = parts.join("/");
-    const wrapped = new File([file], base, { type: file.type, lastModified: file.lastModified });
-    // TEST-V09-014：携带相对目录路径，供入库时按嵌套目录存储。
-    Object.defineProperty(wrapped, "__folder", { value: folder });
-    return wrapped;
+    return new File([file], relativePath || file.name, { type: file.type, lastModified: file.lastModified });
   }
   function wireAttachmentDropZone(): void {
     const panel = els.attachmentsPanel;
@@ -1248,14 +1186,6 @@ export function createWorkspaceController(
     const file = els.worklogImportFile.files?.[0]; els.worklogImportFile.value = ""; if (file) await importIntoWorklog(file);
   });
   els.attachmentList.addEventListener("click", async (event) => {
-    const folderHead = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-folder-action='toggle']");
-    if (folderHead) {
-      const path = folderHead.closest<HTMLElement>(".attachment-folder")?.dataset.folderPath ?? "";
-      if (collapsedAttachmentFolders.has(path)) collapsedAttachmentFolders.delete(path);
-      else collapsedAttachmentFolders.add(path);
-      await renderAttachments();
-      return;
-    }
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-attachment-action]");
     const row = button?.closest<HTMLElement>("[data-attachment-id]");
     const id = row?.dataset.attachmentId;
