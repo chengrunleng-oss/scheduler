@@ -496,6 +496,45 @@
   ],
   "findings": [
     {
+      "id": "TEST-V09-015",
+      "severity": "P2",
+      "category": "folder-upload-zip",
+      "kind": "enhancement",
+      "title": "上传文件夹应自动打包成 zip 附件（保留结构而非拆散）",
+      "status": "open",
+      "evidence": ["用户反馈文件夹上传拆散结构；弃用嵌套存储，改为打包。", "makePathFile 以相对路径命名文件；collapseFolderFiles 按顶层文件夹分组用 JSZip 打成 <文件夹名>.zip 单个附件。"],
+      "resolution": "文件夹选择/拖拽(面板与编辑器)经 collapseFolderFiles 自动压缩成一个 zip 附件（内部保留相对层级）；重建 dist。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户改选「上传文件夹自动压缩成包」方案；实现 JSZip 打包单附件。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-016",
+      "severity": "P2",
+      "category": "attachment-batch-ops",
+      "kind": "enhancement",
+      "title": "附件需要批量操作（勾选后批量删除等）",
+      "status": "open",
+      "evidence": ["附件面板只有逐条删除；需要批量选择删除。", "renderAttachments 的 createAttachmentRow 增加复选框；点击切换选中集。"],
+      "resolution": "附件行增加 checkbox；工具栏新增「删除选中(N)」按钮，批量 deleteAttachment 后清空选择并刷新。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求批量操作附件；实现勾选+删除选中。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-017",
+      "severity": "P2",
+      "category": "attachment-scan-cache",
+      "kind": "enhancement",
+      "title": "扫描附件耗时且重复，需本地缓存与加载提示",
+      "status": "open",
+      "evidence": ["每次打开/切换附件标签都重新 listAttachments+estimateStorage；无加载提示。", "renderAttachments 每次全量扫描。"],
+      "resolution": "附件面板新增加载指示(attachmentLoading+spinner)；renderAttachments 用按任务+TTL 的本地缓存(attachmentCache)避免重复扫描，写入/删除/重命名/迁移时失效。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求附件扫描本地缓存与加载图标。" }
+      ]
+    },
+    {
       "id": "TEST-V09-013",
       "severity": "P2",
       "category": "editor-folder-drop",

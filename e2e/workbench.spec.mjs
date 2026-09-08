@@ -725,33 +725,40 @@ test("history records provide an expand-all / collapse-all toggle (TEST-V09-011)
   await expect(button).toHaveAttribute("aria-pressed", "false");
 });
 
-test("picking a folder uploads each contained file as an attachment with its relative path (TEST-V09-012)", async ({ page }) => {
+test("picking a folder packages it into a single zip attachment preserving structure (TEST-V09-012)", async ({ page }) => {
   const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
+  const { join, basename } = await import("node:path");
   const dir = await mkdtemp(join(tmpdir(), "task-workbench-upload-"));
   await mkdir(join(dir, "sub", "deep"), { recursive: true });
   await writeFile(join(dir, "readme.md"), "# hi\n");
   await writeFile(join(dir, "data.txt"), "hello\n");
   await writeFile(join(dir, "sub", "a.png"), "png-bytes");
   await writeFile(join(dir, "sub", "deep", "b.log"), "log-bytes");
+  const root = basename(dir);
   try {
     await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
     await page.locator("#attachmentsTab").click();
     await expect(page.locator("#attachmentList")).toBeVisible();
     await page.locator("#attachmentFolder").setInputFiles(dir);
-    await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(4);
-    const names = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).map((meta) => meta.name));
-    expect(names.some((name) => /sub\/deep\/b\.log$/.test(name))).toBeTruthy();
-    expect(names.some((name) => name.endsWith("readme.md"))).toBeTruthy();
-    expect(names.some((name) => name.includes("sub/a.png"))).toBeTruthy();
+    await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(1);
+    const metas = await page.evaluate(async () => await globalThis.__workspaceBackendForTests.listAttachments("task-1"));
+    expect(metas[0].name).toBe(`${root}.zip`);
+    expect(metas[0].kind).toBe("binary");
+    const buf = await page.evaluate(async (id) => Array.from(new Uint8Array(await (await globalThis.__workspaceBackendForTests.readAttachment(id)).arrayBuffer())), metas[0].id);
+    const zip = await JSZip.loadAsync(Buffer.from(buf));
+    const zipNames = Object.keys(zip.files);
+    expect(zipNames).toContain(`${root}/readme.md`);
+    expect(zipNames).toContain(`${root}/data.txt`);
+    expect(zipNames).toContain(`${root}/sub/a.png`);
+    expect(zipNames).toContain(`${root}/sub/deep/b.log`);
     await expect(page.locator("#uploadFolder")).toBeVisible();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("dropping a folder into the markdown editor uploads its files via directory recursion, not a pseudo-file (TEST-V09-013)", async ({ page }) => {
+test("dropping a folder into the markdown editor packages it into a zip attachment (TEST-V09-013)", async ({ page }) => {
   await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
@@ -778,11 +785,40 @@ test("dropping a folder into the markdown editor uploads its files via directory
     DataTransferItem.prototype.getAsFile = origGetAsFile;
     DataTransferItem.prototype.webkitGetAsEntry = origWebkit;
   });
-  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(2);
-  const names = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).map((meta) => meta.name));
-  expect(names.some((name) => name.endsWith("a.txt"))).toBeTruthy();
-  expect(names.some((name) => name.includes("b.png"))).toBeTruthy();
-  expect(names.some((name) => name === "hbdds")).toBeFalsy();
+  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(1);
+  const metas = await page.evaluate(async () => await globalThis.__workspaceBackendForTests.listAttachments("task-1"));
+  expect(metas[0].name).toBe("folder.zip");
+  expect(metas[0].kind).toBe("binary");
+  const buf = await page.evaluate(async (id) => Array.from(new Uint8Array(await (await globalThis.__workspaceBackendForTests.readAttachment(id)).arrayBuffer())), metas[0].id);
+  const zip = await JSZip.loadAsync(Buffer.from(buf));
+  const zipNames = Object.keys(zip.files);
+  expect(zipNames).toContain("folder/a.txt");
+  expect(zipNames).toContain("folder/sub/b.png");
+});
+
+test("attachments support batch delete, a scan loading indicator, and a local cache (TEST-V09-016)", async ({ page }) => {
+  await page.evaluate(async () => {
+    await globalThis.__workspaceBackendForTests.putAttachment("task-1", new File(["1"], "one.txt", { type: "text/plain" }));
+    await globalThis.__workspaceBackendForTests.putAttachment("task-1", new File(["2"], "two.txt", { type: "text/plain" }));
+    await globalThis.__workspaceBackendForTests.putAttachment("task-1", new File(["3"], "three.txt", { type: "text/plain" }));
+  });
+  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#attachmentsTab").click();
+  await expect(page.locator("#attachmentList .attachment-row")).toHaveCount(3, { timeout: 20_000 });
+  // 扫描加载指示：元素存在，扫描完成后隐藏。
+  await expect(page.locator("#attachmentLoading")).toHaveCount(1);
+  await expect(page.locator("#attachmentLoading")).toBeHidden();
+  // 勾选两个附件 -> 删除选中。
+  const boxes = page.locator("#attachmentList .attachment-select");
+  await boxes.nth(0).check();
+  await boxes.nth(2).check();
+  await expect(page.locator("#deleteSelectedAttachments")).toHaveAttribute("aria-label", "删除选中的 2 个附件");
+  await page.locator("#deleteSelectedAttachments").click();
+  await expect(page.locator("#confirmOk")).toBeVisible();
+  await page.locator("#confirmOk").click();
+  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(1);
+  const names = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).map((m) => m.name));
+  expect(names).toEqual(["two.txt"]);
 });
 
 test("image dropped into daily record is stored as an attachment reference and survives reload (TEST-V08-014b)", async ({ page }) => {

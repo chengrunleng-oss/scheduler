@@ -48,12 +48,13 @@
         <input id="worklogImportFile" class="file-input" type="file" accept="text/markdown,text/plain,application/json,text/csv,.md,.markdown,.txt,.json,.csv,.log" />
         <input id="attachmentFolder" class="file-input" type="file" webkitdirectory multiple />
         <div class="attachment-toolbar">
-          <button id="addAttachment" class="button primary" type="button"><i data-lucide="paperclip"></i><span>添加附件</span></button><button id="uploadFolder" class="button secondary" type="button"><i data-lucide="folder-plus"></i><span>上传文件夹</span></button>
+          <button id="addAttachment" class="button primary" type="button"><i data-lucide="paperclip"></i><span>添加附件</span></button><button id="uploadFolder" class="button secondary" type="button"><i data-lucide="folder-plus"></i><span>上传文件夹</span></button><button id="deleteSelectedAttachments" class="button secondary" type="button" disabled><i data-lucide="trash-2"></i><span>删除选中</span></button>
           <button id="openTaskFolder" class="button secondary" type="button"><i data-lucide="folder-open"></i><span>打开任务文件夹</span></button>
           <button id="importDescription" class="button secondary" type="button"><i data-lucide="file-input"></i><span>导入长期描述</span></button>
           <button id="importWorklog" class="button secondary" type="button"><i data-lucide="notebook-tabs"></i><span>导入每日记录</span></button>
           <button id="migrateEmbeddedImages" class="button secondary" type="button"><i data-lucide="images"></i><span>整理内嵌图片</span></button>
         </div>
+        <div id="attachmentLoading" class="attachment-loading" role="status" hidden><span class="spinner" aria-hidden="true"></span><span>正在扫描附件…</span></div>
         <p id="attachmentDropHint" class="attachment-drop-hint">也可以把文件直接拖到下方列表区域上传，单个文件不超过 20 MB。</p>
         <div class="storage-meter"><div class="storage-copy"><span>本地附件空间</span><strong id="storageUsage">0 B</strong></div><progress id="storageProgress" max="100" value="0"></progress></div>
         <div id="attachmentList" class="attachment-list"></div>

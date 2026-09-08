@@ -4,6 +4,7 @@ import type { AttachmentMeta, Task, WorkspaceTab, WorkLog } from "../types.js";
 import { MAX_ATTACHMENT_BYTES, TASK_ATTACHMENT_WARNING_BYTES, type WorkspaceBackend, WorkspaceConflictError } from "../workspace-backend.js";
 import type { Dialogs } from "./dialogs.js";
 import { createElement } from "./dom.js";
+import JSZip from "jszip";
 import { icon } from "./icons.js";
 import { createMarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor.js";
 import { attachmentImageMarkdown, attachmentLinkMarkdown, createMarkdownRenderer, renderPlainMarkdown, type MarkdownRenderer } from "./markdown-render.js";
@@ -44,6 +45,19 @@ export function createWorkspaceController(
   let worklogTimer = 0;
   let attachmentPreviewUrl = "";
   let renameAttachmentId: string | null = null;
+  const selectedAttachmentIds = new Set<string>();
+  // TEST-V09-017：附件库本地缓存（按任务复用，避免每次打开/切换重复扫描）。
+  // TEST-V09-017：附件库本地缓存（按任务复用），带短 TTL 避免外部变更长期不刷新。
+  const ATTACHMENT_CACHE_TTL_MS = 4_000;
+  let attachmentCache: { taskId: string; fetchedAt: number; items: AttachmentMeta[]; estimate: { usage: number; quota: number | null } } | null = null;
+  function invalidateAttachmentCache(): void { attachmentCache = null; }
+  function updateDeleteSelectedButton(): void {
+    const count = selectedAttachmentIds.size;
+    els.deleteSelectedAttachments.disabled = count === 0;
+    const label = els.deleteSelectedAttachments.querySelector("span");
+    if (label) label.textContent = count ? `删除选中(${count})` : "删除选中";
+    els.deleteSelectedAttachments.setAttribute("aria-label", count ? `删除选中的 ${count} 个附件` : "删除选中");
+  }
   let editorGeneration = 0;
   let deletedWorklog: WorkLog | null = null;
   let deletedWorklogWasActive = false;
@@ -419,7 +433,18 @@ export function createWorkspaceController(
       els.attachmentList.append(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无附件" }));
       return;
     }
-    const [items, estimate] = await Promise.all([backend.listAttachments(task.id), backend.estimateStorage()]);
+    let items: AttachmentMeta[];
+    let estimate: { usage: number; quota: number | null };
+    const cacheFresh = attachmentCache && attachmentCache.taskId === task.id && Date.now() - attachmentCache.fetchedAt < ATTACHMENT_CACHE_TTL_MS;
+    if (cacheFresh && attachmentCache) {
+      items = attachmentCache.items;
+      estimate = attachmentCache.estimate;
+    } else {
+      els.attachmentLoading.hidden = false;
+      [items, estimate] = await Promise.all([backend.listAttachments(task.id), backend.estimateStorage()]);
+      attachmentCache = { taskId: task.id, fetchedAt: Date.now(), items, estimate };
+      els.attachmentLoading.hidden = true;
+    }
     const taskUsage = items.reduce((total, item) => total + item.size, 0);
     els.storageUsage.textContent = estimate.quota ? `${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)}` : formatBytes(taskUsage);
     els.storageProgress.value = estimate.quota ? Math.min(100, (estimate.usage / estimate.quota) * 100) : Math.min(100, (taskUsage / TASK_ATTACHMENT_WARNING_BYTES) * 100);
@@ -428,14 +453,23 @@ export function createWorkspaceController(
       els.attachmentList.append(createElement("p", { className: "workspace-empty", text: "暂无附件" }));
       return;
     }
+    const currentIds = new Set(items.map((item) => item.id));
+    for (const id of [...selectedAttachmentIds]) if (!currentIds.has(id)) selectedAttachmentIds.delete(id);
+    updateDeleteSelectedButton();
     for (const meta of items) els.attachmentList.append(createAttachmentRow(meta, task.status === "active"));
   }
 
   function createAttachmentRow(meta: AttachmentMeta, editable: boolean): HTMLElement {
     const row = createElement("div", { className: "attachment-row" });
     row.dataset.attachmentId = meta.id;
+    const select = createElement("input", { className: "attachment-select" });
+    select.type = "checkbox";
+    select.dataset.selectAttachment = meta.id;
+    select.checked = selectedAttachmentIds.has(meta.id);
+    select.setAttribute("aria-label", `选择附件 ${meta.name}`);
     const typeIcon = meta.kind === "image" ? "Image" : meta.kind === "video" ? "Film" : meta.kind === "pdf" ? "FileText" : meta.kind === "text" ? "FileCode2" : "File";
     const info = createElement("div", { className: "attachment-info" });
+    info.prepend(select);
     info.append(icon(typeIcon), createElement("div", { className: "attachment-copy" }));
     info.lastElementChild?.append(createElement("strong", { text: meta.name }), createElement("span", { text: `${formatBytes(meta.size)} · ${formatDateTime(meta.createdAt)}` }));
     const actions = createElement("div", { className: "attachment-actions" });
@@ -529,6 +563,7 @@ export function createWorkspaceController(
       try {
         const content = new Blob([editor.value.replace(/\r\n?/g, "\n")], { type: meta.type || "text/plain;charset=utf-8" });
         await backend.saveAttachment(id, content);
+        invalidateAttachmentCache();
         dialogs.toast("文本附件已保存。");
         await renderAttachments();
       } catch (error) {
@@ -592,11 +627,39 @@ export function createWorkspaceController(
     }
     return error instanceof Error ? error.message : String(error);
   }
+  // TEST-V09-015：文件夹上传自动打包成 zip 附件（保留内部层级），不再把文件夹拆散成多个附件。
+  async function collapseFolderFiles(files: File[]): Promise<File[]> {
+    const folderFiles: File[] = [];
+    const plainFiles: File[] = [];
+    for (const file of files) {
+      if (file.name.includes("/") || file.name.includes("\\")) folderFiles.push(file);
+      else plainFiles.push(file);
+    }
+    if (!folderFiles.length) return plainFiles;
+    const groups = new Map<string, File[]>();
+    for (const file of folderFiles) {
+      const normalized = file.name.replace(/\\/g, "/");
+      const top = normalized.split("/")[0] || file.name;
+      const group = groups.get(top) ?? [];
+      group.push(file);
+      groups.set(top, group);
+    }
+    const zipped: File[] = [];
+    for (const [top, group] of groups) {
+      const zip = new JSZip();
+      for (const file of group) zip.file(file.name.replace(/\\/g, "/"), await file.arrayBuffer());
+      const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+      zipped.push(new File([blob], `${top}.zip`, { type: "application/zip" }));
+    }
+    return [...plainFiles, ...zipped];
+  }
+
   async function uploadEditorFiles(files: File[]): Promise<string | null> {
     const task = currentTask();
     if (!task || !backend.available) return null;
+    const collapsed = await collapseFolderFiles(files);
     const snippets: string[] = [];
-    const accepted = files.filter((file) => {
+    const accepted = collapsed.filter((file) => {
       if (file.size > MAX_ATTACHMENT_BYTES) {
         dialogs.toast(`文件“${file.name}”超过 20 MB，未添加。`);
         return false;
@@ -616,6 +679,7 @@ export function createWorkspaceController(
     }
     if (snippets.length) {
       dialogs.toast(`已入库 ${snippets.length} 个附件并插入引用。`);
+      invalidateAttachmentCache();
       await renderAttachments();
     }
     return snippets.length ? snippets.join("\n\n") : null;
@@ -689,6 +753,7 @@ export function createWorkspaceController(
     }
     await destroyEditors();
     if (activeTab === "worklog") await mountEditors();
+    invalidateAttachmentCache();
     await renderAttachments();
     onActivityChanged?.();
     dialogs.toast(migrated
@@ -1034,9 +1099,10 @@ export function createWorkspaceController(
   // TEST-V08-019：文件选择器与拖拽共用同一套入库流程（20 MB 限制、逐项错误提示、刷新列表与空间）。
   async function uploadAttachments(files: File[]): Promise<number> {
     if (!activeTaskId || !files.length) return 0;
+    const collapsed = await collapseFolderFiles(files);
     let uploaded = 0;
     const errors: string[] = [];
-    for (const file of files) {
+    for (const file of collapsed) {
       try {
         if (file.size > MAX_ATTACHMENT_BYTES) throw new Error(`“${file.name}”超过 20 MB。`);
         await backend.putAttachment(activeTaskId, file);
@@ -1045,6 +1111,7 @@ export function createWorkspaceController(
         errors.push(uploadErrorHint(error));
       }
     }
+    invalidateAttachmentCache();
     await renderAttachments();
     if (uploaded) dialogs.toast(`已添加 ${uploaded} 个附件。`);
     for (const message of errors.slice(0, 3)) dialogs.toast(message);
@@ -1186,6 +1253,14 @@ export function createWorkspaceController(
     const file = els.worklogImportFile.files?.[0]; els.worklogImportFile.value = ""; if (file) await importIntoWorklog(file);
   });
   els.attachmentList.addEventListener("click", async (event) => {
+    const selectBox = (event.target as HTMLElement).closest<HTMLInputElement>("input[data-select-attachment]");
+    if (selectBox) {
+      const id = selectBox.dataset.selectAttachment ?? "";
+      if (selectBox.checked) selectedAttachmentIds.add(id);
+      else selectedAttachmentIds.delete(id);
+      updateDeleteSelectedButton();
+      return;
+    }
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-attachment-action]");
     const row = button?.closest<HTMLElement>("[data-attachment-id]");
     const id = row?.dataset.attachmentId;
@@ -1201,17 +1276,30 @@ export function createWorkspaceController(
       const task = currentTask(); const meta = task ? (await backend.listAttachments(task.id)).find((item) => item.id === id) : null;
       if (meta) { renameAttachmentId = id; els.attachmentRenameName.value = meta.name; els.attachmentRenameDialog.showModal(); els.attachmentRenameName.focus(); }
     }
-    if (action === "delete" && await dialogs.confirm("删除附件", "删除后无法通过任务撤销恢复，继续吗？")) { await backend.deleteAttachment(id); await renderAttachments(); }
+    if (action === "delete" && await dialogs.confirm("删除附件", "删除后无法通过任务撤销恢复，继续吗？")) { await backend.deleteAttachment(id); invalidateAttachmentCache(); await renderAttachments(); }
   });
   els.attachmentPreview.addEventListener("click", (event) => {
     if ((event.target as HTMLElement).closest("[data-attachment-action='close-preview']")) clearAttachmentPreview();
   });
   els.attachmentRenameForm.addEventListener("submit", async (event) => {
     event.preventDefault(); if (!renameAttachmentId) return;
-    try { await backend.renameAttachment(renameAttachmentId, els.attachmentRenameName.value); els.attachmentRenameDialog.close(); renameAttachmentId = null; await renderAttachments(); }
+    try { await backend.renameAttachment(renameAttachmentId, els.attachmentRenameName.value); invalidateAttachmentCache(); els.attachmentRenameDialog.close(); renameAttachmentId = null; await renderAttachments(); }
     catch (error) { dialogs.toast(error instanceof Error ? error.message : "附件重命名失败。"); }
   });
   els.attachmentRenameDialog.addEventListener("close", () => { renameAttachmentId = null; });
+  els.deleteSelectedAttachments.addEventListener("click", async () => {
+    const ids = [...selectedAttachmentIds];
+    if (!ids.length) return;
+    if (!(await dialogs.confirm("删除附件", `确认删除选中的 ${ids.length} 个附件吗？删除后无法通过任务撤销恢复。`))) return;
+    for (const id of ids) {
+      await backend.deleteAttachment(id);
+      invalidateAttachmentCache();
+    }
+    selectedAttachmentIds.clear();
+    updateDeleteSelectedButton();
+    await renderAttachments();
+    dialogs.toast(`已删除 ${ids.length} 个附件。`);
+  });
 
   const controller: WorkspaceController = {
     async activateTask(taskId, tab) {
