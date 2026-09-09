@@ -85,3 +85,11 @@ test("Esc 分层退出，最后关闭任务工作区（TEST-V10-011）", () => {
   assert.match(eventsTs, /void closeDetail\(\)/);
   assert.match(appDialogs, /逐层退出放大视图、弹窗与任务工作区/);
 });
+
+test("任务工作区分隔条贴在面板左缘且热区达标（TEST-V10-012）", () => {
+  // 面板在网格里必须是相对定位，否则绝对定位的分隔条会锚到视口左侧。
+  assert.match(responsiveCss, /\.app-shell\.workspace-open \.detail-panel \{ position: relative; z-index: auto; grid-column: 3;/);
+  assert.doesNotMatch(responsiveCss, /\.app-shell\.workspace-open \.detail-panel \{ position: static; z-index: auto; grid-column: 3;/);
+  assert.match(layoutCss, /\.detail-resizer \{[^}]*left: 0; width: 14px;/);
+  assert.match(layoutCss, /\.detail-resizer:hover, \.detail-resizer:focus-visible \{ background:/);
+});

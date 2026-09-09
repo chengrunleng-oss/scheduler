@@ -1909,7 +1909,11 @@ test("workspace panel resizes at 1280px desktop width (TEST-V08-017d)", async ({
   const widthBefore = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--workspace-width").trim());
   const resizer = page.locator("#detailResizer");
   await expect(resizer).toBeVisible();
+  // TEST-V10-012：分隔条必须贴在面板左缘且热区足够宽（此前绝对定位锚到视口左侧，面板边缘抓不到）。
+  const panelBox = await page.locator("#taskDetail").boundingBox();
   const box = await resizer.boundingBox();
+  expect(Math.abs(box.x - panelBox.x)).toBeLessThanOrEqual(2);
+  expect(box.width).toBeGreaterThanOrEqual(12);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 4 });
@@ -1917,6 +1921,9 @@ test("workspace panel resizes at 1280px desktop width (TEST-V08-017d)", async ({
   const widthAfter = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--workspace-width").trim());
   expect(widthAfter).not.toBe(widthBefore);
   expect(Number.parseInt(widthAfter, 10)).toBeGreaterThanOrEqual(560);
+  // 面板本身也要跟着变宽/变窄，而不只是 CSS 变量。
+  const panelWidthAfter = (await page.locator("#taskDetail").boundingBox()).width;
+  expect(Math.abs(panelWidthAfter - panelBox.width)).toBeGreaterThan(10);
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 

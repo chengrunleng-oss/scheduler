@@ -3,7 +3,7 @@
   .app-shell { grid-template-columns: var(--sidebar-width) minmax(0, 1fr) 0px; transition: grid-template-columns 190ms ease; }
   .app-shell.workspace-open { grid-template-columns: var(--sidebar-width) minmax(500px, 1fr) clamp(480px, var(--workspace-width, 620px), 680px); }
   .app-shell.workspace-open .sidebar { width: var(--sidebar-width); }
-  .app-shell.workspace-open .detail-panel { position: static; z-index: auto; grid-column: 3; width: 100%; height: 100dvh; border-top: 0; box-shadow: none; transform: none; transition: none; overflow: hidden; animation: workspace-panel-in 190ms ease; }
+  .app-shell.workspace-open .detail-panel { position: relative; z-index: auto; grid-column: 3; width: 100%; height: 100dvh; border-top: 0; box-shadow: none; transform: none; transition: none; overflow: hidden; animation: workspace-panel-in 190ms ease; }
   /* TEST-V08-012：工作区打开后保留单行表头标题行（不换行，避免「操作/优先级/截止日期」折行）。 */
   .app-shell.workspace-open .list-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 5px 8px; align-items: center; min-height: 36px; padding: 0 10px; }
   .app-shell.workspace-open .list-head > span:nth-child(4) { justify-self: end; }
@@ -168,7 +168,7 @@
   .app-shell { grid-template-columns: var(--sidebar-width) minmax(0, 1fr) 0px; transition: grid-template-columns 190ms ease; }
   .app-shell.workspace-open { grid-template-columns: var(--sidebar-width) minmax(420px, 1fr) clamp(560px, var(--workspace-width, 620px), 680px); }
   .app-shell.workspace-open .sidebar { width: var(--sidebar-width); }
-  .app-shell.workspace-open .detail-panel { position: static; z-index: auto; grid-column: 3; width: 100%; height: 100dvh; border-top: 0; box-shadow: none; transform: none; transition: none; overflow: hidden; animation: workspace-panel-in 190ms ease; }
+  .app-shell.workspace-open .detail-panel { position: relative; z-index: auto; grid-column: 3; width: 100%; height: 100dvh; border-top: 0; box-shadow: none; transform: none; transition: none; overflow: hidden; animation: workspace-panel-in 190ms ease; }
 }
 
 @media (max-width: 1339px) {
