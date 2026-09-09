@@ -1982,7 +1982,7 @@
         "用户反馈：文件夹拖动只能拖成其它文件夹的子文件夹，没办法在某一个文件夹下指定排列顺序；且希望整个文件夹条目都能作为拖拽判定区，而不是只有按钮。",
         "源码：拖拽源只绑定 .folder-drag-handle（GripVertical 按钮）；落点判定只在上/下 25% 边缘才同级重排，无任何可见提示，用户感知不到。"
       ],
-      "resolution": "拖拽源改为整个 .tree-group-heading（行内交互控件用捕获阶段 stopPropagation 拦截，仍可正常点击）；落点判定改为同级拖到行上/下 30% = 前/后重排（drop-before/drop-after 高亮间隙提示），中部或跨级仍嵌套。",
+      "resolution": "拖拽源改为整个 .tree-group-heading（行内交互控件用捕获阶段 stopPropagation 拦截，仍可正常点击）；落点判定改为同级拖到行上/下 30% = 前/后重排，中部或跨级仍嵌套。落点提示为 6px 实心 teal 间隙条 + 3px 虚线描边 + 底色（放在通用 drop-target 之后确保覆盖）；Grip 手柄去掉方框、透明背景融入行（fc47787 按用户反馈加强）。",
       "history": [
         { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈文件夹无法同级重排、只有按钮可拖。" },
         { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2304844：整行拖拽 + 同级重排 + 落点高亮。" }
