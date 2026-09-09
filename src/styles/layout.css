@@ -114,6 +114,10 @@
 .tree-group-heading[data-toggle-folder-id]:hover { background: color-mix(in srgb, var(--surface) 66%, transparent); }
 .tree-group-heading .folder-toggle { flex: 0 0 40px; }
 .tree-group-heading .group-actions { display: flex; margin-left: auto; gap: 3px; }
+/* TEST-V10-018：文件夹落点高亮——同级重排用上下间隙线提示，拖拽时可见。 */
+.tree-group-heading.drop-before, .tree-group-heading.drop-after { background: color-mix(in srgb, var(--teal) 14%, var(--surface-muted)); }
+.tree-group-heading.drop-before { box-shadow: inset 0 3px 0 var(--teal); }
+.tree-group-heading.drop-after { box-shadow: inset 0 -3px 0 var(--teal); }
 /* TEST-V08-023：近期活跃丝带标记（任务卡片与文件夹标题左上角）。
    紫罗兰 + 白色投影描边，与暖/冷优先级底色和便利签文件夹层都有明显对比。 */
 .task-item.activity-recent::before,

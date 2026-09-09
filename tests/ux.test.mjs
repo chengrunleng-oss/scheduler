@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss, workspaceSizeTs, storeTs, markdownEditorTs, workspaceTs, typesTs] = await Promise.all([
+const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss, workspaceSizeTs, storeTs, markdownEditorTs, workspaceTs, typesTs, dragDropTs] = await Promise.all([
   readFile(new URL("../src/components/TaskBoard.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/AppSidebar.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/TaskWorkspace.vue", import.meta.url), "utf8"),
@@ -20,6 +20,7 @@ const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eve
   readFile(new URL("../src/ui/markdown-editor.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/workspace.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/types.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/ui/drag-drop.ts", import.meta.url), "utf8"),
 ]);
 
 test("主题入口移入侧栏「显示」区块，移动端不再隐藏（TEST-V10-005）", () => {
@@ -138,4 +139,14 @@ test("放大视图左右边界可拖拽调宽并保持居中（TEST-V10-017）",
   assert.match(responsiveCss, /:root\[data-zoom-active="true"\] \.zoom-edge-handle \{ display: block; \}/);
   assert.match(responsiveCss, /\.zoom-edge-handle\.left \{ left: calc\(max\(26px, \(100vw - var\(--zoom-doc-width, 1120px\)\) \/ 2\) - 7px\); \}/);
   assert.match(responsiveCss, /\.zoom-edge-handle\.right \{ left: calc\(100vw - max\(26px, \(100vw - var\(--zoom-doc-width, 1120px\)\) \/ 2\) - 7px\); \}/);
+});
+
+test("文件夹整行可拖，同级可重排且有落点高亮（TEST-V10-018）", () => {
+  assert.match(dragDropTs, /dragHandle: heading/);
+  assert.match(dragDropTs, /function folderDropEdge/);
+  assert.match(dragDropTs, /function folderDragGuard/);
+  assert.match(dragDropTs, /"drop-before"|drop-before/);
+  assert.match(dragDropTs, /"drop-after"|drop-after/);
+  assert.match(layoutCss, /\.tree-group-heading\.drop-before \{ box-shadow: inset 0 3px 0 var\(--teal\); \}/);
+  assert.match(layoutCss, /\.tree-group-heading\.drop-after \{ box-shadow: inset 0 -3px 0 var\(--teal\); \}/);
 });

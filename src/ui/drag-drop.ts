@@ -215,6 +215,35 @@ export function createDragAndDrop(
     toggle.replaceChildren(icon(expanded ? "ChevronDown" : "ChevronRight"));
   }
 
+  // TEST-V10-018：整条文件夹可拖，但行内交互控件上不启动拖拽（捕获阶段拦截，先于 Pragmatic DnD 的 pointerdown）。
+  function folderDragGuard(heading: HTMLElement): void {
+    if (heading.dataset.dragGuardBound) return;
+    heading.dataset.dragGuardBound = "true";
+    heading.addEventListener(
+      "pointerdown",
+      (event) => {
+        const target = event.target as HTMLElement;
+        if (target.closest("button, select, input, textarea, a, summary, label")) event.stopPropagation();
+      },
+      { capture: true },
+    );
+  }
+
+  // TEST-V10-018：决定文件夹落点是「同级重排」还是「嵌套为子」。
+  // 同级（源与目标同一父级）拖到行上/下 30% = 前/后重排（带高亮间隙）；中部或跨级 = 嵌套为子。
+  function folderDropEdge(input: { clientY: number }, element: HTMLElement, sourceFolderId: string): "before" | "after" | "center" {
+    const rect = element.getBoundingClientRect();
+    const ratio = (input.clientY - rect.top) / rect.height;
+    if (rect.height <= 0) return "center";
+    const folders = store.getState().folders;
+    const targetFolderId = element.dataset.dropFolderId === "root" ? null : element.dataset.dropFolderId ?? null;
+    const source = folders.find((f) => f.id === sourceFolderId);
+    const target = folders.find((f) => f.id === (targetFolderId ?? ""));
+    const sameParent = (source?.parentId ?? null) === (target?.parentId ?? null);
+    if (!sameParent) return "center";
+    return ratio < 0.3 ? "before" : ratio > 0.7 ? "after" : "center";
+  }
+
   const controller: DragAndDropController = {
     refresh() {
       if (dragActive) {
@@ -267,9 +296,11 @@ export function createDragAndDrop(
         const rawFolderId = handle.dataset.folderId;
         if (!heading || !rawFolderId) continue;
         const folderId = rawFolderId;
+        // TEST-V10-018：整条文件夹都可拖（不再只有 Grip 手柄）；行内交互控件（按钮/输入/摘要）不启动拖拽。
+        folderDragGuard(heading);
         cleanups.push(draggable({
           element: heading,
-          dragHandle: handle,
+          dragHandle: heading,
           getInitialData: () => ({ kind: "folder", folderId }),
           onDragStart: () => { dragActive = true; heading.classList.add("is-dragging"); },
           onDrop: () => heading.classList.remove("is-dragging"),
@@ -307,10 +338,13 @@ export function createDragAndDrop(
             const targetFolder = folders.find((f) => f.id === (folderId ?? ""));
             return sourceFolder?.parentId === targetFolder?.parentId || canMoveFolder(folders, src, folderId);
           },
-          getData: ({ input, element }) => {
-            const rect = element.getBoundingClientRect();
-            const ratio = (input.clientY - rect.top) / rect.height;
-            return { kind: "folder-target", folderId: folderId ?? "root", edge: ratio < 0.25 ? "before" : ratio > 0.75 ? "after" : "center" };
+          getData: ({ source, input, element }) => {
+            const edge = folderDropEdge(input, element as HTMLElement, String(source.data.folderId ?? ""));
+            // TEST-V10-018：用落点判定同步显示上/下间隙高亮（getData 同时携带 input+element+source）。
+            element.classList.remove("drop-before", "drop-after");
+            if (edge === "before") element.classList.add("drop-before");
+            else if (edge === "after") element.classList.add("drop-after");
+            return { kind: "folder-target", folderId: folderId ?? "root", edge };
           },
           getIsSticky: () => true,
           onDragEnter: () => {
@@ -326,13 +360,13 @@ export function createDragAndDrop(
             }, 600));
           },
           onDragLeave: () => {
-            heading.classList.remove("drop-target");
+            heading.classList.remove("drop-target", "drop-before", "drop-after");
             if (folderId && hoverTimers.has(folderId)) {
               window.clearTimeout(hoverTimers.get(folderId));
               hoverTimers.delete(folderId);
             }
           },
-          onDrop: () => heading.classList.remove("drop-target"),
+          onDrop: () => heading.classList.remove("drop-target", "drop-before", "drop-after"),
         }));
       }
 
