@@ -1812,6 +1812,25 @@
         { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
         { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 5763a86：顶栏导入/最近导入/导出收进「数据」菜单（点击外部关闭），附件面板导入描述/记录/整理内嵌图片收进「更多」。" }
       ]
+    },
+    {
+      "id": "TEST-V10-010",
+      "severity": "P2",
+      "category": "workspace-open-row-wrap",
+      "kind": "enhancement",
+      "title": "打开任务工作区后任务项拆成两行（操作按钮跳到第二行）",
+      "status": "fixed",
+      "fix_commit": "2d3fa88",
+      "verified_by": ["修复后 1440×900 打开工作区的视觉基线 workspace-overview.png：任务项 maxTaskHeight 由 87px 降到 70px，操作按钮与优先级/截止日期同行。","e2e 96/96 通过（含 workspace-open keeps a mirrored header / workspace-open task rows stay compact / long task title retains a readable task column）；check:dist、vue-tsc、validate:feedback 通过。"],
+      "evidence": [
+        "src/styles/responsive.css 在 @media (min-width:1340px) 的 workspace-open 块中把 .task-item 设为 grid-template-areas \"title actions actions\" / \"meta priority date\" 两行布局，列宽收紧时操作列挤到下一行。",
+        "用户反馈：布局切换前每项任务同行显示优先级/截止日期/操作；切换后操作按钮跳到第二行，行高从 121px 增到 130px。"
+      ],
+      "resolution": "改为单行 grid-template-columns:minmax(0,1fr) auto auto auto，与 workspace-open 的 .list-head 对齐；标题/说明改为单行省略。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户贴图反馈布局切换后任务项由一行变两行。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2d3fa88：workspace-open 任务项改回单行并与表头对齐。" }
+      ]
     }
   ]
 }
