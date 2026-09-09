@@ -968,7 +968,11 @@ export function createWorkspaceController(
   }
   document.addEventListener("keydown", (event) => {
     // TEST-V08-029：Esc 分层退出——图片放大遮罩打开时只关遮罩，下一次 Esc 再关区块放大。
-    if (event.key === "Escape" && zoomedButton && !isLightboxOpen()) setSectionZoom(null);
+    // TEST-V10-011：本次 Esc 由这里消费（preventDefault），避免同一个按键继续关闭任务工作区。
+    if (event.key === "Escape" && zoomedButton && !isLightboxOpen()) {
+      event.preventDefault();
+      setSectionZoom(null);
+    }
   });
 
   // TEST-V08-024：修改工作记录日期。

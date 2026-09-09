@@ -1937,6 +1937,25 @@ test("overview fields keep user whitespace through autosave and re-renders (TEST
   expect(savedNotes).toBe("第一行\n第二行 \n");
 });
 
+test("Escape closes layers one at a time: help dialog then task workspace (TEST-V10-008/011)", async ({ page }) => {
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await expect(page.locator("#taskDetail.is-open")).toBeVisible();
+
+  await page.keyboard.press("?");
+  await expect(page.locator("#shortcutDialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#shortcutDialog")).not.toBeVisible();
+  // 第一下只关帮助弹窗，工作区仍然打开。
+  await expect(page.locator("#taskDetail.is-open")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#taskDetail.is-open")).not.toBeVisible();
+
+  // 再按一次不应产生副作用。
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#taskDetail.is-open")).not.toBeVisible();
+});
+
 test("attachments persist blobs, preview text, and insert image references into Markdown", async ({ page }) => {
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#attachmentsTab").click();

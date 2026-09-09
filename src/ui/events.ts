@@ -18,6 +18,7 @@ import type { WorkspaceBackend } from "../workspace-backend.js";
 import type { ImportRecoveryPoint, WorkspaceSnapshot } from "../workspace-backend.js";
 import type { Dialogs } from "./dialogs.js";
 import { consumeSuppressedTaskClick } from "./drag-drop.js";
+import { isLightboxOpen } from "./lightbox.js";
 import { fillFolderSelect, type InlineCreateState, type ViewState } from "./renderer.js";
 import type { Elements } from "./selectors.js";
 import type { WorkspaceController } from "./workspace.js";
@@ -338,6 +339,18 @@ export function bindEvents(
       els.searchInput.focus();
       els.searchInput.select();
     }
+  });
+
+  // TEST-V10-011：Esc 分层退出——原生弹窗 / 图片灯箱 / 区块放大自己处理 Esc，
+  // 这些都没有打开时才关闭任务工作区（关闭前会先保存当前编辑）。
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (document.querySelector("dialog[open]")) return;
+    if (isLightboxOpen()) return;
+    if (document.querySelector(".zoom-overlay")) return;
+    if (!detailPanelOpen || !selectedTaskId) return;
+    event.preventDefault();
+    void closeDetail();
   });
 
   // TEST-V10-009：顶栏「数据」菜单选中任一项后收起，点击外部也关闭。

@@ -76,3 +76,12 @@ test("顶栏数据动作与附件一次性动作收进菜单（TEST-V10-009）",
   assert.match(layoutCss, /\.topbar-menu-popup/);
   assert.match(layoutCss, /\.attachment-more-popup/);
 });
+
+test("Esc 分层退出，最后关闭任务工作区（TEST-V10-011）", () => {
+  assert.match(eventsTs, /event\.key !== "Escape" \|\| event\.defaultPrevented/);
+  assert.match(eventsTs, /document\.querySelector\("dialog\[open\]"\)/);
+  assert.match(eventsTs, /isLightboxOpen\(\)/);
+  assert.match(eventsTs, /document\.querySelector\("\.zoom-overlay"\)/);
+  assert.match(eventsTs, /void closeDetail\(\)/);
+  assert.match(appDialogs, /逐层退出放大视图、弹窗与任务工作区/);
+});
