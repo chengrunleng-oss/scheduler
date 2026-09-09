@@ -44,6 +44,30 @@
 .topbar-actions { flex: 0 0 auto; }
 .file-input { display: none; }
 
+/* TEST-V10-009：顶栏「数据」菜单与附件「更多」菜单，收敛入口密度。 */
+.topbar-menu { position: relative; }
+.topbar-menu > summary { list-style: none; cursor: pointer; }
+.topbar-menu > summary::-webkit-details-marker { display: none; }
+.topbar-menu-popup {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 2px;
+  min-width: 214px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 5px;
+}
+.topbar-menu-popup .button { justify-content: flex-start; }
+.attachment-more > summary { list-style: none; cursor: pointer; }
+.attachment-more > summary::-webkit-details-marker { display: none; }
+.attachment-more-popup { display: grid; gap: 6px; margin-top: 6px; }
+.attachment-more-popup .button { justify-content: flex-start; }
+
 .board { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; padding: 16px 20px 20px; overflow: hidden; }
 .board-toolbar, .filterbar { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 14px; }
 .board-toolbar { padding-bottom: 12px; }

@@ -1788,6 +1788,8 @@ test("embedded data-uri images migrate into attachments (TEST-V08-014c)", async 
 
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#attachmentsTab").click();
+  await page.locator(".attachment-more summary").click();
+
   await page.locator("#migrateEmbeddedImages").click();
   await expect(page.locator("#toast")).toContainText("已迁移 1 张内嵌图片", { timeout: 20_000 });
 
@@ -1953,6 +1955,8 @@ test("attachments persist blobs, preview text, and insert image references into 
   expect(blobCount).toBe(2);
 
   const downloadPromise = page.waitForEvent("download");
+  await page.locator("#dataMenu summary").click();
+
   await page.locator("#exportData").click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/task-workbench-\d{4}-\d{2}-\d{2}\.zip/);
@@ -2010,6 +2014,8 @@ test("attachments persist blobs, preview text, and insert image references into 
   await expect(page.locator(".attachment-row")).toHaveCount(2, { timeout: 20_000 });
 
   await page.reload();
+  await page.locator("#dataMenu summary").click();
+
   await page.locator("#importHistory").click();
   await expect(page.locator("#importResultDialog")).toBeVisible();
   await expect(page.locator("#importResultText")).toContainText("恢复点保存在工作区目录中");
@@ -2019,6 +2025,8 @@ test("attachments persist blobs, preview text, and insert image references into 
   await page.locator("#confirmOk").click();
   await expect(page.locator("#importResultDialog")).not.toBeVisible({ timeout: 20_000 });
   await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(0);
+  await page.locator("#dataMenu summary").click();
+
   await page.locator("#importHistory").click();
   await expect(page.locator("#importResultText")).toContainText("已于");
   await expect(page.locator("#importRollback")).toBeDisabled();
@@ -2027,6 +2035,8 @@ test("attachments persist blobs, preview text, and insert image references into 
 
 test("import preview focuses conflicts and updates impact for individual and batch decisions", async ({ page }) => {
   const exportPromise = page.waitForEvent("download");
+  await page.locator("#dataMenu summary").click();
+
   await page.locator("#exportData").click();
   const exported = await exportPromise;
   const archive = await JSZip.loadAsync(await readFile(await exported.path()));
@@ -2072,6 +2082,8 @@ test("import preview focuses conflicts and updates impact for individual and bat
 test("import content verification mismatch automatically restores the previous workspace", async ({ page }) => {
   const originalTitle = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks[0].title);
   const exportPromise = page.waitForEvent("download");
+  await page.locator("#dataMenu summary").click();
+
   await page.locator("#exportData").click();
   const exported = await exportPromise;
   const archive = await JSZip.loadAsync(await readFile(await exported.path()));
@@ -2117,6 +2129,8 @@ test("import content verification mismatch automatically restores the previous w
 test("backup with a worklog passes write verification and merges the record (TEST-V08-013)", async ({ page }) => {
   // 导出当前工作区作为种子：appState 与当前一致，且不含工作记录。
   const exportPromise = page.waitForEvent("download");
+  await page.locator("#dataMenu summary").click();
+
   await page.locator("#exportData").click();
   const exported = await exportPromise;
   const archive = await JSZip.loadAsync(await readFile(await exported.path()));

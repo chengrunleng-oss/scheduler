@@ -72,6 +72,7 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
   if (openWorkspace) await page.waitForTimeout(240);
   if (openImportCenter) {
     const downloadPromise = page.waitForEvent("download");
+    await page.locator("#dataMenu summary").click();
     await page.locator("#exportData").click();
     const download = await downloadPromise;
     await page.locator("#importFile").setInputFiles(await download.path());

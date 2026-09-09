@@ -9,9 +9,14 @@
         <button class="icon-button" id="undoAction" type="button" title="撤销" aria-label="撤销"><i data-lucide="undo-2"></i></button>
         <button class="icon-button" id="redoAction" type="button" title="重做" aria-label="重做"><i data-lucide="redo-2"></i></button>
         <input id="importFile" class="file-input" type="file" accept="application/zip,application/json,.zip,.json" />
-        <button class="icon-button" id="importData" type="button" title="导入或合并备份" aria-label="导入或合并备份"><i data-lucide="upload"></i></button>
-        <button class="icon-button" id="importHistory" type="button" title="最近一次导入" aria-label="最近一次导入"><i data-lucide="history"></i></button>
-        <button class="icon-button" id="exportData" type="button" title="导出备份" aria-label="导出备份"><i data-lucide="download"></i></button>
+        <details id="dataMenu" class="topbar-menu">
+          <summary class="icon-button" title="数据" aria-label="数据"><i data-lucide="database"></i></summary>
+          <div class="topbar-menu-popup">
+            <button class="button ghost wide" id="importData" type="button" title="导入或合并备份" aria-label="导入或合并备份"><i data-lucide="upload"></i><span>导入或合并备份</span></button>
+            <button class="button ghost wide" id="importHistory" type="button" title="最近一次导入" aria-label="最近一次导入"><i data-lucide="history"></i><span>最近一次导入</span></button>
+            <button class="button ghost wide" id="exportData" type="button" title="导出备份" aria-label="导出备份"><i data-lucide="download"></i><span>导出备份</span></button>
+          </div>
+        </details>
       </div>
     </header>
 

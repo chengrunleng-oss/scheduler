@@ -50,9 +50,14 @@
         <div class="attachment-toolbar">
           <button id="addAttachment" class="button primary" type="button"><i data-lucide="paperclip"></i><span>添加附件</span></button><button id="uploadFolder" class="button secondary" type="button"><i data-lucide="folder-plus"></i><span>上传文件夹</span></button><button id="deleteSelectedAttachments" class="button secondary" type="button" disabled><i data-lucide="trash-2"></i><span>删除选中</span></button>
           <button id="openTaskFolder" class="button secondary" type="button"><i data-lucide="folder-open"></i><span>打开任务文件夹</span></button>
-          <button id="importDescription" class="button secondary" type="button"><i data-lucide="file-input"></i><span>导入长期描述</span></button>
-          <button id="importWorklog" class="button secondary" type="button"><i data-lucide="notebook-tabs"></i><span>导入每日记录</span></button>
-          <button id="migrateEmbeddedImages" class="button secondary" type="button"><i data-lucide="images"></i><span>整理内嵌图片</span></button>
+          <details class="attachment-more">
+            <summary class="button secondary" aria-label="更多附件操作"><i data-lucide="more-horizontal"></i><span>更多</span></summary>
+            <div class="attachment-more-popup">
+              <button id="importDescription" class="button ghost wide" type="button"><i data-lucide="file-input"></i><span>导入长期描述</span></button>
+              <button id="importWorklog" class="button ghost wide" type="button"><i data-lucide="notebook-tabs"></i><span>导入每日记录</span></button>
+              <button id="migrateEmbeddedImages" class="button ghost wide" type="button"><i data-lucide="images"></i><span>整理内嵌图片</span></button>
+            </div>
+          </details>
         </div>
         <div id="attachmentLoading" class="attachment-loading" role="status" hidden><span class="spinner" aria-hidden="true"></span><span>正在扫描附件…</span></div>
         <p id="attachmentDropHint" class="attachment-drop-hint">也可以把文件直接拖到下方列表区域上传，单个文件不超过 20 MB。</p>

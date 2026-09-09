@@ -1,13 +1,17 @@
-// 源文件级接线断言（TEST-V10-005/006/007）：不需要 Vite，可在受限环境直接运行。
+// 源文件级接线断言（TEST-V10-005..009）：不需要 Vite，可在受限环境直接运行。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [taskBoard, appSidebar, rendererTs, mainTs, selectorsTs, layoutCss, responsiveCss] = await Promise.all([
+const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss] = await Promise.all([
   readFile(new URL("../src/components/TaskBoard.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/AppSidebar.vue", import.meta.url), "utf8"),
+  readFile(new URL("../src/components/TaskWorkspace.vue", import.meta.url), "utf8"),
+  readFile(new URL("../src/components/AppDialogs.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/renderer.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/main.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/ui/events.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/ui/dialogs.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/selectors.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/styles/layout.css", import.meta.url), "utf8"),
   readFile(new URL("../src/styles/responsive.css", import.meta.url), "utf8"),
@@ -36,4 +40,39 @@ test("任务区提供骨架与不可用提示，且提示可操作（TEST-V10-00
   assert.match(mainTs, /els\.emptyStateAction\.addEventListener\("click"/);
   assert.match(layoutCss, /\.skeleton-row/);
   assert.match(layoutCss, /prefers-reduced-motion/);
+});
+
+test("快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008）", () => {
+  assert.match(appDialogs, /id="shortcutDialog"/);
+  for (const key of ["↑", "↓", "Enter", "Space", "Alt", "Esc", "?", "/"]) {
+    assert.match(appDialogs, new RegExp(`<kbd>${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</kbd>`), `帮助弹窗缺少 ${key}`);
+  }
+  assert.match(appSidebar, /id="shortcutHelp"/);
+  assert.match(selectorsTs, /shortcutHelp: requiredElement\("#shortcutHelp"\)/);
+  assert.match(selectorsTs, /shortcutDialog: requiredElement\("#shortcutDialog"\)/);
+  assert.match(dialogsTs, /showShortcuts\(\): void/);
+  assert.match(eventsTs, /els\.shortcutHelp\.addEventListener\("click"/);
+  assert.match(eventsTs, /event\.key === "\?"/);
+  assert.match(eventsTs, /event\.key === "\/"/);
+  assert.match(eventsTs, /els\.searchInput\.focus\(\)/);
+  // 帮助里承诺的按键必须与实现对应。
+  assert.match(eventsTs, /event\.key === "ArrowDown"/);
+  assert.match(eventsTs, /event\.key === "Enter" \|\| event\.key === " "/);
+  assert.match(eventsTs, /event\.altKey && \(event\.key === "1" \|\| event\.key === "2"\)/);
+  assert.match(eventsTs, /event\.key === "ArrowRight"/);
+});
+
+test("顶栏数据动作与附件一次性动作收进菜单（TEST-V10-009）", () => {
+  assert.match(taskBoard, /id="dataMenu"/);
+  for (const id of ["importData", "importHistory", "exportData"]) {
+    assert.match(taskBoard, new RegExp(`id="${id}"`), `数据菜单缺少 ${id}`);
+  }
+  assert.match(taskWorkspace, /class="attachment-more"/);
+  for (const id of ["importDescription", "importWorklog", "migrateEmbeddedImages"]) {
+    assert.match(taskWorkspace, new RegExp(`id="${id}"`), `更多菜单缺少 ${id}`);
+  }
+  assert.match(selectorsTs, /dataMenu: requiredElement\("#dataMenu"\)/);
+  assert.match(eventsTs, /els\.dataMenu\.addEventListener\("click"/);
+  assert.match(layoutCss, /\.topbar-menu-popup/);
+  assert.match(layoutCss, /\.attachment-more-popup/);
 });

@@ -321,6 +321,33 @@ export function bindEvents(
   });
   els.searchInput.addEventListener("input", requestRender);
 
+  // TEST-V10-008：快捷键帮助与搜索聚焦；在输入控件内不拦截按键。
+  els.shortcutHelp.addEventListener("click", () => dialogs.showShortcuts());
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    const typing = Boolean(target && (target.closest("input, textarea, select") || target.isContentEditable));
+    if (event.key === "?" && !typing) {
+      event.preventDefault();
+      if (els.shortcutDialog.open) els.shortcutDialog.close();
+      else dialogs.showShortcuts();
+      return;
+    }
+    if (event.key === "/" && !typing) {
+      event.preventDefault();
+      els.searchInput.focus();
+      els.searchInput.select();
+    }
+  });
+
+  // TEST-V10-009：顶栏「数据」菜单选中任一项后收起，点击外部也关闭。
+  els.dataMenu.addEventListener("click", (event) => {
+    if ((event.target as HTMLElement).closest("button")) els.dataMenu.open = false;
+  });
+  document.addEventListener("click", (event) => {
+    if (els.dataMenu.open && !(event.target as HTMLElement).closest("#dataMenu")) els.dataMenu.open = false;
+  });
+
   els.statusFilters.forEach((button) => button.addEventListener("click", () => store.dispatch({ type: "set-status-filter", filter: (button.dataset.filter || "all") as TaskFilter })));
   els.viewModes.forEach((button) => button.addEventListener("click", () => store.dispatch({ type: "set-view-mode", viewMode: (button.dataset.view || "tree_manual") as ViewMode })));
   els.themeSelect.addEventListener("change", () => store.dispatch({ type: "set-theme", theme: els.themeSelect.value as ThemeMode }));

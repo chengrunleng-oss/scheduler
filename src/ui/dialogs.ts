@@ -8,6 +8,8 @@ export interface Dialogs {
   chooseFolderDeletion(folder: Folder, childFolderCount: number, taskCount: number): Promise<FolderDeleteStrategy | null>;
   confirm(title: string, message: string): Promise<boolean>;
   chooseWorkspaceSetup(directoryName: string): Promise<"import" | "empty" | null>;
+  // TEST-V10-008：快捷键帮助（只读展示，关闭由 data-close-dialog 统一处理）。
+  showShortcuts(): void;
   resolveConflict(message: string): Promise<"reload" | "copy" | "cancel">;
   toast(message: string): void;
 }
@@ -179,6 +181,10 @@ export function createDialogs(els: Elements): Dialogs {
         els.workspaceSetupDialog.addEventListener("close", onCancel, { once: true });
         els.workspaceSetupDialog.showModal();
       });
+    },
+
+    showShortcuts() {
+      if (!els.shortcutDialog.open) els.shortcutDialog.showModal();
     },
 
     resolveConflict(message) {
