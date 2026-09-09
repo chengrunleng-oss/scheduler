@@ -1831,6 +1831,25 @@
         { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户贴图反馈布局切换后任务项由一行变两行。" },
         { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2d3fa88：workspace-open 任务项改回单行并与表头对齐。" }
       ]
+    },
+    {
+      "id": "TEST-V10-011",
+      "severity": "P2",
+      "category": "escape-close-workspace",
+      "kind": "enhancement",
+      "title": "Esc 无法关闭任务工作区",
+      "status": "fixed",
+      "fix_commit": "9d38478",
+      "verified_by": ["e2e 新增用例「Escape closes layers one at a time: help dialog then task workspace」通过：第一下只关帮助弹窗，第二下关工作区，第三下无副作用；全量 e2e 97/97。","tests/ux.test.mjs 断言分层判断（dialog[open] / isLightboxOpen / .zoom-overlay / closeDetail）；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户反馈：打开任务工作区后按 Esc 没有反应，需要能关闭。",
+        "源码走查确认是缺绑定而非回归：Esc 此前只处理放大视图（src/ui/workspace.ts 的 keydown）、图片灯箱（src/ui/lightbox.ts:72）与行内编辑取消（src/ui/events.ts:406/243），没有关闭工作区的入口。"
+      ],
+      "resolution": "新增 document keydown 分层退出：原生弹窗、灯箱、区块放大存在时由它们处理；都没有且工作区打开时调用 closeDetail()（关闭前先保存当前编辑）。放大视图处理器补 event.preventDefault() 消费本次按键，避免同一按 Esc 连带关闭工作区。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈 Esc 无法关闭任务工作区。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 9d38478：新增 Esc 分层退出并补充帮助弹窗说明。" }
+      ]
     }
   ]
 }
