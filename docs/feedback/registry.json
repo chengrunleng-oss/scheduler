@@ -1850,6 +1850,26 @@
         { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈 Esc 无法关闭任务工作区。" },
         { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 9d38478：新增 Esc 分层退出并补充帮助弹窗说明。" }
       ]
+    },
+    {
+      "id": "TEST-V10-012",
+      "severity": "P1",
+      "category": "workspace-resizer-affordance",
+      "kind": "defect",
+      "title": "任务工作区分隔条在宽屏下无法拖拽（锚到视口左侧）",
+      "status": "fixed",
+      "fix_commit": "22d968b",
+      "verified_by": ["Playwright 探针：1440px 下 resizer.x 由 -5 变为 821（面板 x=820），拖动 60px 后面板宽度 620 → 672。","e2e「workspace panel resizes at 1280px desktop width」新增断言：分隔条与面板左缘偏差 ≤2px、热区 ≥12px、拖拽后面板实际宽度变化 >10px；全量 e2e 97/97。","tests/ux.test.mjs 断言面板为 position:relative 且分隔条 left:0/width:14px；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户反馈：任务工作区大小无法通过拖拽分界线调节。",
+        "实测（Playwright 探针）：1440px 下面板 x=1392、1280px 下面板 x=660，而 #detailResizer 的 x 恒为 -5；原因是 @media (min-width:1340px) 与 (min-width:1180px) 的 workspace-open 规则把 .detail-panel 设为 position:static，绝对定位的分隔条因此锚到视口左侧。",
+        "热区本身也只有 10px 且一半被面板的 overflow:hidden 裁掉，默认只有一条 2px 淡线。"
+      ],
+      "resolution": "把 workspace-open 的 .detail-panel 改为 position:relative（保持网格项不脱流，同时成为分隔条的定位参照），并把分隔条改为贴在面板左缘的 14px 热区、分隔线常驻可见、悬停/聚焦时高亮。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈无法拖拽分界线调节工作区大小；探针确认分隔条锚点错误。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 22d968b：面板改为 position:relative，分隔条贴左缘并加宽热区。" }
+      ]
     }
   ]
 }
