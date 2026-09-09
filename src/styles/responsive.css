@@ -8,16 +8,13 @@
   .app-shell.workspace-open .list-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 5px 8px; align-items: center; min-height: 36px; padding: 0 10px; }
   .app-shell.workspace-open .list-head > span:nth-child(4) { justify-self: end; }
   .app-shell.workspace-open .list-head > span { white-space: nowrap; }
-  .app-shell.workspace-open .task-item { min-height: 84px; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title actions actions" "meta priority date"; gap: 5px 8px; padding-block: 8px; }
-  .app-shell.workspace-open .task-notes { grid-column: 1 / -1; }
-  .app-shell.workspace-open .task-main { display: contents; }
-  .app-shell.workspace-open .task-title-line { grid-area: title; min-height: 40px; }
-  .app-shell.workspace-open .task-title-line strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  /* TEST-V10-010：工作区展开后任务项保持单行（不再拆分「操作」到第二行）。
+     列宽改为 auto 并与表头 list-head 的 minmax(0,1fr) auto auto auto 对齐。 */
+  .app-shell.workspace-open .task-item { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 5px 8px; padding-block: 6px; }
+  .app-shell.workspace-open .task-title-line strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell.workspace-open .task-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-shell.workspace-open .task-item.is-draggable .task-title-line { cursor: grab; touch-action: pan-y; }
-  .app-shell.workspace-open .task-meta { grid-area: meta; overflow: hidden; margin: 0 0 0 40px; text-overflow: ellipsis; white-space: nowrap; }
-  .app-shell.workspace-open .priority { grid-area: priority; }
-  .app-shell.workspace-open .task-item time { grid-area: date; margin-left: 0; white-space: nowrap; }
-  .app-shell.workspace-open .task-actions { grid-area: actions; width: max-content; align-self: start; justify-content: flex-end; margin-left: 0; flex-wrap: nowrap; }
+  .app-shell.workspace-open .task-actions { justify-content: flex-end; flex-wrap: nowrap; }
 }
 
 @keyframes workspace-panel-in {
