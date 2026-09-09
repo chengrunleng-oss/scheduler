@@ -1890,6 +1890,45 @@
         { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈工作区宽度可调范围太小。" },
         { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit effb103：区间抽为共享模块并放开中间轨道兜底，范围随视口放大。" }
       ]
+    },
+    {
+      "id": "TEST-V10-014",
+      "severity": "P0",
+      "category": "workspace-width-validation",
+      "kind": "defect",
+      "title": "放宽工作区宽度后 domain 仍按 560–680 校验与迁移",
+      "status": "fixed",
+      "fix_commit": "c5b7e76",
+      "verified_by": ["tests/domain.test.mjs 新增用例：788 通过校验并在 hydrate 后保留；5000 校验失败但 hydrate 钳到 1600；100 钳到 360。","e2e「workspace panel resizes」新增刷新持久化断言：拖到 788 后 reload，面板仍为 788px；全量 e2e 98/98。"],
+      "evidence": [
+        "TEST-V10-013 把可调范围放宽到 360–1600 后，src/domain.ts 的 isValidV5Preferences 仍要求 workspaceWidth 在 560–680，coerceWorkspaceWidth 也仍钳到 560–680（第 5 处硬编码）。",
+        "后果一：拖到 788px 后刷新，宽度被静默钳回 680。",
+        "后果二：含 workspaceWidth=788 的 ZIP 备份在导入时被判为「preferences 中存在无效偏好设置」，整个备份被拒绝。"
+      ],
+      "resolution": "domain 的校验与迁移改用 src/workspace-size.ts 的 WORKSPACE_WIDTH_MIN/MAX，越界值在迁移时钳回区间而不是让整份数据失效。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自本轮 GUI 优化。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit c5b7e76。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-015",
+      "severity": "P1",
+      "category": "markdown-split-resize",
+      "kind": "enhancement",
+      "title": "放大视图里源码/预览分栏不可调节，宽 md 显示不全",
+      "status": "fixed",
+      "fix_commit": "e4a15cf",
+      "verified_by": ["tests/domain.test.mjs：默认 0.5；旧 v5 数据缺字段仍有效并补默认值；越界 0.95 校验失败且 hydrate 钳到 0.8。","e2e 新增用例：放大每日记录 → 切预览 → 拖分隔条使源码区变窄 >80px → 刷新后比例保持；全量 e2e 98/98。","tests/ux.test.mjs 断言分隔条接线、三列网格与 store action；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户反馈：放大显示的工作区文档显示宽度需要能拖分界线调节，md 文档有时需要更宽。",
+        "放大视图（.zoom-overlay）内容最大 1120px；切到预览时 .markdown-fallback.preview-mode 固定为 repeat(2, minmax(0,1fr))，预览只占一半，宽表格/长行显示不全，且分界线（源码右边框）不可拖。"
+      ],
+      "resolution": "markdown 编辑器新增可拖拽分隔条（role=separator，20%–80%）：拖动调整 --md-source-ratio，双击复位 50%，方向键 ±2.5%（Shift ±10%）；比例写入偏好 markdownSplitRatio 持久化。放大视图与普通工作区共用同一编辑器，因此两处同时生效。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自本轮 GUI 优化。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit e4a15cf。" }
+      ]
     }
   ]
 }
