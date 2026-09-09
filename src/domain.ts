@@ -18,6 +18,7 @@ import type {
   ThemeMode,
   ViewMode,
 } from "./types.js";
+import { WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN } from "./workspace-size.js";
 
 export const SCHEMA_VERSION = 5;
 export const DEFAULT_WORKSPACE_WIDTH = 620;
@@ -739,11 +740,20 @@ function isValidV4Preferences(value: UnknownRecord): boolean {
 }
 
 function isValidV5Preferences(value: UnknownRecord): boolean {
-  return isValidV4Preferences(value) && typeof value.workspaceWidth === "number" && value.workspaceWidth >= 560 && value.workspaceWidth <= 680;
+  // TEST-V10-013：宽度区间与 src/workspace-size.ts 保持一致（旧实现写死 560–680，
+  // 导致放宽后的大宽度在导入备份时被判为无效偏好）。
+  return (
+    isValidV4Preferences(value) &&
+    typeof value.workspaceWidth === "number" &&
+    value.workspaceWidth >= WORKSPACE_WIDTH_MIN &&
+    value.workspaceWidth <= WORKSPACE_WIDTH_MAX
+  );
 }
 
 function coerceWorkspaceWidth(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? Math.max(560, Math.min(680, Math.round(value))) : DEFAULT_WORKSPACE_WIDTH;
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(WORKSPACE_WIDTH_MIN, Math.min(WORKSPACE_WIDTH_MAX, Math.round(value)))
+    : DEFAULT_WORKSPACE_WIDTH;
 }
 
 // TEST-V08-023：近期活跃窗口天数，0 关闭，上限 90 天，缺省或非法值回退为 7。

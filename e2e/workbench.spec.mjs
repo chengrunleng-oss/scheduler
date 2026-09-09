@@ -1941,6 +1941,13 @@ test("workspace panel resizes at 1280px desktop width (TEST-V08-017d)", async ({
   );
   expect(wideWidth).toBeGreaterThan(680);
 
+  // 大宽度必须能持久化：旧校验（560–680）会在重载时把它钳回 680，甚至让含该宽度的备份被判为无效。
+  await page.reload();
+  await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await expect(page.locator("#taskDetail.is-open")).toBeVisible();
+  await expect(page.locator("#taskDetail")).toHaveCSS("width", `${wideWidth}px`);
+
   // 双击分隔条恢复默认宽度。
   await resizer.dblclick();
   await expect(page.locator("#taskDetail")).toHaveCSS("width", "620px");

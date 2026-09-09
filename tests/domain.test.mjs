@@ -77,6 +77,23 @@ test("validateBackupPayload enforces the complete v5 task and preference shape",
   assert.equal(validateBackupPayload(missingDescription).valid, false);
 });
 
+test("workspace width accepts the widened range and round-trips (TEST-V10-013)", () => {
+  const wide = createDefaultState(now);
+  wide.preferences.workspaceWidth = 788;
+  assert.equal(validateBackupPayload(wide).valid, true);
+  assert.equal(hydrateState(structuredClone(wide), now).preferences.workspaceWidth, 788);
+
+  // 越界值在迁移时钳回区间而不是让整份数据失效。
+  const tooWide = createDefaultState(now);
+  tooWide.preferences.workspaceWidth = 5000;
+  assert.equal(validateBackupPayload(tooWide).valid, false);
+  assert.equal(hydrateState(structuredClone(tooWide), now).preferences.workspaceWidth, 1600);
+
+  const tooNarrow = createDefaultState(now);
+  tooNarrow.preferences.workspaceWidth = 100;
+  assert.equal(hydrateState(structuredClone(tooNarrow), now).preferences.workspaceWidth, 360);
+});
+
 test("v2 and legacy backups remain accepted for migration", () => {
   assert.equal(validateBackupPayload(legacyV2State()).kind, "v2");
   const legacy = { activeFilter: "open", currentIteration: { number: 1, title: "旧版" }, tasks: [{ id: "a", title: "任务", priority: "高", date: "2026-08-01" }] };
