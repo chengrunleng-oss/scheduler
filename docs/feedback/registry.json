@@ -1929,6 +1929,45 @@
         { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自本轮 GUI 优化。" },
         { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit e4a15cf。" }
       ]
+    },
+    {
+      "id": "TEST-V10-016",
+      "severity": "P1",
+      "category": "history-collapse-all",
+      "kind": "defect",
+      "title": "历史记录「全部折叠」折不掉当前编辑记录",
+      "status": "fixed",
+      "fix_commit": "dd7b198",
+      "verified_by": ["e2e「history records provide an expand-all / collapse-all toggle」断言改为收起后 expanded 数为 0；全量 e2e 99/99。","探针复测：EXPAND_ALL=EEEEE → COLLAPSE_ALL=-----；逐条点开后再点收起同样归零。"],
+      "evidence": [
+        "用户反馈：历史记录里的全部折叠有问题，只能折叠第一个。",
+        "Playwright 探针（5 条记录，含当天）：INITIAL=E----、EXPAND_ALL=EEEEE、COLLAPSE_ALL=E----（当天记录被 isActive 强制保留展开）。",
+        "同一探针还显示：逐条点开两条后再点按钮会变成「全部展开」（按钮按“是否全部展开”二态切换），用户看到的就是“点了没折叠”。"
+      ],
+      "resolution": "「全部折叠」改为收起全部（含当前编辑记录）：新增 historyCollapseAll 标记，重绘时不再强制展开 active 记录；用户主动展开任意一条或切换任务时清除该标记。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自本轮 GUI 优化。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit dd7b198。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-017",
+      "severity": "P1",
+      "category": "zoom-doc-edge-resize",
+      "kind": "enhancement",
+      "title": "放大视图文档列宽度只能靠内部分隔条，左右边界不可拖",
+      "status": "fixed",
+      "fix_commit": "dd7b198",
+      "verified_by": ["tests/workspace-size.test.mjs 新增边界指针换算用例：1920 视口下 x=1360 与 x=560 都得到 800；钳制 560–1600。","e2e「zoom view document column resizes from either edge and stays centered」：拖右边界变宽、左右边界中心关于视口中心对称（误差 ≤2px）、双击复位 1120px；全量 e2e 99/99。","tests/domain.test.mjs 覆盖默认值/旧数据缺字段/越界钳制；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户要求：拖拽调节大小不止分界线，还应包括左右两边边界，并始终保持显示居中。",
+        "放大视图原本用 padding: 18px max(26px, calc((100vw - 1120px)/2)) 固定 1120px 居中，没有任何边界把手。"
+      ],
+      "resolution": "新增 --zoom-doc-width 与左右两个边界把手（role=separator，仅放大时显示，≤880px 隐藏）：拖动任一边界按 |clientX - 视口中心|×2 对称调宽，天然保持居中；双击复位 1120px，方向键 ±40px（Shift ±160px）；宽度写入偏好 zoomDocWidth 持久化。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自本轮 GUI 优化。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit dd7b198。" }
+      ]
     }
   ]
 }
