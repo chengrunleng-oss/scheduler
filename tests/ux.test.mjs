@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss, workspaceSizeTs, storeTs, markdownEditorTs, workspaceTs, typesTs, dragDropTs] = await Promise.all([
+const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss, workspaceSizeTs, storeTs, markdownEditorTs, workspaceTs, typesTs, dragDropTs, statesCss] = await Promise.all([
   readFile(new URL("../src/components/TaskBoard.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/AppSidebar.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/TaskWorkspace.vue", import.meta.url), "utf8"),
@@ -21,6 +21,7 @@ const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eve
   readFile(new URL("../src/ui/workspace.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/types.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/drag-drop.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/styles/states.css", import.meta.url), "utf8"),
 ]);
 
 test("主题入口移入侧栏「显示」区块，移动端不再隐藏（TEST-V10-005）", () => {
@@ -147,6 +148,10 @@ test("文件夹整行可拖，同级可重排且有落点高亮（TEST-V10-018�
   assert.match(dragDropTs, /function folderDragGuard/);
   assert.match(dragDropTs, /"drop-before"|drop-before/);
   assert.match(dragDropTs, /"drop-after"|drop-after/);
-  assert.match(layoutCss, /\.tree-group-heading\.drop-before \{ box-shadow: inset 0 3px 0 var\(--teal\); \}/);
-  assert.match(layoutCss, /\.tree-group-heading\.drop-after \{ box-shadow: inset 0 -3px 0 var\(--teal\); \}/);
+  // 落点提示要醒目：6px 实心间隙条 + 虚线描边，且放在通用 drop-target 之后。
+  assert.match(statesCss, /\.tree-group-heading\.drop-before \{ box-shadow: inset 0 6px 0 var\(--teal\); \}/);
+  assert.match(statesCss, /\.tree-group-heading\.drop-after \{ box-shadow: inset 0 -6px 0 var\(--teal\); \}/);
+  assert.match(statesCss, /\.tree-group-heading\.drop-before, \.tree-group-heading\.drop-after \{[^}]*outline: 3px dashed var\(--teal\)/);
+  // 拖拽手柄融入行背景，不再画方框。
+  assert.match(layoutCss, /\.folder-drag-handle \{[^}]*border-color: transparent; background: transparent/);
 });
