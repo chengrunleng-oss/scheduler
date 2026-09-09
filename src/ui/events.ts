@@ -22,6 +22,7 @@ import { isLightboxOpen } from "./lightbox.js";
 import { fillFolderSelect, type InlineCreateState, type ViewState } from "./renderer.js";
 import type { Elements } from "./selectors.js";
 import type { WorkspaceController } from "./workspace.js";
+import { WORKSPACE_WIDTH_DEFAULT, clampWorkspaceWidth } from "../workspace-size.js";
 
 export interface EventBindings {
   getViewState(): ViewState;
@@ -608,31 +609,47 @@ export function bindEvents(
   window.addEventListener("resize", requestRender);
   els.undoAction.addEventListener("click", () => { void runHistoryOperation("undo"); });
   els.redoAction.addEventListener("click", () => { void runHistoryOperation("redo"); });
+  // TEST-V10-013：拖拽范围由 workspaceSizeBounds 统一计算（旧实现写死 560–680）。
+  // 拖动时在分隔条上显示当前宽度，双击恢复默认宽度。
   els.detailResizer.addEventListener("pointerdown", (event) => {
     if (window.innerWidth < 1180) return;
     event.preventDefault();
     els.detailResizer.setPointerCapture(event.pointerId);
+    els.detailResizer.classList.add("is-dragging");
+    const applyWidth = (width: number): number => {
+      const sidebarWidth = els.sidebar.getBoundingClientRect().width || 232;
+      const clamped = clampWorkspaceWidth(width, window.innerWidth, sidebarWidth);
+      document.documentElement.style.setProperty("--workspace-width", `${clamped}px`);
+      els.detailResizer.dataset.width = `${clamped}px`;
+      return clamped;
+    };
+    applyWidth(window.innerWidth - event.clientX);
     const move = (moveEvent: PointerEvent) => {
-      const sidebarWidth = els.sidebar.getBoundingClientRect().width || 220;
-      const maximum = Math.max(560, Math.min(680, window.innerWidth - sidebarWidth - 420));
-      const width = Math.max(560, Math.min(maximum, window.innerWidth - moveEvent.clientX));
-      document.documentElement.style.setProperty("--workspace-width", `${width}px`);
+      applyWidth(window.innerWidth - moveEvent.clientX);
     };
     const end = (endEvent: PointerEvent) => {
       els.detailResizer.releasePointerCapture(endEvent.pointerId);
       els.detailResizer.removeEventListener("pointermove", move);
       els.detailResizer.removeEventListener("pointerup", end);
+      els.detailResizer.classList.remove("is-dragging");
+      delete els.detailResizer.dataset.width;
       const width = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--workspace-width"), 10);
       store.dispatch({ type: "set-workspace-width", width });
     };
     els.detailResizer.addEventListener("pointermove", move);
     els.detailResizer.addEventListener("pointerup", end);
   });
+  els.detailResizer.addEventListener("dblclick", () => {
+    if (window.innerWidth < 1180) return;
+    store.dispatch({ type: "set-workspace-width", width: WORKSPACE_WIDTH_DEFAULT });
+  });
   els.detailResizer.addEventListener("keydown", (event) => {
     if (window.innerWidth < 1180) return;
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    const delta = event.key === "ArrowLeft" ? 16 : -16;
+    // Shift 加速：一次 64px，便于在大范围里快速跳。
+    const step = event.shiftKey ? 64 : 16;
+    const delta = event.key === "ArrowLeft" ? step : -step;
     store.dispatch({ type: "set-workspace-width", width: store.getState().preferences.workspaceWidth + delta });
   });
   els.exportData.addEventListener("click", async () => {

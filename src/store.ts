@@ -14,6 +14,7 @@ import {
   updateTask,
 } from "./domain.js";
 import type { AppState, Folder, Priority, RescheduleRecord, StateAction, StatusEvent, StatusEventSource, Task, TaskStatus } from "./types.js";
+import { WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN } from "./workspace-size.js";
 
 type Listener = (state: AppState, previous: AppState | null) => void;
 
@@ -305,7 +306,8 @@ export function reduceState(state: AppState, action: StateAction): AppState {
     }
 
     case "set-workspace-width": {
-      const width = Math.max(560, Math.min(680, Math.round(action.width)));
+      // TEST-V10-013：store 只做绝对区间兜底，具体视口上限由 renderer / 拖拽处理器计算。
+      const width = Math.max(WORKSPACE_WIDTH_MIN, Math.min(WORKSPACE_WIDTH_MAX, Math.round(action.width)));
       return state.preferences.workspaceWidth === width ? state : { ...state, preferences: { ...state.preferences, workspaceWidth: width } };
     }
 

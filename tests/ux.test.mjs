@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss] = await Promise.all([
+const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss, workspaceSizeTs, storeTs] = await Promise.all([
   readFile(new URL("../src/components/TaskBoard.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/AppSidebar.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/TaskWorkspace.vue", import.meta.url), "utf8"),
@@ -15,6 +15,8 @@ const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eve
   readFile(new URL("../src/ui/selectors.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/styles/layout.css", import.meta.url), "utf8"),
   readFile(new URL("../src/styles/responsive.css", import.meta.url), "utf8"),
+  readFile(new URL("../src/workspace-size.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/store.ts", import.meta.url), "utf8"),
 ]);
 
 test("主题入口移入侧栏「显示」区块，移动端不再隐藏（TEST-V10-005）", () => {
@@ -92,4 +94,19 @@ test("任务工作区分隔条贴在面板左缘且热区达标（TEST-V10-012�
   assert.doesNotMatch(responsiveCss, /\.app-shell\.workspace-open \.detail-panel \{ position: static; z-index: auto; grid-column: 3;/);
   assert.match(layoutCss, /\.detail-resizer \{[^}]*left: 0; width: 14px;/);
   assert.match(layoutCss, /\.detail-resizer:hover, \.detail-resizer:focus-visible \{ background:/);
+});
+
+test("工作区宽度范围由共享模块统一计算（TEST-V10-013）", () => {
+  assert.match(workspaceSizeTs, /export const WORKSPACE_WIDTH_MIN = 360/);
+  assert.match(workspaceSizeTs, /export const WORKSPACE_BOARD_MIN = 420/);
+  assert.match(workspaceSizeTs, /export function workspaceSizeBounds/);
+  // store 只做绝对兜底，不再写死 560–680。
+  assert.match(storeTs, /WORKSPACE_WIDTH_MIN, Math\.min\(WORKSPACE_WIDTH_MAX/);
+  assert.doesNotMatch(storeTs, /Math\.max\(560, Math\.min\(680/);
+  assert.match(rendererTs, /documentElement\.style\.setProperty\("--workspace-min"/);
+  assert.match(rendererTs, /documentElement\.style\.setProperty\("--workspace-max"/);
+  assert.match(eventsTs, /clampWorkspaceWidth\(width, window\.innerWidth, sidebarWidth\)/);
+  assert.match(eventsTs, /addEventListener\("dblclick"/);
+  assert.match(eventsTs, /event\.shiftKey \? 64 : 16/);
+  assert.match(layoutCss, /\.detail-resizer\.is-dragging::before/);
 });

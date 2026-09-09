@@ -1920,10 +1920,30 @@ test("workspace panel resizes at 1280px desktop width (TEST-V08-017d)", async ({
   await page.mouse.up();
   const widthAfter = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--workspace-width").trim());
   expect(widthAfter).not.toBe(widthBefore);
-  expect(Number.parseInt(widthAfter, 10)).toBeGreaterThanOrEqual(560);
+  // TEST-V10-013：下限从 560 放宽到 360（1280px 视口上限 788）。
+  expect(Number.parseInt(widthAfter, 10)).toBeGreaterThanOrEqual(360);
   // 面板本身也要跟着变宽/变窄，而不只是 CSS 变量。
   const panelWidthAfter = (await page.locator("#taskDetail").boundingBox()).width;
   expect(Math.abs(panelWidthAfter - panelBox.width)).toBeGreaterThan(10);
+
+  // TEST-V10-013：范围放大后可以拖到超过旧的 680px 上限。
+  // 等面板过渡结束再抓分隔条，否则坐标会落在动画中间帧上。
+  await page.waitForTimeout(300);
+  const wideBox = await resizer.boundingBox();
+  await page.mouse.move(wideBox.x + wideBox.width / 2, wideBox.y + wideBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(wideBox.x + wideBox.width / 2 - 400, wideBox.y + wideBox.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const wideWidth = Number.parseInt(
+    await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--workspace-width").trim()),
+    10,
+  );
+  expect(wideWidth).toBeGreaterThan(680);
+
+  // 双击分隔条恢复默认宽度。
+  await resizer.dblclick();
+  await expect(page.locator("#taskDetail")).toHaveCSS("width", "620px");
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 

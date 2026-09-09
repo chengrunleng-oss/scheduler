@@ -15,6 +15,7 @@ import {
   toISODate,
 } from "../domain.js";
 import type { AppState, Folder, Priority, Task, ThemeMode, WorkspaceTab } from "../types.js";
+import { WORKSPACE_WIDTH_DEFAULT, clampWorkspaceWidth, workspaceSizeBounds } from "../workspace-size.js";
 import { createElement, setHidden } from "./dom.js";
 import { icon, type IconName } from "./icons.js";
 import { computeRecentActivitySets, setRecentWorklogDays } from "./recent-activity.js";
@@ -75,12 +76,14 @@ export function createRenderer(els: Elements): Renderer {
     els.defaultPriority.value = state.preferences.defaultTaskPriority;
     els.recentWorklogDays.value = String(state.preferences.recentWorklogDays);
   els.showTaskNotesInList.checked = state.preferences.showTaskNotesInList;
-    const preferredWorkspaceWidth = Number.isFinite(state.preferences.workspaceWidth) ? state.preferences.workspaceWidth : 620;
-    // TEST-V08-017：1180px 起即可拖拽调节工作区宽度；1180-1339 使用图标导航（72px）与更窄的任务列表。
-    let workspaceWidth = preferredWorkspaceWidth;
-    if (window.innerWidth >= 1340) workspaceWidth = Math.min(680, Math.max(480, preferredWorkspaceWidth), Math.max(480, window.innerWidth - 732));
-    else if (window.innerWidth >= 1180) workspaceWidth = Math.min(680, Math.max(560, preferredWorkspaceWidth), Math.max(560, window.innerWidth - 492));
-    document.documentElement.style.setProperty("--workspace-width", `${workspaceWidth}px`);
+    // TEST-V10-013：宽度区间由 workspaceSizeBounds 统一计算，并写入 CSS 变量供 clamp() 使用。
+    // 视口变化时 renderer 会重新钳制显示宽度；用户偏好本身保留，窗口变大后自动恢复。
+    const sidebarWidth = els.sidebar.getBoundingClientRect().width || 232;
+    const bounds = workspaceSizeBounds(window.innerWidth, sidebarWidth);
+    document.documentElement.style.setProperty("--workspace-min", `${bounds.min}px`);
+    document.documentElement.style.setProperty("--workspace-max", `${bounds.max}px`);
+    const preferredWorkspaceWidth = Number.isFinite(state.preferences.workspaceWidth) ? state.preferences.workspaceWidth : WORKSPACE_WIDTH_DEFAULT;
+    document.documentElement.style.setProperty("--workspace-width", `${clampWorkspaceWidth(preferredWorkspaceWidth, window.innerWidth, sidebarWidth)}px`);
     const workspaceOpen = view.detailPanelOpen && Boolean(view.selectedTaskId);
     els.appShell.classList.toggle("workspace-open", workspaceOpen);
     els.undoAction.disabled = !canUndo;

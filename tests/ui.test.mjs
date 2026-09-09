@@ -167,11 +167,13 @@ test("task workspace has tabs, resizable desktop width, and full-screen mobile l
   assert.match(css, /width:\s*100vw/);
   assert.match(events, /set-workspace-width/);
   assert.doesNotMatch(renderer, /style\.gridTemplateColumns/);
-  assert.match(renderer, /Math\.min\(680, Math\.max\(480, preferredWorkspaceWidth\)/);
+  // TEST-V10-013：宽度区间来自共享模块，不再在 renderer 里写死 480/560/680。
+  assert.match(renderer, /workspaceSizeBounds\(window\.innerWidth/);
+  assert.match(renderer, /clampWorkspaceWidth\(preferredWorkspaceWidth/);
   assert.match(css, /@media \(min-width:\s*1340px\)[^]*\.app-shell\.workspace-open/s);
   assert.match(css, /@media \(min-width:\s*881px\) and \(max-width:\s*1179px\)[^]*\.workspace\s*\{\s*display:\s*none/s);
   // TEST-V08-017：1180-1339 同样提供三轨布局与可拖拽的工作区分界。
-  assert.match(css, /@media \(min-width:\s*1180px\) and \(max-width:\s*1339px\)[^]*minmax\(420px,\s*1fr\)[^]*clamp\(560px,\s*var\(--workspace-width, 620px\),\s*680px\)/s);
+  assert.match(css, /@media \(min-width:\s*1180px\) and \(max-width:\s*1339px\)[^]*minmax\(var\(--board-min, 420px\),\s*1fr\)[^]*clamp\(var\(--workspace-min, 360px\),\s*var\(--workspace-width, 620px\),\s*var\(--workspace-max, 680px\)\)/s);
 });
 
 test("folder headings toggle on the whole row while inner actions stay independent", () => {
@@ -184,7 +186,7 @@ test("folder headings toggle on the whole row while inner actions stay independe
 
 test("workspace-open keeps a mirrored header and animates the wide layout in", () => {
   assert.match(css, /\.app-shell\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(0,\s*1fr\) 0px;\s*transition:\s*grid-template-columns/s);
-  assert.match(css, /\.app-shell\.workspace-open\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(500px,\s*1fr\) clamp\(480px,\s*var\(--workspace-width, 620px\),\s*680px\)/s);
+  assert.match(css, /\.app-shell\.workspace-open\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(var\(--board-min, 420px\),\s*1fr\) clamp\(var\(--workspace-min, 360px\),\s*var\(--workspace-width, 620px\),\s*var\(--workspace-max, 680px\)\)/s);
   assert.match(css, /\.app-shell\.workspace-open \.list-head\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto\s*auto\s*auto/s);
   assert.match(css, /\.app-shell\.workspace-open \.detail-panel\s*\{[^}]*animation:\s*workspace-panel-in/s);
   assert.doesNotMatch(css, /\.app-shell\.workspace-open \.list-head\s*\{\s*display:\s*none/);
