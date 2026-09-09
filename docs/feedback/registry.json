@@ -1870,6 +1870,26 @@
         { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈无法拖拽分界线调节工作区大小；探针确认分隔条锚点错误。" },
         { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 22d968b：面板改为 position:relative，分隔条贴左缘并加宽热区。" }
       ]
+    },
+    {
+      "id": "TEST-V10-013",
+      "severity": "P1",
+      "category": "workspace-width-range",
+      "kind": "enhancement",
+      "title": "任务工作区宽度可调范围过窄（560–680px）",
+      "status": "fixed",
+      "fix_commit": "effb103",
+      "verified_by": ["tests/workspace-size.test.mjs 4 项：1440→[360,788]、1920→[360,1268]、2560 上限 1600、窄视口回落到 min，以及钳制与默认值。","e2e「workspace panel resizes at 1280px desktop width」扩展断言：可拖到 >680px（实测 788），双击分隔条恢复 620px；全量 e2e 97/97。","tests/ui.test.mjs / tests/ux.test.mjs 断言四处硬编码已移除且改用共享模块；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户反馈：工作区可调范围太小，希望大范围调节。",
+        "走查确认 560/680 被写死在四处：src/store.ts 的 set-workspace-width 钳制、src/ui/renderer.ts 的两段 if/else、responsive.css 的 clamp() 与网格中间轨道 minmax(500px,1fr)/minmax(420px,1fr)、以及 src/ui/events.ts 的拖拽处理器。",
+        "中间轨道 500px 最小宽度还额外把面板上限压到「视口 - 侧栏 - 500」，宽屏也放不大。"
+      ],
+      "resolution": "新增 src/workspace-size.ts 作为唯一事实源：最小 360、绝对上限 1600、为任务列表保留 420，上限按视口与侧栏宽度动态计算；store 只做绝对兜底，renderer 把 --workspace-min/--workspace-max 写入 CSS 变量供 clamp() 使用，网格中间轨道改为 minmax(var(--board-min,420px),1fr)。另加拖动时的宽度提示与双击复位默认宽度、Shift+方向键一次 64px。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈工作区宽度可调范围太小。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit effb103：区间抽为共享模块并放开中间轨道兜底，范围随视口放大。" }
+      ]
     }
   ]
 }
