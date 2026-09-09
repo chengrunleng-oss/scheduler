@@ -8,7 +8,6 @@
       <div class="topbar-actions">
         <button class="icon-button" id="undoAction" type="button" title="撤销" aria-label="撤销"><i data-lucide="undo-2"></i></button>
         <button class="icon-button" id="redoAction" type="button" title="重做" aria-label="重做"><i data-lucide="redo-2"></i></button>
-        <label class="theme-control" title="主题"><span class="sr-only">主题</span><select id="themeSelect" aria-label="主题"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
         <input id="importFile" class="file-input" type="file" accept="application/zip,application/json,.zip,.json" />
         <button class="icon-button" id="importData" type="button" title="导入或合并备份" aria-label="导入或合并备份"><i data-lucide="upload"></i></button>
         <button class="icon-button" id="importHistory" type="button" title="最近一次导入" aria-label="最近一次导入"><i data-lucide="history"></i></button>
@@ -36,8 +35,11 @@
         <p id="dragHint" class="mode-hint">任务树中可拖动待办任务和优先级分界线</p>
       </div>
       <div class="list-head" aria-hidden="true"><span>任务</span><span>优先级</span><span>截止日期</span><span>操作</span></div>
-      <div id="taskList" class="task-list" role="listbox" aria-label="任务"></div>
-      <div id="emptyState" class="empty-state" hidden><strong>没有匹配的任务</strong><span>调整筛选条件，或新建一项任务。</span></div>
+      <div id="taskList" class="task-list" role="list" aria-label="任务">
+        <div class="task-skeleton" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
+        <p class="board-loading" role="status">正在读取本地工作区…</p>
+      </div>
+      <div id="emptyState" class="empty-state" hidden><strong id="emptyStateTitle">没有匹配的任务</strong><span id="emptyStateText">调整筛选条件，或新建一项任务。</span><button id="emptyStateAction" class="button secondary" type="button" hidden></button></div>
     </section>
   </main>
 </template>

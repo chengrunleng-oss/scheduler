@@ -27,6 +27,13 @@
       </div>
     </details>
 
+    <details class="sidebar-section display-section" open>
+      <summary><span><i data-lucide="settings-2"></i>显示</span></summary>
+      <div class="field-grid display-grid">
+        <label class="field"><span>主题</span><select id="themeSelect" aria-label="主题"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+      </div>
+    </details>
+
     <section class="sidebar-section workspace-storage-section">
       <div class="section-heading"><h2>工作区</h2><span id="workspaceStorageIndicator" class="workspace-storage-indicator" aria-hidden="true"></span></div>
       <p id="workspaceStorageStatus" class="workspace-storage-status">尚未选择本地工作区</p>

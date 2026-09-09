@@ -215,7 +215,6 @@
   .topbar-actions { gap: 3px; }
   .folder-row { grid-template-columns: 44px minmax(0, 1fr); }
   .folder-toggle-spacer { width: 44px; height: 44px; }
-  .theme-control { display: none; }
   .board { padding: 10px; }
   .segment { min-height: 38px; }
   .group-actions { gap: 0 !important; }

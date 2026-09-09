@@ -42,7 +42,6 @@
 .workspace-title, .topbar-actions { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .workspace-title h2 { overflow: hidden; font-size: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .topbar-actions { flex: 0 0 auto; }
-.theme-control select { width: auto; min-height: 40px; }
 .file-input { display: none; }
 
 .board { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; padding: 16px 20px 20px; overflow: hidden; }
@@ -147,6 +146,25 @@
 
 .empty-state { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 180px; color: var(--muted); text-align: center; }
 .empty-state strong { color: var(--text); }
+
+/* TEST-V10-007：首次读取本地工作区时的骨架与状态文案（由首次渲染清空）。 */
+.task-skeleton { display: grid; gap: 6px; padding: 4px 0; }
+.skeleton-row {
+  min-height: 62px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--surface-muted) 25%, var(--surface) 37%, var(--surface-muted) 63%);
+  background-size: 400% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.board-loading { margin: 6px 2px 0; color: var(--muted); font-size: 12px; }
+@keyframes skeleton-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-row { animation: none; }
+}
 
 .detail-panel { position: fixed; z-index: 20; top: 64px; right: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); width: min(var(--workspace-width, 620px), 100vw); min-width: 0; max-width: 100%; height: calc(100dvh - 64px); border-left: 1px solid var(--line); border-top: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); transform: translateX(102%); transition: transform 180ms ease; }
 .detail-panel.is-open { transform: translateX(0); }

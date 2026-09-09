@@ -65,7 +65,7 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
     select.dispatchEvent(new Event("change", { bubbles: true }));
   }, theme);
   if (openWorkspace) {
-    await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+    await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   }
   await page.locator(seedWorkspace && openWorkspace ? "#taskDetail.is-open" : seedWorkspace ? ".task-item" : "#emptyState:not([hidden])").first().waitFor();
   // TEST-V08-012：宽屏打开工作区时等待网格轨道过渡（190ms）结束，避免截图落在动画中间帧。

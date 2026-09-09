@@ -49,7 +49,7 @@ test("overdue task drag to another folder moves it", async ({ page }) => {
     await globalThis.__workspaceBackendForTests.saveWorkspaceIndex(state);
   });
   await page.reload();
-  const task = page.getByRole("option", { name: /确定今天最重要的一件事/ });
+  const task = page.getByRole("listitem", { name: /确定今天最重要的一件事/ });
   const personal = page.locator('.tree-group-heading[data-drop-folder-id="folder-personal"]');
   await task.getByRole("button", { name: "拖动任务" }).dragTo(personal, { targetPosition: { x: 200, y: 20 } });
   await page.waitForTimeout(150);

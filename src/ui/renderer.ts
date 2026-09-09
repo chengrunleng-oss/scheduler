@@ -486,8 +486,11 @@ function createTaskNode(task: Task, state: AppState, view: ViewState, depth: num
   node.dataset.status = task.status;
   node.style.setProperty("--task-depth", String(depth));
   node.tabIndex = 0;
-  node.setAttribute("role", "option");
-  node.setAttribute("aria-selected", String(selected));
+  // TEST-V10-006：任务行是列表项而不是 listbox 的 option（行内含按钮与可编辑文本），
+  // 选中态改用 aria-current（listitem 不支持 aria-selected）。
+  node.setAttribute("role", "listitem");
+  if (selected) node.setAttribute("aria-current", "true");
+  else node.removeAttribute("aria-current");
   node.setAttribute("aria-label", `${task.title}，${pending ? "等待确认" : STATUS_LABELS[task.status]}，${PRIORITY_LABELS[task.priority]}优先级${recent ? "，近期有工作记录" : ""}`);
   if (recent) node.title = "近期有工作记录";
   if (draggable && !task.pendingResolution) node.classList.add("is-draggable");

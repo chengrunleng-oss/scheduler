@@ -40,7 +40,7 @@ async function createRootTask(page, title, options = {}) {
   if (options.dueDate !== undefined) await form.locator('input[name="dueDate"]').fill(options.dueDate);
   await form.locator('input[name="title"]').press("Enter");
   await waitForWorkspaceTask(page, title);
-  return page.getByRole("option", { name: new RegExp(title) });
+  return page.getByRole("listitem", { name: new RegExp(title) });
 }
 
 async function createFolderTask(page, folderName, title, priority = "high") {
@@ -51,7 +51,7 @@ async function createFolderTask(page, folderName, title, priority = "high") {
   await form.locator('select[name="priority"]').selectOption(priority);
   await form.locator('input[name="title"]').press("Enter");
   await waitForWorkspaceTask(page, title);
-  return page.getByRole("option", { name: new RegExp(title) });
+  return page.getByRole("listitem", { name: new RegExp(title) });
 }
 
 async function persistDefaultState(page) {
@@ -105,7 +105,7 @@ test("folder headings create tasks and child folders inline", async ({ page }) =
   await taskForm.locator('input[name="title"]').fill("行内创建任务");
   await taskForm.locator('select[name="priority"]').selectOption("low");
   await taskForm.locator('input[name="title"]').press("Enter");
-  await expect(page.getByRole("option", { name: /行内创建任务/ })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: /行内创建任务/ })).toBeVisible();
   await expect(workHeading.getByRole("button", { name: "建议按截止日期整理" })).toBeVisible();
 
   await workHeading.getByRole("button", { name: "新建子文件夹" }).click();
@@ -137,10 +137,10 @@ test("main tree folder menu moves by parent and position, deletes with exact imp
   await expect(page.locator("#folderDeleteText")).toContainText("0 个子文件夹和 1 个任务");
   await page.locator("#folderDeleteMove").click();
   await expect(page.locator('[data-drop-folder-id="folder-work"]')).toHaveCount(0);
-  await expect(page.getByRole("option", { name: new RegExp(primaryTask) })).toHaveAttribute("data-folder-id", "root");
+  await expect(page.getByRole("listitem", { name: new RegExp(primaryTask) })).toHaveAttribute("data-folder-id", "root");
   await page.getByRole("button", { name: "撤销" }).click();
   await expect(page.locator('[data-drop-folder-id="folder-work"]')).toBeVisible();
-  await expect(page.getByRole("option", { name: new RegExp(primaryTask) })).toHaveAttribute("data-folder-id", "folder-work");
+  await expect(page.getByRole("listitem", { name: new RegExp(primaryTask) })).toHaveAttribute("data-folder-id", "folder-work");
 });
 
 test("root create actions stay at the tree end and use distinct accessible colors", async ({ page }) => {
@@ -170,32 +170,32 @@ test("root create actions stay at the tree end and use distinct accessible color
   taskForm = page.locator('form.inline-create[data-folder-id="root"]');
   await taskForm.locator('input[name="title"]').fill("根级回车任务");
   await taskForm.locator('input[name="title"]').press("Enter");
-  await expect(page.getByRole("option", { name: /根级回车任务/ })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: /根级回车任务/ })).toBeVisible();
   await expect(actions).toBeVisible();
   expect(await actions.evaluate((node) => node === node.parentElement?.lastElementChild)).toBe(true);
 });
 
 test("completion remains undoable across refresh and finalizes into handled section", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).getByRole("button", { name: "标记为已完成" }).click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).getByRole("button", { name: "标记为已完成" }).click();
   await expect.poll(() => page.evaluate(async () => Boolean((await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks.find((task) => task.id === "task-1")?.pendingResolution))).toBe(true);
-  let pending = page.getByRole("option", { name: new RegExp(`${primaryTask}，等待确认`) });
+  let pending = page.getByRole("listitem", { name: new RegExp(`${primaryTask}，等待确认`) });
   await expect(pending).toHaveClass(/pending/);
   await expect(pending.getByRole("button", { name: "撤销处理" })).toBeVisible();
 
   await page.reload();
-  pending = page.getByRole("option", { name: new RegExp(`${primaryTask}，等待确认`) });
+  pending = page.getByRole("listitem", { name: new RegExp(`${primaryTask}，等待确认`) });
   await expect(pending).toBeVisible();
   await expect(pending).toContainText(/秒内可撤销/);
   await expect(page.getByRole("button", { name: /已处理/ })).toHaveCount(0);
 
   await expect(page.getByRole("button", { name: /已处理 1/ })).toBeVisible({ timeout: 10_000 });
   // 折叠态完全收起条目，先展开“已处理”区再操作恢复按钮。
-  await expect(page.getByRole("option", { name: new RegExp(`${primaryTask}，已完成`) })).toHaveCount(0);
+  await expect(page.getByRole("listitem", { name: new RegExp(`${primaryTask}，已完成`) })).toHaveCount(0);
   await page.getByRole("button", { name: /已处理 1/ }).click();
-  const completed = page.getByRole("option", { name: new RegExp(`${primaryTask}，已完成`) });
+  const completed = page.getByRole("listitem", { name: new RegExp(`${primaryTask}，已完成`) });
   await expect(completed.getByRole("button", { name: "恢复为待办" })).toBeVisible();
   await completed.getByRole("button", { name: "恢复为待办" }).click();
-  await expect(page.getByRole("option", { name: new RegExp(`${primaryTask}，待办`) })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: new RegExp(`${primaryTask}，待办`) })).toBeVisible();
 });
 
 test("handled tasks render after child folders and collapse entirely until expanded (TEST-V08-016)", async ({ page }) => {
@@ -221,30 +221,30 @@ test("handled tasks render after child folders and collapse entirely until expan
   expect((await childHeading.boundingBox()).y).toBeLessThan((await handledHeading.boundingBox()).y);
   // 折叠态完全收起：标题可见但不渲染任何已处理条目。
   await expect(handledHeading).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("option", { name: /已处理-/ })).toHaveCount(0);
+  await expect(page.getByRole("listitem", { name: /已处理-/ })).toHaveCount(0);
   await handledHeading.click();
   await expect(handledHeading).toHaveAttribute("aria-expanded", "true");
-  for (const index of [0, 1, 2, 3]) await expect(page.getByRole("option", { name: new RegExp(`已处理-${index}`) })).toBeVisible();
+  for (const index of [0, 1, 2, 3]) await expect(page.getByRole("listitem", { name: new RegExp(`已处理-${index}`) })).toBeVisible();
   await handledHeading.click();
   await expect(handledHeading).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("option", { name: /已处理-/ })).toHaveCount(0);
+  await expect(page.getByRole("listitem", { name: /已处理-/ })).toHaveCount(0);
 });
 
 test("pending resolution can be cancelled immediately", async ({ page }) => {
-  const row = page.getByRole("option", { name: new RegExp(primaryTask) });
+  const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   await row.getByRole("button", { name: "标记为不再需要" }).click();
-  const pending = page.getByRole("option", { name: new RegExp(`${primaryTask}，等待确认`) });
+  const pending = page.getByRole("listitem", { name: new RegExp(`${primaryTask}，等待确认`) });
   await pending.getByRole("button", { name: "撤销处理" }).click();
-  await expect(page.getByRole("option", { name: new RegExp(`${primaryTask}，待办`) })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: new RegExp(`${primaryTask}，待办`) })).toBeVisible();
   await expect(page.locator("#metricDiscarded")).toHaveText("0");
 });
 
 test("active filter keeps independent pending tasks in place until each timer resolves", async ({ page }) => {
   await page.clock.install();
   await page.locator('[data-filter="active"]').click();
-  const first = page.getByRole("option", { name: new RegExp(primaryTask) });
+  const first = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   const secondTitle = "安排一段不被打扰的专注时间";
-  const second = page.getByRole("option", { name: new RegExp(secondTitle) });
+  const second = page.getByRole("listitem", { name: new RegExp(secondTitle) });
   const beforeIds = await page.locator(".task-item").evaluateAll((rows) => rows.map((row) => row.dataset.id));
 
   await first.getByRole("button", { name: "标记为已完成" }).click();
@@ -268,7 +268,7 @@ test("active filter keeps independent pending tasks in place until each timer re
   await expect(second).toHaveCount(0);
   await expect(page.locator("#metricDiscarded")).toHaveText("1");
   await page.locator('[data-filter="discarded"]').click();
-  await expect(page.getByRole("option", { name: new RegExp(secondTitle) })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: new RegExp(secondTitle) })).toBeVisible();
 });
 
 test("overdue task is isolated, rescheduled to the future, and records a timeline", async ({ page }) => {
@@ -307,7 +307,7 @@ test("overdue task is isolated, rescheduled to the future, and records a timelin
 });
 
 test("move menu changes folder and priority without drag", async ({ page }) => {
-  const row = page.getByRole("option", { name: new RegExp(primaryTask) });
+  const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   await row.getByRole("button", { name: "更多任务操作" }).click();
   const dialog = page.locator("#moveDialog");
   await dialog.getByLabel("目标文件夹").selectOption("folder-personal");
@@ -320,7 +320,7 @@ test("move menu changes folder and priority without drag", async ({ page }) => {
 });
 
 test("task name, tag, and six-dot handle each start drag while click still selects", async ({ page }) => {
-  const row = page.getByRole("option", { name: new RegExp(primaryTask) });
+  const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   const target = page.locator(".tree-group-heading").filter({ hasText: "个人" }).first();
 
   await row.locator(".task-title-line strong").click();
@@ -351,8 +351,8 @@ test("task drag supports exact reorder, undo, redo, root drop, and self-drop no-
   await expect(workRows).toHaveCount(2);
   expect(await titles()).toEqual([primaryTask, "同组第二项"]);
 
-  const first = page.getByRole("option", { name: new RegExp(primaryTask) });
-  const second = page.getByRole("option", { name: /同组第二项/ });
+  const first = page.getByRole("listitem", { name: new RegExp(primaryTask) });
+  const second = page.getByRole("listitem", { name: /同组第二项/ });
   await first.getByRole("button", { name: "拖动任务" }).dragTo(second);
   expect(await titles()).toEqual(["同组第二项", primaryTask]);
   await page.getByRole("button", { name: "撤销" }).click();
@@ -374,8 +374,8 @@ test("task drag previews the insertion and sibling motion before one atomic drop
   await waitForWorkspaceSave(page);
   await page.reload();
   await expect(page.locator('.task-item[data-folder-id="folder-work"][data-priority="high"]')).toHaveCount(2);
-  const source = page.getByRole("option", { name: new RegExp(primaryTask) });
-  const target = page.getByRole("option", { name: /实时预排列目标/ });
+  const source = page.getByRole("listitem", { name: new RegExp(primaryTask) });
+  const target = page.getByRole("listitem", { name: /实时预排列目标/ });
   const handleBox = await source.getByRole("button", { name: "拖动任务" }).boundingBox();
   expect(handleBox).not.toBeNull();
   const persistedBefore = await page.evaluate(async () => JSON.stringify((await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks));
@@ -412,8 +412,8 @@ test("invalid drop restores preview immediately and reduced motion skips FLIP an
   await createFolderTask(page, "工作", "取消拖拽目标", "high");
   await waitForWorkspaceSave(page);
   await page.reload();
-  const source = page.getByRole("option", { name: new RegExp(primaryTask) });
-  const target = page.getByRole("option", { name: /取消拖拽目标/ });
+  const source = page.getByRole("listitem", { name: new RegExp(primaryTask) });
+  const target = page.getByRole("listitem", { name: /取消拖拽目标/ });
   const highPriorityTitles = page.locator('.task-item[data-folder-id="folder-work"][data-priority="high"] strong');
   await expect(highPriorityTitles).toHaveText([primaryTask, "取消拖拽目标"]);
   const orderBefore = await highPriorityTitles.allTextContents();
@@ -465,7 +465,7 @@ test("priority groups use two compact full-row fills and a keyboard-adjustable l
   const low = await createFolderTask(page, "工作", "冷色低优先级", "low");
   await waitForWorkspaceSave(page);
   await page.reload();
-  const high = page.getByRole("option", { name: new RegExp(primaryTask) });
+  const high = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   const divider = page.locator('[data-divider-folder-id="folder-work"]');
   await expect(page.locator(".priority-heading")).toHaveCount(0);
   await expect(high).toHaveClass(/priority-band-high/);
@@ -488,8 +488,8 @@ test("priority groups use two compact full-row fills and a keyboard-adjustable l
 });
 
 test("priority-aware selection stays distinct and every non-control task region selects the row", async ({ page }) => {
-  const high = page.getByRole("option", { name: new RegExp(primaryTask) });
-  const low = page.getByRole("option", { name: /安排一段不被打扰的专注时间/ });
+  const high = page.getByRole("listitem", { name: new RegExp(primaryTask) });
+  const low = page.getByRole("listitem", { name: /安排一段不被打扰的专注时间/ });
   for (const theme of ["light", "dark"]) {
     await page.locator("#themeSelect").selectOption(theme);
     await high.locator(".task-meta").click();
@@ -497,16 +497,16 @@ test("priority-aware selection stays distinct and every non-control task region 
     await low.locator(".priority").click();
     const lowColor = await low.evaluate((node) => getComputedStyle(node).backgroundColor);
     expect(highColor).not.toBe(lowColor);
-    await expect(low).toHaveAttribute("aria-selected", "true");
+    await expect(low).toHaveAttribute("aria-current", "true");
   }
 
   const actions = high.locator(".task-actions");
   await actions.click({ position: { x: 42, y: 20 } });
-  await expect(high).toHaveAttribute("aria-selected", "true");
+  await expect(high).toHaveAttribute("aria-current", "true");
   await low.locator("time").click();
-  await expect(low).toHaveAttribute("aria-selected", "true");
+  await expect(low).toHaveAttribute("aria-current", "true");
   await high.click({ position: { x: 8, y: 8 } });
-  await expect(high).toHaveAttribute("aria-selected", "true");
+  await expect(high).toHaveAttribute("aria-current", "true");
 });
 
 test("priority threshold, folder headings, and workspace resizer use discoverable quiet styling", async ({ page }) => {
@@ -521,7 +521,7 @@ test("priority threshold, folder headings, and workspace resizer use discoverabl
   const folderBorders = await page.locator(".tree-group-heading").evaluateAll((headings) => headings.map((heading) => getComputedStyle(heading).borderBottomStyle));
   expect(folderBorders.every((style) => style === "none")).toBe(true);
 
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-meta").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-meta").click();
   const trackColor = await page.locator("#detailResizer").evaluate((node) => getComputedStyle(node, "::after").backgroundColor);
   expect(trackColor).not.toBe("rgba(0, 0, 0, 0)");
 });
@@ -530,7 +530,7 @@ test("collapsed folder expands after hover, restores when left, and stays open a
   const workHeading = page.locator('[data-drop-folder-id="folder-work"]');
   const rootHeading = page.locator('[data-drop-folder-id="root"]');
   const sourceTitle = "安排一段不被打扰的专注时间";
-  const source = page.getByRole("option", { name: new RegExp(sourceTitle) });
+  const source = page.getByRole("listitem", { name: new RegExp(sourceTitle) });
   await workHeading.getByRole("button", { name: "折叠文件夹" }).click();
   await expect(workHeading.getByRole("button", { name: "展开文件夹" })).toBeVisible();
 
@@ -563,7 +563,7 @@ test("opening a task keeps the column header visible and animated in the wide la
   await page.setViewportSize({ width: 1440, height: 900 });
   const head = page.locator(".list-head");
   await expect(head).toBeVisible();
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await expect(page.locator("#taskDetail.is-open")).toBeVisible();
   await expect(head).toBeVisible();
   for (const label of ["任务", "优先级", "截止日期", "操作"]) {
@@ -585,16 +585,16 @@ test("opening a task keeps the column header visible and animated in the wide la
 test("global folder path locates a task in the tree and clears blockers", async ({ page }) => {
   await page.locator('[data-view="global_priority"]').click();
   await page.locator("#searchInput").fill("重点");
-  const row = page.getByRole("option", { name: new RegExp(primaryTask) });
+  const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   await row.getByRole("button", { name: "工作" }).click();
   await expect(page.locator('[data-view="tree_manual"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#searchInput")).toHaveValue("");
   await expect(page.locator("#detailForm")).toBeVisible();
-  await expect(page.getByRole("option", { name: new RegExp(primaryTask) })).toHaveClass(/locating/);
+  await expect(page.getByRole("listitem", { name: new RegExp(primaryTask) })).toHaveClass(/locating/);
 });
 
 test("task detail saves later due date and undo restores the timeline", async ({ page }) => {
-  const row = page.getByRole("option", { name: new RegExp(primaryTask) });
+  const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   await row.locator(".task-main").click();
   const future = new Date();
   future.setDate(future.getDate() + 10);
@@ -608,7 +608,7 @@ test("task detail saves later due date and undo restores the timeline", async ({
 });
 
 test("task workspace autosaves Markdown description and dated work log before switching tasks", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await expect(page.locator("#workspaceTabs")).toBeVisible();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#descriptionEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
@@ -629,8 +629,8 @@ test("task workspace autosaves Markdown description and dated work log before sw
   expect(saved.log.contentMarkdown).toContain("完成数据迁移");
   expect(saved.log.progressPercent).toBe(65);
 
-  await page.getByRole("option", { name: /安排一段不被打扰的专注时间/ }).locator(".task-main").click();
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: /安排一段不被打扰的专注时间/ }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await expect(page.locator("#descriptionEditor textarea")).toHaveValue(/长期目标/, { timeout: 20_000 });
   await expect(page.locator("#worklogDate")).toHaveAttribute("max", /^\d{4}-\d{2}-\d{2}$/);
   const currentDate = await page.locator("#worklogDate").inputValue();
@@ -638,17 +638,17 @@ test("task workspace autosaves Markdown description and dated work log before sw
   await expect(page.locator("#worklogDate")).toHaveValue(currentDate);
 
   await page.locator("#detailClose").click();
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).getByRole("button", { name: "标记为已完成" }).click();
-  await page.getByRole("option", { name: new RegExp(`${primaryTask}，等待确认`) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).getByRole("button", { name: "标记为已完成" }).click();
+  await page.getByRole("listitem", { name: new RegExp(`${primaryTask}，等待确认`) }).locator(".task-main").click();
   await expect(page.locator("#descriptionEditor textarea[readonly]")).toBeVisible();
   await page.locator("#detailClose").click();
-  await page.getByRole("option", { name: new RegExp(`${primaryTask}，等待确认`) }).getByRole("button", { name: "撤销处理" }).click();
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(`${primaryTask}，等待确认`) }).getByRole("button", { name: "撤销处理" }).click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await expect(page.locator("#descriptionEditor textarea:not([readonly])")).toBeVisible();
 });
 
 test("work logs support explicit create, open, delete, IndexedDB removal, and short undo", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#newWorklog").click();
@@ -674,7 +674,7 @@ test("work logs support explicit create, open, delete, IndexedDB removal, and sh
 });
 
 test("worklog editor shows Markdown source while history renders compiled HTML (TEST-V08-014a)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#newWorklog").click();
@@ -703,7 +703,7 @@ test("history records provide an expand-all / collapse-all toggle (TEST-V09-011)
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(20)}`, progressPercent: 10 * index });
     }
   }, { dates: [iso(0), iso(-1), iso(-2)] });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
@@ -737,7 +737,7 @@ test("picking a folder packages it into a single zip attachment preserving struc
   await writeFile(join(dir, "sub", "deep", "b.log"), "log-bytes");
   const root = basename(dir);
   try {
-    await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+    await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
     await page.locator("#attachmentsTab").click();
     await expect(page.locator("#attachmentList")).toBeVisible();
     await page.locator("#attachmentFolder").setInputFiles(dir);
@@ -759,7 +759,7 @@ test("picking a folder packages it into a single zip attachment preserving struc
 });
 
 test("dropping a folder into the markdown editor packages it into a zip attachment (TEST-V09-013)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   // 合成一个文件夹 drop：把 DataTransferItem 的 getAsFile/webkitGetAsEntry 替换为"目录条目"以便复现真实拖文件夹。
@@ -802,7 +802,7 @@ test("attachments support batch delete, a scan loading indicator, and a local ca
     await globalThis.__workspaceBackendForTests.putAttachment("task-1", new File(["2"], "two.txt", { type: "text/plain" }));
     await globalThis.__workspaceBackendForTests.putAttachment("task-1", new File(["3"], "three.txt", { type: "text/plain" }));
   });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#attachmentsTab").click();
   await expect(page.locator("#attachmentList .attachment-row")).toHaveCount(3, { timeout: 20_000 });
   // 扫描加载指示：元素存在，扫描完成后隐藏。
@@ -840,7 +840,7 @@ test("can read + delete a legacy (folder) attachment after the revert (TEST-V09-
 });
 
 test("image dropped into daily record is stored as an attachment reference and survives reload (TEST-V08-014b)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
@@ -879,13 +879,13 @@ test("image dropped into daily record is stored as an attachment reference and s
 
   // 刷新后历史记录仍能解析 attachment: 引用并显示图片。
   await page.reload();
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogHistory .history-content img")).toHaveAttribute("src", /^blob:/, { timeout: 20_000 });
 });
 
 test("attachments panel accepts drag-and-drop upload and the task folder opens in the system picker (TEST-V08-019/020)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#attachmentsTab").click();
 
   // TEST-V08-020：stub 系统文件选择器，验证它被定位到当前任务目录（tasks/task-1）。
@@ -951,14 +951,14 @@ test("files dropped anywhere in the app attach to the selected task instead of o
   expect(page.url()).toBe(urlBefore);
 
   // 选中任务：拖到窗口任意位置（附件页之外）也入库为附件。
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await dropOn("#appShell", { name: "随手.pdf", type: "application/pdf", content: "pdf-bytes" });
   await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).some((meta) => meta.name === "随手.pdf"))).toBe(true);
   expect(page.url()).toBe(urlBefore);
 });
 
 test("component zoom overlays fill the viewport and Escape restores (TEST-V08-022)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   const zoomButton = page.locator("#zoomDescription");
   await expect(zoomButton.locator("svg.lucide-maximize-2")).toHaveCount(1);
@@ -988,7 +988,7 @@ test("history zoom expands all records and shows complete content (TEST-V08-025)
     await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: today, contentMarkdown: `# 今天\n\n${"长内容 ".repeat(60)}`, progressPercent: 10 });
     await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: yesterday, contentMarkdown: `# 昨天\n\n${"昨日内容 ".repeat(60)}`, progressPercent: 20 });
   }, { today: iso(0), yesterday: iso(-1) });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(2, { timeout: 20_000 });
 
@@ -1024,7 +1024,7 @@ test("description and daily sections collapse, and history zoom offers a date in
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(30)}${index}`, progressPercent: 10 * index });
     }
   }, { dates: [iso(0), iso(-1), iso(-2)] });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
@@ -1097,7 +1097,7 @@ test("worklog history expands, collapses, and moves dates (TEST-V08-024)", async
   const yesterday = iso(-1);
   const twoDaysAgo = iso(-2);
 
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   const editor = page.locator("#worklogEditor textarea").first();
@@ -1145,7 +1145,7 @@ test("markdown export opens a print document with embedded attachment images (TE
   });
   await page.reload();
   await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
@@ -1198,7 +1198,7 @@ test("zoomed daily record panes stretch to the viewport and scroll long content 
   await page.evaluate(async ({ date }) => {
     await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: date, contentMarkdown: `# 长记录\n\n${Array.from({ length: 80 }, (_, index) => `第 ${index + 1} 段：${"内容".repeat(20)}`).join("\n\n")}`, progressPercent: 0 });
   }, { date: iso(0) });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#zoomDaily").click();
@@ -1241,7 +1241,7 @@ test("Esc closes layers step by step: lightbox first, then the section zoom (TES
     await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: date, contentMarkdown: `![层级图片](attachment:${id})`, progressPercent: 0 });
   }, { date: today, id: attachmentId });
 
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#zoomDaily").click();
@@ -1261,7 +1261,7 @@ test("Esc closes layers step by step: lightbox first, then the section zoom (TES
 });
 
 test("section headings toggle collapse on the whole row and stick while scrolling (TEST-V08-030/035)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
@@ -1290,7 +1290,7 @@ test("section headings toggle collapse on the whole row and stick while scrollin
     }
   }, { dates: [iso(0), iso(-1), iso(-2), iso(-3)] });
   await page.locator("#detailClose").click();
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(4, { timeout: 20_000 });
   // 展开全部记录使历史区块足够高，滚动后标题栏才会触发吸顶。
@@ -1341,7 +1341,7 @@ test("video attachments preview inline and embed into rendered markdown (TEST-V0
     const meta = await globalThis.__workspaceBackendForTests.putAttachment("task-1", new File([bytes], "演示视频.mp4", { type: "video/mp4" }));
     return meta.id;
   });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#attachmentsTab").click();
   await expect(page.locator(".attachment-row").filter({ hasText: "演示视频.mp4" })).toBeVisible();
   await page.locator(".attachment-row").filter({ hasText: "演示视频.mp4" }).getByRole("button", { name: "预览附件" }).click();
@@ -1360,7 +1360,7 @@ test("video attachments preview inline and embed into rendered markdown (TEST-V0
 });
 
 test("zoom buttons sit right of the preview toggle and the source pane fills the overlay (TEST-V08-033/034)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
@@ -1399,7 +1399,7 @@ test("zoom buttons sit right of the preview toggle and the source pane fills the
 });
 
 test("collapse buttons switch to an expand chevron when collapsed (TEST-V08-036)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   const collapse = page.locator("#collapseDescription");
@@ -1427,7 +1427,7 @@ test("history collapses, three collapse buttons align left, zoom TOC never slide
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(80)}`, progressPercent: 10 * index });
     }
   }, { dates: [iso(0), iso(-1), iso(-2), iso(-3), iso(-4), iso(-5), iso(-6), iso(-7)] });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
@@ -1514,7 +1514,7 @@ test("daily heading stays on one line and zoom history collapse leaves no inflat
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(200)}`, progressPercent: 10 * index });
     }
   }, { dates: [iso(0), iso(-1), iso(-2), iso(-3), iso(-4), iso(-5), iso(-6), iso(-7)] });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
@@ -1566,7 +1566,7 @@ test("markdown document surfaces stay distinct in every theme (TEST-V08-044)", a
   await page.evaluate(async ({ today }) => {
     await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: today, contentMarkdown: "# 今天\n\n内容", progressPercent: 20 });
   }, { today: iso(0) });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await expect(page.locator("#worklogHistory .worklog-history-item.expanded .history-content")).toHaveCount(1);
@@ -1616,7 +1616,7 @@ test("zoom history TOC highlight follows the visible record while scrolling and 
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(200)}`, progressPercent: 10 * index });
     }
   }, { dates: [iso(0), iso(-1), iso(-2), iso(-3), iso(-4), iso(-5), iso(-6), iso(-7)] });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(8, { timeout: 20_000 });
@@ -1656,7 +1656,7 @@ test("worklog sections render as sticky notes with nested history records (TEST-
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(60)}`, progressPercent: 10 * index });
     }
   }, { dates: [iso(0), iso(-1), iso(-2)] });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(3, { timeout: 20_000 });
@@ -1711,7 +1711,7 @@ test("history date headers stick below the section heading while scrolling (TEST
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(80)}`, progressPercent: 10 * index });
     }
   }, { dates: [iso(0), iso(-1), iso(-2), iso(-3), iso(-4), iso(-5)] });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(6, { timeout: 20_000 });
   await page.evaluate(() => {
@@ -1753,7 +1753,7 @@ test("history date headers stick below the section heading while scrolling (TEST
 });
 
 test("recent worklogs mark the task and its folder with a ribbon and the window is configurable (TEST-V08-023)", async ({ page }) => {
-  const row = page.getByRole("option", { name: new RegExp(primaryTask) });
+  const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   const workHeading = page.locator('[data-drop-folder-id="folder-work"]');
   await expect(row).not.toHaveClass(/activity-recent/);
 
@@ -1786,7 +1786,7 @@ test("embedded data-uri images migrate into attachments (TEST-V08-014c)", async 
     await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate, contentMarkdown: `![内嵌截图](data:image/png;base64,${base64})`, progressPercent: 0 });
   }, { workDate: date, base64: pngBase64 });
 
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#attachmentsTab").click();
   await page.locator("#migrateEmbeddedImages").click();
   await expect(page.locator("#toast")).toContainText("已迁移 1 张内嵌图片", { timeout: 20_000 });
@@ -1802,7 +1802,7 @@ test("embedded data-uri images migrate into attachments (TEST-V08-014c)", async 
 });
 
 test("IME composition is not persisted mid-pinyin and commits the final text (TEST-V08-017a)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   const editor = page.locator("#worklogEditor textarea");
@@ -1834,7 +1834,7 @@ test("IME composition is not persisted mid-pinyin and commits the final text (TE
 });
 
 test("worklog editor defaults to source-only with an explicit preview toggle (TEST-V08-017b)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   const editor = page.locator("#worklogEditor textarea");
@@ -1852,7 +1852,7 @@ test("worklog editor defaults to source-only with an explicit preview toggle (TE
 });
 
 test("clicking a rendered image opens a zoom lightbox closable with Escape (TEST-V08-017c)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -1902,7 +1902,7 @@ test("clicking a rendered image opens a zoom lightbox closable with Escape (TEST
 
 test("workspace panel resizes at 1280px desktop width (TEST-V08-017d)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await expect(page.locator("#taskDetail.is-open")).toBeVisible();
   const widthBefore = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--workspace-width").trim());
   const resizer = page.locator("#detailResizer");
@@ -1919,7 +1919,7 @@ test("workspace panel resizes at 1280px desktop width (TEST-V08-017d)", async ({
 });
 
 test("overview fields keep user whitespace through autosave and re-renders (TEST-V08-018)", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await expect(page.locator("#taskDetail.is-open")).toBeVisible();
   const notes = page.locator("#detailNotes");
   await notes.fill("第一行\n第二行 \n");
@@ -1936,7 +1936,7 @@ test("overview fields keep user whitespace through autosave and re-renders (TEST
 });
 
 test("attachments persist blobs, preview text, and insert image references into Markdown", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#attachmentsTab").click();
   await page.locator("#attachmentFile").setInputFiles([
     { name: "进展.log", mimeType: "text/plain", buffer: Buffer.from("build ok\nall checks passed") },
@@ -1970,8 +1970,12 @@ test("attachments persist blobs, preview text, and insert image references into 
   }
 
   // 前端已移除「重置为示例数据」入口；此处改由后端重置为示例工作区，再测导入恢复。
+  // TEST-V09-015 起附件改为从磁盘扫描：只重写索引不会让附件消失，合并计划会判定为
+  // 「无变化」而提前返回，导入恢复路径就覆盖不到。必须真正删除附件文件制造差异。
   await page.evaluate(async () => {
     await globalThis.__workspaceBackendForTests.saveWorkspaceIndex(globalThis.__createDefaultStateForTests?.());
+    const metas = await globalThis.__workspaceBackendForTests.listAttachments("task-1");
+    for (const meta of metas) await globalThis.__workspaceBackendForTests.deleteAttachment(meta.id);
   });
   await page.reload();
   await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
@@ -1999,8 +2003,8 @@ test("attachments persist blobs, preview text, and insert image references into 
   await expect(page.locator("#importResultDialog")).toBeVisible({ timeout: 20_000 });
   await page.locator("#importResultDone").click();
   await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000, intervals: [100, 250, 500] }).toBe(2);
-  await expect(page.getByRole("option", { name: new RegExp(primaryTask) })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await expect(page.getByRole("listitem", { name: new RegExp(primaryTask) })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await expect(page.locator("#taskDetail.is-open")).toBeVisible({ timeout: 20_000 });
   await page.locator("#attachmentsTab").evaluate((button) => button.click());
   await expect(page.locator(".attachment-row")).toHaveCount(2, { timeout: 20_000 });
@@ -2157,7 +2161,7 @@ test("backup with a worklog passes write verification and merges the record (TES
 });
 
 test("text attachments can be edited and saved through the active backend", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#attachmentsTab").click();
   await page.locator("#attachmentFile").setInputFiles({ name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("before") });
   const row = page.locator(".attachment-row").filter({ hasText: "notes.md" });
@@ -2185,7 +2189,7 @@ test("text attachments can be edited and saved through the active backend", asyn
 });
 
 test("HTML and SVG stay inert while PDF uses the dedicated preview", async ({ page }) => {
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#attachmentsTab").click();
   await page.locator("#attachmentFile").setInputFiles([
     { name: "unsafe.html", mimeType: "text/html", buffer: Buffer.from("<script>window.__unsafeExecuted = true</script><h1>HTML text</h1>") },
@@ -2208,7 +2212,7 @@ test("HTML and SVG stay inert while PDF uses the dedicated preview", async ({ pa
 
 test("workspace width persists on wide desktop and becomes full-screen on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 900 });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await expect(page.locator("#taskDetail")).toHaveCSS("width", "620px");
   await page.locator("#detailResizer").focus();
   await page.keyboard.press("ArrowLeft");
@@ -2219,7 +2223,7 @@ test("workspace width persists on wide desktop and becomes full-screen on mobile
   expect(await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.preferences.workspaceWidth)).toBe(636);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   const box = await page.locator("#taskDetail").boundingBox();
   expect(Math.round(box.x)).toBe(0);
   expect(Math.round(box.width)).toBe(390);
@@ -2236,7 +2240,7 @@ test("workspace-open task rows stay compact at all supported panel widths", asyn
       await globalThis.__workspaceBackendForTests.saveWorkspaceIndex(state);
     }, workspaceWidth);
     await page.reload();
-    const row = page.getByRole("option", { name: new RegExp(primaryTask) });
+    const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
     await row.locator(".task-meta").click();
     await expect(page.locator("#taskDetail")).toHaveCSS("width", `${workspaceWidth}px`);
     const metrics = await row.evaluate((node) => {
@@ -2265,7 +2269,7 @@ test("workspace-open task rows stay compact at all supported panel widths", asyn
 
 test("workspace and task list never overlap across target desktop and mobile viewports", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole("option", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   for (const viewport of [
     { width: 1440, height: 900, split: true },
     { width: 1366, height: 768, split: true },
@@ -2462,7 +2466,7 @@ test("long task title retains a readable task column at common desktop width", a
   await page.setViewportSize({ width: 1366, height: 768 });
   const title = "完成常见笔记本窗口下超长任务标题的可读性检查并确认内容不会被固定功能列压缩成逐字堆叠";
   await createRootTask(page, title);
-  const metrics = await page.getByRole("option", { name: new RegExp(title) }).locator("strong").evaluate((element) => {
+  const metrics = await page.getByRole("listitem", { name: new RegExp(title) }).locator("strong").evaluate((element) => {
     const style = getComputedStyle(element);
     return { lines: element.getBoundingClientRect().height / Number.parseFloat(style.lineHeight), width: element.parentElement?.getBoundingClientRect().width ?? 0 };
   });
@@ -2490,7 +2494,7 @@ for (const viewport of [{ name: "桌面", width: 1440, height: 900 }, { name: "�
     expect(overflow.document).toBeLessThanOrEqual(1);
     expect(overflow.body).toBeLessThanOrEqual(1);
     expect(overflow.rows.every((amount) => amount <= 1)).toBe(true);
-    const overdue = page.getByRole("option", { name: new RegExp(primaryTask) });
+    const overdue = page.getByRole("listitem", { name: new RegExp(primaryTask) });
     const labels = await overdue.locator(".task-actions button").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
     expect(labels.slice(0, 3)).toEqual(["标记为已完成", "标记为不再需要", "重新安排截止日期"]);
     const actionSizes = await overdue.locator(".task-actions .icon-button").evaluateAll((buttons) => buttons.map((button) => ({ width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height })));

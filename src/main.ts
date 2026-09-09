@@ -167,6 +167,12 @@ els.reauthorizeWorkspaceDirectory.addEventListener("click", () => {
   void switchWorkspaceDirectory(true);
 });
 
+// TEST-V10-007：任务区常驻提示上的操作按钮复用侧栏的同一套入口。
+els.emptyStateAction.addEventListener("click", () => {
+  if (directoryRecovery === "permission" && storedDirectoryHandle) els.reauthorizeWorkspaceDirectory.click();
+  else els.chooseWorkspaceDirectory.click();
+});
+
 async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
   if (!(await flushBeforeBackendSwitch())) return;
   if (!LocalDirectoryBackend.supported()) {
@@ -245,13 +251,26 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
 function updateWorkspaceStorageStatus(): void {
   const localBackend = backend instanceof LocalDirectoryBackend ? backend : null;
   const local = Boolean(localBackend);
-  els.workspaceStorageStatus.textContent = local
+  const statusText = local
     ? `本地目录：${localBackend!.workspaceName}`
     : directoryRecovery === "permission" && storedDirectoryHandle
       ? `需要重新授权：${storedDirectoryHandle.name}`
       : directoryRecovery === "replace" && unavailableDirectoryName
         ? `原工作区不可用：${unavailableDirectoryName}`
       : backend.errorMessage || "尚未选择本地工作区";
+  els.workspaceStorageStatus.textContent = statusText;
+  // TEST-V10-007：工作区不可用时任务区给出常驻提示与操作入口，而不是只弹一次 toast。
+  if (local) {
+    els.emptyStateTitle.textContent = "没有匹配的任务";
+    els.emptyStateText.textContent = "调整筛选条件，或新建一项任务。";
+    els.emptyStateAction.hidden = true;
+    els.emptyStateAction.textContent = "";
+  } else {
+    els.emptyStateTitle.textContent = directoryRecovery === "permission" ? "需要重新授权本地目录" : "本地工作区不可用";
+    els.emptyStateText.textContent = statusText;
+    els.emptyStateAction.hidden = false;
+    els.emptyStateAction.textContent = directoryRecovery === "permission" ? "重新授权原目录" : "选择本地目录";
+  }
   els.workspaceStorageIndicator.classList.toggle("local", local);
   els.workspaceStorageIndicator.classList.toggle("attention", directoryRecovery !== "none");
   document.documentElement.dataset.workspaceWritable = String(local);

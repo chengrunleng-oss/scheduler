@@ -212,8 +212,8 @@ test("local workspace writes keep browser storage free of business data", async 
   const form = page.locator('form.inline-create[data-inline-kind="task"][data-folder-id="root"]');
   await form.locator('input[name="title"]').fill("本地目录纯度验证");
   await form.locator('input[name="title"]').press("Enter");
-  await expect(page.getByRole("option", { name: /本地目录纯度验证/ })).toBeVisible();
-  await page.getByRole("option", { name: /本地目录纯度验证/ }).locator(".task-main").click();
+  await expect(page.getByRole("listitem", { name: /本地目录纯度验证/ })).toBeVisible();
+  await page.getByRole("listitem", { name: /本地目录纯度验证/ }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#newWorklog").click();
@@ -698,7 +698,7 @@ test("description conflicts offer cancel, conflict copy, and external reload", a
   await page.locator("#workspaceSetupImport").click();
   await page.waitForLoadState("domcontentloaded");
   await expect(page.locator("#workspaceStorageStatus")).toHaveText("本地目录：conflict-ui-workspace");
-  await page.getByRole("option", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#descriptionEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
@@ -761,7 +761,7 @@ test("task delete, UI undo, and reload restore all local task files", async ({ p
     page.locator("#workspaceSetupImport").click(),
   ]);
   await expect(page.locator("html")).toHaveAttribute("data-app-ready", "true");
-  await page.getByRole("option", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#worklogEditor [contenteditable='true'], #worklogEditor textarea").first().fill("删除撤销后仍在");
@@ -771,17 +771,17 @@ test("task delete, UI undo, and reload restore all local task files", async ({ p
   await expect(page.locator(".attachment-row")).toHaveCount(1);
   await page.locator("#detailClose").click();
 
-  const row = page.getByRole("option", { name: /确定今天最重要的一件事/ });
+  const row = page.getByRole("listitem", { name: /确定今天最重要的一件事/ });
   await row.getByRole("button", { name: "更多任务操作" }).click();
   await page.locator("#moveDelete").click();
   await page.locator("#confirmOk").click();
   await expect(row).toHaveCount(0);
   await page.getByRole("button", { name: "撤销" }).click();
-  await expect(page.getByRole("option", { name: /确定今天最重要的一件事/ })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: /确定今天最重要的一件事/ })).toBeVisible();
   await expect(page.locator("#toast")).toContainText("撤销已保存");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-app-ready", "true");
-  await page.getByRole("option", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogHistory")).toContainText("删除撤销后仍在");
   await page.locator("#attachmentsTab").click();
