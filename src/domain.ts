@@ -22,6 +22,10 @@ import { WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN } from "./workspace-size.js";
 
 export const SCHEMA_VERSION = 5;
 export const DEFAULT_WORKSPACE_WIDTH = 620;
+/** TEST-V10-015：源码 / 预览分栏默认各占一半。 */
+export const DEFAULT_MARKDOWN_SPLIT_RATIO = 0.5;
+export const MARKDOWN_SPLIT_RATIO_MIN = 0.2;
+export const MARKDOWN_SPLIT_RATIO_MAX = 0.8;
 export const MAX_FOLDER_DEPTH = 4;
 
 export const PRIORITY_LABELS: Record<Priority, string> = { high: "高", low: "低" };
@@ -60,6 +64,7 @@ export function createDefaultState(now = Date.now()): AppState {
       workspaceWidth: DEFAULT_WORKSPACE_WIDTH,
       recentWorklogDays: 7,
       showTaskNotesInList: false,
+      markdownSplitRatio: DEFAULT_MARKDOWN_SPLIT_RATIO,
     },
     folders: [workFolder, personalFolder],
     tasks: [
@@ -110,6 +115,7 @@ export function createEmptyState(): AppState {
       workspaceWidth: DEFAULT_WORKSPACE_WIDTH,
       recentWorklogDays: 7,
       showTaskNotesInList: false,
+      markdownSplitRatio: DEFAULT_MARKDOWN_SPLIT_RATIO,
     },
     folders: [],
     tasks: [],
@@ -482,6 +488,7 @@ function migrateLegacyState(source: UnknownRecord, now: number): AppState {
       workspaceWidth: DEFAULT_WORKSPACE_WIDTH,
       recentWorklogDays: 7,
       showTaskNotesInList: false,
+      markdownSplitRatio: DEFAULT_MARKDOWN_SPLIT_RATIO,
     },
     folders: [],
     tasks: normalizeTaskOrders(uniqueById(tasks)),
@@ -504,7 +511,14 @@ function hydratePreferences(value: unknown, legacyRoot: UnknownRecord, folderIds
     workspaceWidth: coerceWorkspaceWidth(source.workspaceWidth),
     recentWorklogDays: coerceRecentWorklogDays(source.recentWorklogDays),
     showTaskNotesInList: source.showTaskNotesInList === true,
+    markdownSplitRatio: coerceMarkdownSplitRatio(source.markdownSplitRatio),
   };
+}
+
+function coerceMarkdownSplitRatio(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(MARKDOWN_SPLIT_RATIO_MIN, Math.min(MARKDOWN_SPLIT_RATIO_MAX, value))
+    : DEFAULT_MARKDOWN_SPLIT_RATIO;
 }
 
 function hydrateTask(value: unknown, now: number, fallbackOrder: number, folderIds: Set<string>): Task | null {
@@ -746,7 +760,12 @@ function isValidV5Preferences(value: UnknownRecord): boolean {
     isValidV4Preferences(value) &&
     typeof value.workspaceWidth === "number" &&
     value.workspaceWidth >= WORKSPACE_WIDTH_MIN &&
-    value.workspaceWidth <= WORKSPACE_WIDTH_MAX
+    value.workspaceWidth <= WORKSPACE_WIDTH_MAX &&
+    // TEST-V10-015：旧 v5 数据没有该字段，缺省视为有效（hydrate 时补默认值）。
+    (value.markdownSplitRatio === undefined ||
+      (typeof value.markdownSplitRatio === "number" &&
+        value.markdownSplitRatio >= MARKDOWN_SPLIT_RATIO_MIN &&
+        value.markdownSplitRatio <= MARKDOWN_SPLIT_RATIO_MAX))
   );
 }
 

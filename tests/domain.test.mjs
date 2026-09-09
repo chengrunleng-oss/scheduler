@@ -94,6 +94,23 @@ test("workspace width accepts the widened range and round-trips (TEST-V10-013)",
   assert.equal(hydrateState(structuredClone(tooNarrow), now).preferences.workspaceWidth, 360);
 });
 
+test("markdown split ratio defaults, migrates and validates (TEST-V10-015)", () => {
+  const state = createDefaultState(now);
+  assert.equal(state.preferences.markdownSplitRatio, 0.5);
+  assert.equal(validateBackupPayload(state).valid, true);
+
+  // 旧 v5 数据没有该字段时仍然有效，hydrate 补默认值。
+  const legacy = createDefaultState(now);
+  delete legacy.preferences.markdownSplitRatio;
+  assert.equal(validateBackupPayload(legacy).valid, true);
+  assert.equal(hydrateState(structuredClone(legacy), now).preferences.markdownSplitRatio, 0.5);
+
+  const outOfRange = createDefaultState(now);
+  outOfRange.preferences.markdownSplitRatio = 0.95;
+  assert.equal(validateBackupPayload(outOfRange).valid, false);
+  assert.equal(hydrateState(structuredClone(outOfRange), now).preferences.markdownSplitRatio, 0.8);
+});
+
 test("v2 and legacy backups remain accepted for migration", () => {
   assert.equal(validateBackupPayload(legacyV2State()).kind, "v2");
   const legacy = { activeFilter: "open", currentIteration: { number: 1, title: "旧版" }, tasks: [{ id: "a", title: "任务", priority: "高", date: "2026-08-01" }] };

@@ -241,6 +241,7 @@
   .root-create-button { width: 100%; }
   .worklog-panel, .attachments-panel { padding-inline: 12px; }
   .markdown-fallback, .markdown-fallback.preview-mode { grid-template-columns: 1fr; }
+  .markdown-fallback .markdown-splitter { display: none; }
   .markdown-fallback .markdown-preview { display: none; }
   .markdown-fallback.preview-mode .markdown-source { display: none; border-right: 0; }
   .markdown-fallback.preview-mode .markdown-preview { display: block; }

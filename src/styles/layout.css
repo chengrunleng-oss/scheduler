@@ -294,10 +294,16 @@
 .markdown-preview-toggle { display: inline-flex; margin-left: auto; }
 .markdown-fallback { display: grid; grid-template-columns: 1fr; min-height: 280px; }
 .markdown-fallback .markdown-preview { display: none; }
-.markdown-fallback.preview-mode { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; }
+.markdown-fallback.preview-mode { grid-template-columns: minmax(0, var(--md-source-ratio, 50%)) 14px minmax(0, 1fr); }
 .markdown-fallback.preview-mode .markdown-preview { display: block; }
 .markdown-source { min-width: 0; min-height: 280px; padding: 12px; border: 0; border-radius: 0; resize: vertical; background: var(--doc-surface); color: var(--text); font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace); font-size: 13px; line-height: 1.6; }
-.markdown-fallback.preview-mode .markdown-source { border-right: 2px solid var(--line-strong); background: var(--surface-muted); }
+.markdown-fallback.preview-mode .markdown-source { background: var(--surface-muted); }
+/* TEST-V10-015：源码 / 预览之间的分隔条可拖拽，放大视图与普通工作区共用。 */
+.markdown-fallback:not(.preview-mode) .markdown-splitter { display: none; }
+.markdown-splitter { position: relative; cursor: col-resize; touch-action: none; }
+.markdown-splitter::after { position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; background: var(--line-strong); content: ""; }
+.markdown-splitter:hover, .markdown-splitter:focus-visible { background: color-mix(in srgb, var(--teal) 10%, transparent); }
+.markdown-splitter:hover::after, .markdown-splitter:focus-visible::after { background: var(--teal); }
 .markdown-source[readonly] { color: var(--muted); background: var(--surface-muted); }
 .markdown-preview { min-width: 0; overflow: auto; padding: 12px; line-height: 1.6; }
 .markdown-preview > :first-child { margin-top: 0; }

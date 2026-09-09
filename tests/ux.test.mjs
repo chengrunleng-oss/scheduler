@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss, workspaceSizeTs, storeTs] = await Promise.all([
+const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss, workspaceSizeTs, storeTs, markdownEditorTs, workspaceTs, typesTs] = await Promise.all([
   readFile(new URL("../src/components/TaskBoard.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/AppSidebar.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/TaskWorkspace.vue", import.meta.url), "utf8"),
@@ -17,6 +17,9 @@ const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eve
   readFile(new URL("../src/styles/responsive.css", import.meta.url), "utf8"),
   readFile(new URL("../src/workspace-size.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/store.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/ui/markdown-editor.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/ui/workspace.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/types.ts", import.meta.url), "utf8"),
 ]);
 
 test("主题入口移入侧栏「显示」区块，移动端不再隐藏（TEST-V10-005）", () => {
@@ -109,4 +112,16 @@ test("工作区宽度范围由共享模块统一计算（TEST-V10-013）", () =>
   assert.match(eventsTs, /addEventListener\("dblclick"/);
   assert.match(eventsTs, /event\.shiftKey \? 64 : 16/);
   assert.match(layoutCss, /\.detail-resizer\.is-dragging::before/);
+});
+
+test("源码 / 预览分隔条可拖拽并持久化比例（TEST-V10-015）", () => {
+  assert.match(markdownEditorTs, /className = "markdown-splitter"/);
+  assert.match(markdownEditorTs, /setAttribute\("role", "separator"\)/);
+  assert.match(markdownEditorTs, /--md-source-ratio/);
+  assert.match(markdownEditorTs, /onSplitRatioChange/);
+  assert.match(workspaceTs, /set-markdown-split-ratio/);
+  assert.match(storeTs, /case "set-markdown-split-ratio"/);
+  assert.match(typesTs, /markdownSplitRatio: number/);
+  assert.match(layoutCss, /\.markdown-fallback\.preview-mode \{ grid-template-columns: minmax\(0, var\(--md-source-ratio, 50%\)\) 14px minmax\(0, 1fr\); \}/);
+  assert.match(layoutCss, /\.markdown-splitter:hover, \.markdown-splitter:focus-visible \{ background:/);
 });

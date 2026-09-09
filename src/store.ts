@@ -285,6 +285,14 @@ export function reduceState(state: AppState, action: StateAction): AppState {
     case "set-show-task-notes":
       return state.preferences.showTaskNotesInList === action.show ? state : { ...state, preferences: { ...state.preferences, showTaskNotesInList: action.show } };
 
+    case "set-markdown-split-ratio": {
+      // TEST-V10-015：源码 / 预览分栏比例，限制在 20%–80% 之间并保留三位小数。
+      const ratio = Math.max(0.2, Math.min(0.8, Math.round(action.ratio * 1000) / 1000));
+      return state.preferences.markdownSplitRatio === ratio
+        ? state
+        : { ...state, preferences: { ...state.preferences, markdownSplitRatio: ratio } };
+    }
+
     case "set-task-notes": {
       const target = state.tasks.find((task) => task.id === action.id);
       if (!target || target.notes === action.notes) return state;

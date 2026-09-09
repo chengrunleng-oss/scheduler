@@ -218,6 +218,8 @@ export function createWorkspaceController(
       uploadFiles,
       // TEST-V08-033：放大按钮移到编辑器工具栏“源码/预览”切换键右侧。
       toolbarExtras: [els.zoomDescription],
+      splitRatio: store.getState().preferences.markdownSplitRatio,
+      onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
     if (generation !== editorGeneration) { await descriptionEditor.destroy(); descriptionEditor = null; return; }
     worklogEditor = await createMarkdownEditor({
@@ -230,6 +232,8 @@ export function createWorkspaceController(
       render,
       uploadFiles,
       toolbarExtras: [els.zoomDaily],
+      splitRatio: store.getState().preferences.markdownSplitRatio,
+      onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
     setSaveStatus("description", backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
     setSaveStatus("worklog", backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
@@ -272,6 +276,8 @@ export function createWorkspaceController(
       render: (markdown) => markdownRenderer?.render(markdown) ?? Promise.resolve(markdown),
       uploadFiles: readOnly ? undefined : uploadEditorFiles,
       toolbarExtras: [els.zoomDaily],
+      splitRatio: store.getState().preferences.markdownSplitRatio,
+      onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
     setSaveStatus("worklog", backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
     await renderWorklogHistory();

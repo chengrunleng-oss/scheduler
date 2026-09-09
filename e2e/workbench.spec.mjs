@@ -1990,6 +1990,46 @@ test("Escape closes layers one at a time: help dialog then task workspace (TEST-
   await expect(page.locator("#taskDetail.is-open")).not.toBeVisible();
 });
 
+test("markdown source/preview splitter drags in the zoom view and persists (TEST-V10-015)", async ({ page }) => {
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  await page.locator("#newWorklog").click();
+  await page.locator("#worklogEditor .markdown-source").fill("# 标题\n\n| 列一 | 列二 | 列三 |\n| --- | --- | --- |\n| 1 | 2 | 3 |");
+  await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
+
+  // 放大每日记录并切到预览（源码 + 预览分栏）。
+  await page.locator("#zoomDaily").click();
+  await page.locator("#worklogEditor .markdown-preview-toggle").click();
+  const splitter = page.locator("#worklogEditor .markdown-splitter");
+  await expect(splitter).toBeVisible();
+
+  const sourceBefore = await page.locator("#worklogEditor .markdown-source").boundingBox();
+  const box = await splitter.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 220, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const sourceAfter = await page.locator("#worklogEditor .markdown-source").boundingBox();
+  expect(sourceAfter.width).toBeLessThan(sourceBefore.width - 80);
+
+  const ratio = await page.evaluate(() =>
+    getComputedStyle(document.querySelector("#worklogEditor .markdown-fallback")).getPropertyValue("--md-source-ratio").trim(),
+  );
+  expect(ratio).not.toBe("50.0%");
+
+  // 比例持久化：刷新后重新打开编辑器仍是拖过的比例。
+  await page.reload();
+  await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  const restored = await page.evaluate(() =>
+    getComputedStyle(document.querySelector("#worklogEditor .markdown-fallback")).getPropertyValue("--md-source-ratio").trim(),
+  );
+  expect(restored).toBe(ratio);
+});
+
 test("attachments persist blobs, preview text, and insert image references into Markdown", async ({ page }) => {
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#attachmentsTab").click();

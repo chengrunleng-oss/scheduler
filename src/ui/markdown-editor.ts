@@ -14,6 +14,9 @@ export interface MarkdownEditorOptions {
   uploadFiles?: ((files: File[]) => Promise<string | null>) | undefined;
   // TEST-V08-033：追加到工具栏末尾（“源码/预览”切换键右侧）的按钮，如区块放大按钮。
   toolbarExtras?: HTMLElement[] | undefined;
+  // TEST-V10-015：源码 / 预览分栏比例（0.2–0.8），拖动分隔条或按方向键时回调。
+  splitRatio?: number | undefined;
+  onSplitRatioChange?: ((ratio: number) => void) | undefined;
 }
 
 export interface MarkdownEditorHandle {
@@ -76,9 +79,59 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   textarea.setAttribute("aria-label", options.host.getAttribute("aria-label") ?? "Markdown 源码编辑器");
   const preview = document.createElement("div");
   preview.className = "markdown-preview rendered-markdown";
-  split.append(textarea, preview);
+  // TEST-V10-015：源码 / 预览之间的分隔条可拖拽（放大视图与普通工作区共用）。
+  const splitter = document.createElement("div");
+  splitter.className = "markdown-splitter";
+  splitter.setAttribute("role", "separator");
+  splitter.setAttribute("aria-orientation", "vertical");
+  splitter.setAttribute("aria-label", "调整源码与预览宽度");
+  splitter.tabIndex = 0;
+  split.append(textarea, splitter, preview);
   shell.append(toolbar, split);
   options.host.append(shell);
+
+  const clampSplitRatio = (value: number): number => Math.max(0.2, Math.min(0.8, value));
+  let splitRatio = clampSplitRatio(options.splitRatio ?? 0.5);
+  function applySplitRatio(ratio: number): void {
+    splitRatio = clampSplitRatio(ratio);
+    split.style.setProperty("--md-source-ratio", `${(splitRatio * 100).toFixed(1)}%`);
+  }
+  applySplitRatio(splitRatio);
+
+  splitter.addEventListener("pointerdown", (event) => {
+    if (!split.classList.contains("preview-mode")) return;
+    event.preventDefault();
+    splitter.setPointerCapture(event.pointerId);
+    splitter.classList.add("is-dragging");
+    const apply = (clientX: number) => {
+      const rect = split.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      applySplitRatio((clientX - rect.left) / rect.width);
+    };
+    apply(event.clientX);
+    const move = (moveEvent: PointerEvent) => apply(moveEvent.clientX);
+    const end = (endEvent: PointerEvent) => {
+      splitter.releasePointerCapture(endEvent.pointerId);
+      splitter.removeEventListener("pointermove", move);
+      splitter.removeEventListener("pointerup", end);
+      splitter.classList.remove("is-dragging");
+      options.onSplitRatioChange?.(splitRatio);
+    };
+    splitter.addEventListener("pointermove", move);
+    splitter.addEventListener("pointerup", end);
+  });
+  splitter.addEventListener("dblclick", () => {
+    if (!split.classList.contains("preview-mode")) return;
+    applySplitRatio(0.5);
+    options.onSplitRatioChange?.(splitRatio);
+  });
+  splitter.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const step = event.shiftKey ? 0.1 : 0.025;
+    applySplitRatio(splitRatio + (event.key === "ArrowLeft" ? step : -step));
+    options.onSplitRatioChange?.(splitRatio);
+  });
 
   // ---- 渲染预览 ----
   async function renderPreview(): Promise<void> {

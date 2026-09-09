@@ -94,6 +94,8 @@ export interface Preferences {
   recentWorklogDays: number;
   // TEST-V09-005：任务列表中是否显示说明（默认关）。
   showTaskNotesInList: boolean;
+  // TEST-V10-015：源码 / 预览分栏的宽度比例（0.2–0.8），拖动分隔条调整。
+  markdownSplitRatio: number;
 }
 
 export interface AppState {
@@ -152,6 +154,7 @@ export type StateAction =
   | { type: "set-default-task-values"; dueDate: DefaultTaskDueDate; priority: Priority }
   | { type: "set-recent-worklog-days"; days: number }
   | { type: "set-show-task-notes"; show: boolean }
+  | { type: "set-markdown-split-ratio"; ratio: number }
   | { type: "set-task-notes"; id: string; notes: string; now?: number }
   | { type: "move-handled-task"; id: string; folderId: string | null; now?: number }
   | { type: "move-overdue-task"; id: string; folderId: string | null; now?: number }
