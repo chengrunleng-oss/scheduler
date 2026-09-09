@@ -1,6 +1,6 @@
 # GUI / 体验优化方案（2026-09）
 
-> 状态：评审草案，待挑选后按轮实施。
+> 状态：第 1 轮（1.1 / 1.2 / 1.3 / 2.1 / 2.2）已实施并提交，TEST-V10-005..009 状态 `fixed`（见 `docs/feedback/registry.json`）；P2 三项仍待排期。
 > 评审依据：`src/components/`、`src/ui/`、`src/styles/` 源码走查；`output/playwright/` 七张视觉基线与 `scripts/capture-visuals.mjs` 的溢出/尺寸断言；`docs/feedback/registry.json` 中仍未关闭的 UX 相关 finding。
 > 分支：`deepseek/test-feedback-fixes`（AI 助手改动在 `feature/ai-assistant-deepseek`，未合并；若合并，侧栏会再多一个「AI 助手」区块，密度问题会更明显）。
 

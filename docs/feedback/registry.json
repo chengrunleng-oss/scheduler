@@ -1719,9 +1719,9 @@
       "category": "mobile-theme-switch",
       "kind": "enhancement",
       "title": "移动端（≤560px）没有主题切换入口",
-      "status": "open",
-      "fix_commit": null,
-      "verified_by": [],
+      "status": "fixed",
+      "fix_commit": "55356e7",
+      "verified_by": ["自动化门禁：validate:feedback、vue-tsc --noEmit、80 项 Node 单测（含 tests/ux.test.mjs 5 项）、check:dist 全部通过。","e2e 96/96 通过（含 list/listitem 选择器迁移与菜单展开步骤）；视觉基线 7 张重采，全部无横向溢出。","390×844 视觉基线中侧栏「显示」区块可见且包含 #themeSelect，不再被 ≤560px 规则隐藏。"],
       "evidence": [
         "src/styles/responsive.css:218 在 @media (max-width: 560px) 内把 .theme-control 设为 display:none，而侧栏抽屉里也没有主题入口。",
         "结果：手机用户只能跟随系统主题，无法切换浅色/深色。",
@@ -1729,7 +1729,8 @@
       ],
       "resolution": "把主题选择从顶栏移入侧栏「显示」区块（桌面与移动共用一处，保留 #themeSelect 契约），并移除 ≤560px 的隐藏规则。",
       "history": [
-        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" }
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 55356e7：主题选择从顶栏移入侧栏「显示」区块（默认展开），并移除 ≤560px 的 .theme-control 隐藏规则。" }
       ]
     },
     {
@@ -1738,9 +1739,9 @@
       "category": "task-list-aria-semantics",
       "kind": "enhancement",
       "title": "任务列表使用 listbox/option 但行内含交互控件",
-      "status": "open",
-      "fix_commit": null,
-      "verified_by": [],
+      "status": "fixed",
+      "fix_commit": "55356e7",
+      "verified_by": ["自动化门禁：validate:feedback、vue-tsc --noEmit、80 项 Node 单测（含 tests/ux.test.mjs 5 项）、check:dist 全部通过。","e2e 96/96 通过（含 list/listitem 选择器迁移与菜单展开步骤）；视觉基线 7 张重采，全部无横向溢出。","e2e 99 处 getByRole(\"option\") 改为 listitem、4 处 aria-selected 断言改为 aria-current，全部通过。"],
       "evidence": [
         "src/components/TaskBoard.vue:39 容器为 role=\"listbox\"；src/ui/renderer.ts:489 每个任务行为 role=\"option\"。",
         "任务行内包含拖拽手柄、完成/丢弃/移动/删除按钮与可编辑说明，违反 option 应为叶子节点的语义，屏幕阅读器层级与方向键行为容易冲突。",
@@ -1748,7 +1749,8 @@
       ],
       "resolution": "容器改 role=\"list\"、行改 role=\"listitem\"，选中态用 aria-current 替代 aria-selected；e2e 中 getByRole(\"option\") 同步改为 listitem（行内已有 aria-label，按名匹配可用）。",
       "history": [
-        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" }
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 55356e7：容器 role=list、任务行 role=listitem，选中态改用 aria-current；scripts/capture-visuals.mjs 同步更新。" }
       ]
     },
     {
@@ -1757,9 +1759,9 @@
       "category": "workspace-load-feedback",
       "kind": "enhancement",
       "title": "启动读取工作区没有加载态，失败缺少任务区常驻提示",
-      "status": "open",
-      "fix_commit": null,
-      "verified_by": [],
+      "status": "fixed",
+      "fix_commit": "55356e7",
+      "verified_by": ["自动化门禁：validate:feedback、vue-tsc --noEmit、80 项 Node 单测（含 tests/ux.test.mjs 5 项）、check:dist 全部通过。","e2e 96/96 通过（含 list/listitem 选择器迁移与菜单展开步骤）；视觉基线 7 张重采，全部无横向溢出。","任务区骨架与「正在读取本地工作区…」在首次渲染前可见；工作区不可用时显示常驻提示与操作按钮（源码级断言覆盖状态分支）。"],
       "evidence": [
         "src/main.ts:23-58 先挂载应用，再 await loadWorkspace() 与目录权限检查，store 到 main.ts:82 才创建；这段期间任务区空白且无指示。",
         "src/components/TaskBoard.vue:40 只有 #emptyState；读取失败主要靠 toast（数秒后消失），任务区本身不说明原因。",
@@ -1767,7 +1769,8 @@
       ],
       "resolution": "任务区新增骨架屏与「正在读取本地工作区…」状态；工作区不可用/需重新授权时在任务区显示常驻提示条并提供对应操作按钮。",
       "history": [
-        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" }
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 55356e7：任务列表内置骨架与读取状态（首次渲染清空），emptyState 扩展为不可用时带操作按钮的常驻提示。" }
       ]
     },
     {
@@ -1776,9 +1779,9 @@
       "category": "shortcut-discoverability",
       "kind": "enhancement",
       "title": "键盘快捷键没有任何发现入口",
-      "status": "open",
-      "fix_commit": null,
-      "verified_by": [],
+      "status": "fixed",
+      "fix_commit": "5763a86",
+      "verified_by": ["自动化门禁：validate:feedback、vue-tsc --noEmit、80 项 Node 单测（含 tests/ux.test.mjs 5 项）、check:dist 全部通过。","e2e 96/96 通过（含 list/listitem 选择器迁移与菜单展开步骤）；视觉基线 7 张重采，全部无横向溢出。","帮助弹窗条目与 events.ts 实际绑定一一对应（单测断言 8 组按键）；? 与 / 在输入控件内不拦截。"],
       "evidence": [
         "src/ui/events.ts:377-410（↑/↓ 选择、Enter/Space 打开、Alt+↑/↓ 移动、Alt+1/2 改优先级）、:490-497（Tab 箭头切换）、:591-597（分隔条方向键）均已实现。",
         "界面上只有 src/components/TaskBoard.vue:36 的一句拖拽提示，用户无从得知这些能力。",
@@ -1786,7 +1789,8 @@
       ],
       "resolution": "新增「?」快捷键帮助弹窗与侧栏入口；「/」聚焦搜索（在输入控件内不拦截）；帮助内容与实现一一对应。",
       "history": [
-        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" }
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 5763a86：新增快捷键帮助弹窗与侧栏入口，? 开合帮助、/ 聚焦搜索。" }
       ]
     },
     {
@@ -1795,9 +1799,9 @@
       "category": "toolbar-density",
       "kind": "enhancement",
       "title": "顶栏与附件面板入口过密",
-      "status": "open",
-      "fix_commit": null,
-      "verified_by": [],
+      "status": "fixed",
+      "fix_commit": "5763a86",
+      "verified_by": ["自动化门禁：validate:feedback、vue-tsc --noEmit、80 项 Node 单测（含 tests/ux.test.mjs 5 项）、check:dist 全部通过。","e2e 96/96 通过（含 list/listitem 选择器迁移与菜单展开步骤）；视觉基线 7 张重采，全部无横向溢出。","顶栏数据菜单与附件更多菜单接线断言通过；e2e 与视觉基线脚本共 8 处点击已改为先展开菜单。"],
       "evidence": [
         "src/components/TaskBoard.vue:8-16 顶栏 7 个控件，其中导入/最近导入/导出语义重叠。",
         "src/components/TaskWorkspace.vue:50-56 附件面板 7 个按钮；src/styles/responsive.css:252 在 ≤560px 把它们纵向堆叠成一长列。",
@@ -1805,7 +1809,8 @@
       ],
       "resolution": "顶栏把导入/最近导入/导出收进「数据」菜单；附件面板把导入长期描述、导入每日记录、整理内嵌图片收进「更多」菜单；菜单可键盘操作并点击外部关闭。",
       "history": [
-        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" }
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 5763a86：顶栏导入/最近导入/导出收进「数据」菜单（点击外部关闭），附件面板导入描述/记录/整理内嵌图片收进「更多」。" }
       ]
     }
   ]
