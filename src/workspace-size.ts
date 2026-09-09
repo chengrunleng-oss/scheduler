@@ -27,3 +27,19 @@ export function clampWorkspaceWidth(width: number, viewportWidth: number, sideba
   const value = Number.isFinite(width) ? width : WORKSPACE_WIDTH_DEFAULT;
   return Math.round(Math.max(min, Math.min(max, value)));
 }
+
+// TEST-V10-017：放大视图（.zoom-overlay）里文档列的宽度，左右边界拖动、始终居中。
+export const ZOOM_DOC_WIDTH_DEFAULT = 1120;
+export const ZOOM_DOC_WIDTH_MIN = 560;
+export const ZOOM_DOC_WIDTH_MAX = 1600;
+
+export function clampZoomDocWidth(width: number): number {
+  const value = Number.isFinite(width) ? width : ZOOM_DOC_WIDTH_DEFAULT;
+  return Math.round(Math.max(ZOOM_DOC_WIDTH_MIN, Math.min(ZOOM_DOC_WIDTH_MAX, value)));
+}
+
+/** 从指针位置推导居中文档列的宽度：右边界用 clientX，左边界用 2*中心-clientX。 */
+export function zoomDocWidthFromPointer(clientX: number, viewportWidth: number): number {
+  const half = Math.abs(clientX - viewportWidth / 2);
+  return clampZoomDocWidth(half * 2);
+}

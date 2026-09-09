@@ -10,6 +10,9 @@ const {
   WORKSPACE_BOARD_MIN,
   workspaceSizeBounds,
   clampWorkspaceWidth,
+  ZOOM_DOC_WIDTH_DEFAULT,
+  clampZoomDocWidth,
+  zoomDocWidthFromPointer,
 } = await source.load("workspace-size.ts");
 after(() => source.close());
 
@@ -38,4 +41,16 @@ test("常量契约：默认 620、最小 360、任务列表至少 420", () => {
   assert.equal(WORKSPACE_WIDTH_MIN, 360);
   assert.equal(WORKSPACE_BOARD_MIN, 420);
   assert.ok(WORKSPACE_WIDTH_MAX > 1000);
+});
+
+test("放大文档宽度：钳制与左右边界指针换算（TEST-V10-017）", () => {
+  assert.equal(ZOOM_DOC_WIDTH_DEFAULT, 1120);
+  assert.equal(clampZoomDocWidth(Number.NaN), 1120);
+  assert.equal(clampZoomDocWidth(100), 560);
+  assert.equal(clampZoomDocWidth(5000), 1600);
+  assert.equal(clampZoomDocWidth(900), 900);
+  // 1920 宽视口中心 960：右边界 x=1360 → 宽度 800；左边界 x=560 对称得到同一宽度。
+  assert.equal(zoomDocWidthFromPointer(1360, 1920), 800);
+  assert.equal(zoomDocWidthFromPointer(560, 1920), 800);
+  assert.equal(zoomDocWidthFromPointer(100, 1920), 1600);
 });

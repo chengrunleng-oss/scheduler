@@ -125,3 +125,17 @@ test("源码 / 预览分隔条可拖拽并持久化比例（TEST-V10-015）", ()
   assert.match(layoutCss, /\.markdown-fallback\.preview-mode \{ grid-template-columns: minmax\(0, var\(--md-source-ratio, 50%\)\) 14px minmax\(0, 1fr\); \}/);
   assert.match(layoutCss, /\.markdown-splitter:hover, \.markdown-splitter:focus-visible \{ background:/);
 });
+
+test("放大视图左右边界可拖拽调宽并保持居中（TEST-V10-017）", () => {
+  assert.match(taskWorkspace, /id="zoomEdgeLeft"/);
+  assert.match(taskWorkspace, /id="zoomEdgeRight"/);
+  assert.match(selectorsTs, /zoomEdgeLeft: requiredElement\("#zoomEdgeLeft"\)/);
+  assert.match(workspaceTs, /zoomDocWidthFromPointer\(clientX, window\.innerWidth\)/);
+  assert.match(workspaceTs, /dataset\.zoomActive/);
+  assert.match(workspaceTs, /set-zoom-doc-width/);
+  assert.match(storeTs, /case "set-zoom-doc-width"/);
+  assert.match(rendererTs, /--zoom-doc-width/);
+  assert.match(responsiveCss, /:root\[data-zoom-active="true"\] \.zoom-edge-handle \{ display: block; \}/);
+  assert.match(responsiveCss, /\.zoom-edge-handle\.left \{ left: calc\(max\(26px, \(100vw - var\(--zoom-doc-width, 1120px\)\) \/ 2\) - 7px\); \}/);
+  assert.match(responsiveCss, /\.zoom-edge-handle\.right \{ left: calc\(100vw - max\(26px, \(100vw - var\(--zoom-doc-width, 1120px\)\) \/ 2\) - 7px\); \}/);
+});

@@ -14,7 +14,7 @@ import {
   updateTask,
 } from "./domain.js";
 import type { AppState, Folder, Priority, RescheduleRecord, StateAction, StatusEvent, StatusEventSource, Task, TaskStatus } from "./types.js";
-import { WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN } from "./workspace-size.js";
+import { WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN, clampZoomDocWidth } from "./workspace-size.js";
 
 type Listener = (state: AppState, previous: AppState | null) => void;
 
@@ -291,6 +291,14 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       return state.preferences.markdownSplitRatio === ratio
         ? state
         : { ...state, preferences: { ...state.preferences, markdownSplitRatio: ratio } };
+    }
+
+    case "set-zoom-doc-width": {
+      // TEST-V10-017：放大视图文档列宽度。
+      const width = clampZoomDocWidth(action.width);
+      return state.preferences.zoomDocWidth === width
+        ? state
+        : { ...state, preferences: { ...state.preferences, zoomDocWidth: width } };
     }
 
     case "set-task-notes": {

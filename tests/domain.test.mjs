@@ -111,6 +111,21 @@ test("markdown split ratio defaults, migrates and validates (TEST-V10-015)", () 
   assert.equal(hydrateState(structuredClone(outOfRange), now).preferences.markdownSplitRatio, 0.8);
 });
 
+test("zoom doc width defaults, migrates and validates (TEST-V10-017)", () => {
+  const state = createDefaultState(now);
+  assert.equal(state.preferences.zoomDocWidth, 1120);
+
+  const legacy = createDefaultState(now);
+  delete legacy.preferences.zoomDocWidth;
+  assert.equal(validateBackupPayload(legacy).valid, true);
+  assert.equal(hydrateState(structuredClone(legacy), now).preferences.zoomDocWidth, 1120);
+
+  const outOfRange = createDefaultState(now);
+  outOfRange.preferences.zoomDocWidth = 5000;
+  assert.equal(validateBackupPayload(outOfRange).valid, false);
+  assert.equal(hydrateState(structuredClone(outOfRange), now).preferences.zoomDocWidth, 1600);
+});
+
 test("v2 and legacy backups remain accepted for migration", () => {
   assert.equal(validateBackupPayload(legacyV2State()).kind, "v2");
   const legacy = { activeFilter: "open", currentIteration: { number: 1, title: "旧版" }, tasks: [{ id: "a", title: "任务", priority: "高", date: "2026-08-01" }] };

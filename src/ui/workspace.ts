@@ -9,6 +9,7 @@ import { icon } from "./icons.js";
 import { createMarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor.js";
 import { attachmentImageMarkdown, attachmentLinkMarkdown, createMarkdownRenderer, renderPlainMarkdown, type MarkdownRenderer } from "./markdown-render.js";
 import { isLightboxOpen } from "./lightbox.js";
+import { ZOOM_DOC_WIDTH_DEFAULT, clampZoomDocWidth, zoomDocWidthFromPointer } from "../workspace-size.js";
 import { exportHtmlAsPdf } from "./pdf-export.js";
 import type { Elements } from "./selectors.js";
 
@@ -190,6 +191,8 @@ export function createWorkspaceController(
   }
 
   async function mountEditors(): Promise<void> {
+    // 换任务时重置「全部折叠」状态，新任务的当天记录仍默认展开。
+    historyCollapseAll = false;
     const task = currentTask();
     if (!task || activeTab !== "worklog" || descriptionEditor || worklogEditor) return;
     const generation = ++editorGeneration;
@@ -285,6 +288,8 @@ export function createWorkspaceController(
 
   // TEST-V08-024：历史记录的展开集合（重绘后恢复），当前打开在编辑器里的记录默认展开。
   const expandedWorklogIds = new Set<string>();
+  // TEST-V10-016：用户点了「全部折叠」后，当前编辑记录也不再强制展开（否则重绘时又弹开）。
+  let historyCollapseAll = false;
 
   async function renderWorklogHistory(): Promise<void> {
     els.worklogHistory.replaceChildren();
@@ -306,7 +311,7 @@ export function createWorkspaceController(
   async function createHistoryItem(record: WorkLog): Promise<HTMLElement> {
     const item = createElement("article", { className: "worklog-history-item" });
     item.dataset.worklogId = record.id;
-    const expanded = expandedWorklogIds.has(record.id) || record.id === activeWorkLogId;
+    const expanded = expandedWorklogIds.has(record.id) || (record.id === activeWorkLogId && !historyCollapseAll);
     item.classList.toggle("expanded", expanded);
     const header = createElement("div", { className: "worklog-history-head" });
     const dateButton = createElement("button", { className: "history-date" });
@@ -846,6 +851,8 @@ export function createWorkspaceController(
       previous?.classList.remove("zoom-overlay");
     }
     zoomedButton = button;
+    // TEST-V10-017：放大时显示左右边界把手。
+    document.documentElement.dataset.zoomActive = String(Boolean(button));
     if (button) {
       const section = zoomSections.get(button);
       section?.classList.add("zoom-overlay");
@@ -887,19 +894,19 @@ export function createWorkspaceController(
     els.historyExpandAll.setAttribute("aria-pressed", String(allExpanded));
   }
   function setHistoryExpandAll(expand: boolean): void {
+    // TEST-V10-016：「全部折叠」要真的全折，包括当前编辑记录；下次用户主动展开时再恢复。
+    historyCollapseAll = !expand;
     for (const item of els.worklogHistory.querySelectorAll<HTMLElement>(".worklog-history-item")) {
       const id = item.dataset.worklogId ?? "";
-      const isActive = id === activeWorkLogId;
-      const expanded = expand || isActive;
-      item.classList.toggle("expanded", expanded);
+      item.classList.toggle("expanded", expand);
       const toggle = item.querySelector<HTMLButtonElement>("button[data-worklog-action='toggle']");
       if (toggle) {
-        toggle.setAttribute("aria-expanded", String(expanded));
+        toggle.setAttribute("aria-expanded", String(expand));
         const label = toggle.getAttribute("aria-label") ?? "";
-        toggle.setAttribute("aria-label", label.replace(/^(展开|收起)/, expanded ? "收起" : "展开"));
+        toggle.setAttribute("aria-label", label.replace(/^(展开|收起)/, expand ? "收起" : "展开"));
       }
       if (expand) expandedWorklogIds.add(id);
-      else if (!isActive) expandedWorklogIds.delete(id);
+      else expandedWorklogIds.delete(id);
     }
     updateHistoryExpandAllButton();
   }
@@ -972,6 +979,48 @@ export function createWorkspaceController(
   for (const button of zoomSections.keys()) {
     button.addEventListener("click", () => setSectionZoom(zoomedButton === button ? null : button));
   }
+
+  // TEST-V10-017：放大视图左右边界拖动调整文档列宽度（对称变化，始终居中）。
+  function applyZoomDocWidth(width: number): number {
+    const clamped = clampZoomDocWidth(width);
+    document.documentElement.style.setProperty("--zoom-doc-width", `${clamped}px`);
+    return clamped;
+  }
+  function bindZoomEdgeHandle(handle: HTMLElement): void {
+    handle.addEventListener("pointerdown", (event) => {
+      if (!zoomedButton) return;
+      event.preventDefault();
+      handle.setPointerCapture(event.pointerId);
+      handle.classList.add("is-dragging");
+      const apply = (clientX: number) => applyZoomDocWidth(zoomDocWidthFromPointer(clientX, window.innerWidth));
+      apply(event.clientX);
+      const move = (moveEvent: PointerEvent) => apply(moveEvent.clientX);
+      const end = (endEvent: PointerEvent) => {
+        handle.releasePointerCapture(endEvent.pointerId);
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", end);
+        handle.classList.remove("is-dragging");
+        const width = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--zoom-doc-width"), 10);
+        store.dispatch({ type: "set-zoom-doc-width", width });
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", end);
+    });
+    handle.addEventListener("dblclick", () => {
+      if (!zoomedButton) return;
+      store.dispatch({ type: "set-zoom-doc-width", width: ZOOM_DOC_WIDTH_DEFAULT });
+    });
+    handle.addEventListener("keydown", (event) => {
+      if (!zoomedButton) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      const step = event.shiftKey ? 160 : 40;
+      const delta = event.key === "ArrowLeft" ? step : -step;
+      store.dispatch({ type: "set-zoom-doc-width", width: store.getState().preferences.zoomDocWidth + delta });
+    });
+  }
+  bindZoomEdgeHandle(els.zoomEdgeLeft);
+  bindZoomEdgeHandle(els.zoomEdgeRight);
   document.addEventListener("keydown", (event) => {
     // TEST-V08-029：Esc 分层退出——图片放大遮罩打开时只关遮罩，下一次 Esc 再关区块放大。
     // TEST-V10-011：本次 Esc 由这里消费（preventDefault），避免同一个按键继续关闭任务工作区。
@@ -1074,8 +1123,11 @@ export function createWorkspaceController(
       const expanded = item.classList.toggle("expanded");
       button.setAttribute("aria-expanded", String(expanded));
       button.setAttribute("aria-label", `${expanded ? "收起" : "展开"} ${formatDate(button.dataset.workDate)}的记录`);
-      if (expanded) expandedWorklogIds.add(item.dataset.worklogId ?? "");
-      else expandedWorklogIds.delete(item.dataset.worklogId ?? "");
+      if (expanded) {
+        expandedWorklogIds.add(item.dataset.worklogId ?? "");
+        // 用户主动展开某条时，解除「全部折叠」状态。
+        historyCollapseAll = false;
+      } else expandedWorklogIds.delete(item.dataset.worklogId ?? "");
       // TEST-V08-045：放大视图内折叠/展开会改变条目高度，同步刷新目录高亮。
       if (zoomedButton === els.zoomHistory) refreshHistoryTocActive();
       updateHistoryExpandAllButton();

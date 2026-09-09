@@ -33,8 +33,9 @@
   flex-direction: column;
   gap: 14px;
   background: var(--bg);
-  /* TEST-V08-025：内容居中阅读（最大约 1120px 行宽），避免全屏下超长行。 */
-  padding: 18px max(26px, calc((100vw - 1120px) / 2)) 26px;
+  /* TEST-V08-025：内容居中阅读（最大约 1120px 行宽），避免全屏下超长行。
+     TEST-V10-017：行宽改为 --zoom-doc-width，可由左右边界拖拽调节。 */
+  padding: 18px max(26px, calc((100vw - var(--zoom-doc-width, 1120px)) / 2)) 26px;
   overflow-y: auto;
 }
 /* TEST-V08-046：放大视图占满视口，去掉便利贴的外边距/边框/圆角（保留文档表面背景）。 */
@@ -96,6 +97,27 @@
   line-height: 1.75;
 }
 .section-zoom[aria-pressed="true"] { color: var(--teal); border-color: var(--line-strong); background: var(--teal-soft); }
+
+/* TEST-V10-017：放大视图左右边界可拖拽调宽，文档列始终居中。 */
+.zoom-edge-handle {
+  position: fixed;
+  z-index: 63;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  cursor: col-resize;
+  touch-action: none;
+  display: none;
+}
+:root[data-zoom-active="true"] .zoom-edge-handle { display: block; }
+.zoom-edge-handle::after { position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; background: color-mix(in srgb, var(--line-strong) 88%, transparent); content: ""; }
+.zoom-edge-handle:hover, .zoom-edge-handle:focus-visible { background: color-mix(in srgb, var(--teal) 10%, transparent); }
+.zoom-edge-handle:hover::after, .zoom-edge-handle:focus-visible::after { background: var(--teal); }
+.zoom-edge-handle.left { left: calc(max(26px, (100vw - var(--zoom-doc-width, 1120px)) / 2) - 7px); }
+.zoom-edge-handle.right { left: calc(100vw - max(26px, (100vw - var(--zoom-doc-width, 1120px)) / 2) - 7px); }
+@media (max-width: 880px) {
+  .zoom-edge-handle { display: none !important; }
+}
 .section-history-expand[aria-pressed="true"] { color: var(--teal); border-color: var(--line-strong); background: var(--teal-soft); }
 .section-zoom-icon { display: inline-flex; }
 

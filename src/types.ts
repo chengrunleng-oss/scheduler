@@ -96,6 +96,8 @@ export interface Preferences {
   showTaskNotesInList: boolean;
   // TEST-V10-015：源码 / 预览分栏的宽度比例（0.2–0.8），拖动分隔条调整。
   markdownSplitRatio: number;
+  // TEST-V10-017：放大视图里文档列的宽度（左右边界拖动，居中）。
+  zoomDocWidth: number;
 }
 
 export interface AppState {
@@ -155,6 +157,7 @@ export type StateAction =
   | { type: "set-recent-worklog-days"; days: number }
   | { type: "set-show-task-notes"; show: boolean }
   | { type: "set-markdown-split-ratio"; ratio: number }
+  | { type: "set-zoom-doc-width"; width: number }
   | { type: "set-task-notes"; id: string; notes: string; now?: number }
   | { type: "move-handled-task"; id: string; folderId: string | null; now?: number }
   | { type: "move-overdue-task"; id: string; folderId: string | null; now?: number }

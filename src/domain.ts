@@ -18,7 +18,7 @@ import type {
   ThemeMode,
   ViewMode,
 } from "./types.js";
-import { WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN } from "./workspace-size.js";
+import { WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN, ZOOM_DOC_WIDTH_DEFAULT, ZOOM_DOC_WIDTH_MAX, ZOOM_DOC_WIDTH_MIN, clampZoomDocWidth } from "./workspace-size.js";
 
 export const SCHEMA_VERSION = 5;
 export const DEFAULT_WORKSPACE_WIDTH = 620;
@@ -65,6 +65,7 @@ export function createDefaultState(now = Date.now()): AppState {
       recentWorklogDays: 7,
       showTaskNotesInList: false,
       markdownSplitRatio: DEFAULT_MARKDOWN_SPLIT_RATIO,
+      zoomDocWidth: ZOOM_DOC_WIDTH_DEFAULT,
     },
     folders: [workFolder, personalFolder],
     tasks: [
@@ -116,6 +117,7 @@ export function createEmptyState(): AppState {
       recentWorklogDays: 7,
       showTaskNotesInList: false,
       markdownSplitRatio: DEFAULT_MARKDOWN_SPLIT_RATIO,
+      zoomDocWidth: ZOOM_DOC_WIDTH_DEFAULT,
     },
     folders: [],
     tasks: [],
@@ -489,6 +491,7 @@ function migrateLegacyState(source: UnknownRecord, now: number): AppState {
       recentWorklogDays: 7,
       showTaskNotesInList: false,
       markdownSplitRatio: DEFAULT_MARKDOWN_SPLIT_RATIO,
+      zoomDocWidth: ZOOM_DOC_WIDTH_DEFAULT,
     },
     folders: [],
     tasks: normalizeTaskOrders(uniqueById(tasks)),
@@ -512,6 +515,7 @@ function hydratePreferences(value: unknown, legacyRoot: UnknownRecord, folderIds
     recentWorklogDays: coerceRecentWorklogDays(source.recentWorklogDays),
     showTaskNotesInList: source.showTaskNotesInList === true,
     markdownSplitRatio: coerceMarkdownSplitRatio(source.markdownSplitRatio),
+    zoomDocWidth: clampZoomDocWidth(typeof source.zoomDocWidth === "number" ? source.zoomDocWidth : Number.NaN),
   };
 }
 
@@ -765,7 +769,10 @@ function isValidV5Preferences(value: UnknownRecord): boolean {
     (value.markdownSplitRatio === undefined ||
       (typeof value.markdownSplitRatio === "number" &&
         value.markdownSplitRatio >= MARKDOWN_SPLIT_RATIO_MIN &&
-        value.markdownSplitRatio <= MARKDOWN_SPLIT_RATIO_MAX))
+        value.markdownSplitRatio <= MARKDOWN_SPLIT_RATIO_MAX)) &&
+    // TEST-V10-017：同上，放大视图文档宽度也是可选字段。
+    (value.zoomDocWidth === undefined ||
+      (typeof value.zoomDocWidth === "number" && value.zoomDocWidth >= ZOOM_DOC_WIDTH_MIN && value.zoomDocWidth <= ZOOM_DOC_WIDTH_MAX))
   );
 }
 

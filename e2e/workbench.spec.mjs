@@ -719,9 +719,9 @@ test("history records provide an expand-all / collapse-all toggle (TEST-V09-011)
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await expect(button).toHaveAttribute("aria-label", "全部收起历史记录");
 
-  // 收起全部：仅保留当天(active)记录展开。
+  // 收起全部：TEST-V10-016 起「全部折叠」包含当前编辑记录，全部收起。
   await button.click();
-  await expect(page.locator("#worklogHistory .worklog-history-item.expanded .history-content")).toHaveCount(1, { timeout: 5_000 });
+  await expect(page.locator("#worklogHistory .worklog-history-item.expanded")).toHaveCount(0, { timeout: 5_000 });
   await expect(button).toHaveAttribute("aria-pressed", "false");
 });
 
@@ -1988,6 +1988,41 @@ test("Escape closes layers one at a time: help dialog then task workspace (TEST-
   // 再按一次不应产生副作用。
   await page.keyboard.press("Escape");
   await expect(page.locator("#taskDetail.is-open")).not.toBeVisible();
+});
+
+test("zoom view document column resizes from either edge and stays centered (TEST-V10-017)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  await page.locator("#zoomDaily").click();
+
+  const right = page.locator("#zoomEdgeRight");
+  await expect(right).toBeVisible();
+  const readWidth = () => page.evaluate(() => Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--zoom-doc-width"), 10));
+  const widthBefore = await readWidth();
+
+  // 右边界向外拖 → 文档列变宽（左边界对称外移，保持居中）。
+  const box = await right.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 220);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 160, box.y + 220, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(250);
+  const widthAfter = await readWidth();
+  expect(widthAfter).toBeGreaterThan(widthBefore);
+
+  // 居中：左右边界中心关于视口中心对称。
+  const geometry = await page.evaluate(() => {
+    const left = document.querySelector("#zoomEdgeLeft").getBoundingClientRect();
+    const rightRect = document.querySelector("#zoomEdgeRight").getBoundingClientRect();
+    return { leftCenter: left.x + left.width / 2, rightCenter: rightRect.x + rightRect.width / 2, viewport: window.innerWidth };
+  });
+  expect(Math.abs(geometry.leftCenter + geometry.rightCenter - geometry.viewport)).toBeLessThanOrEqual(2);
+
+  // 双击边界复位默认宽度。
+  await right.dblclick();
+  await expect.poll(readWidth).toBe(1120);
 });
 
 test("markdown source/preview splitter drags in the zoom view and persists (TEST-V10-015)", async ({ page }) => {

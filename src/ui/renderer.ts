@@ -15,7 +15,7 @@ import {
   toISODate,
 } from "../domain.js";
 import type { AppState, Folder, Priority, Task, ThemeMode, WorkspaceTab } from "../types.js";
-import { WORKSPACE_WIDTH_DEFAULT, clampWorkspaceWidth, workspaceSizeBounds } from "../workspace-size.js";
+import { WORKSPACE_WIDTH_DEFAULT, clampWorkspaceWidth, clampZoomDocWidth, workspaceSizeBounds } from "../workspace-size.js";
 import { createElement, setHidden } from "./dom.js";
 import { icon, type IconName } from "./icons.js";
 import { computeRecentActivitySets, setRecentWorklogDays } from "./recent-activity.js";
@@ -84,6 +84,8 @@ export function createRenderer(els: Elements): Renderer {
     document.documentElement.style.setProperty("--workspace-max", `${bounds.max}px`);
     const preferredWorkspaceWidth = Number.isFinite(state.preferences.workspaceWidth) ? state.preferences.workspaceWidth : WORKSPACE_WIDTH_DEFAULT;
     document.documentElement.style.setProperty("--workspace-width", `${clampWorkspaceWidth(preferredWorkspaceWidth, window.innerWidth, sidebarWidth)}px`);
+    // TEST-V10-017：放大视图文档列宽度（左右边界拖动，CSS 里再用 max(26px,…) 限制不超出视口）。
+    document.documentElement.style.setProperty("--zoom-doc-width", `${clampZoomDocWidth(state.preferences.zoomDocWidth)}px`);
     const workspaceOpen = view.detailPanelOpen && Boolean(view.selectedTaskId);
     els.appShell.classList.toggle("workspace-open", workspaceOpen);
     els.undoAction.disabled = !canUndo;
