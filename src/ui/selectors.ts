@@ -100,12 +100,15 @@ export interface Elements {
   worklogImportFile: HTMLInputElement;
   addAttachment: HTMLButtonElement;
   uploadFolder: HTMLButtonElement;
+  newAttachmentFolder: HTMLButtonElement;
   deleteSelectedAttachments: HTMLButtonElement;
   attachmentLoading: HTMLElement;
   attachmentFolder: HTMLInputElement;
   openTaskFolder: HTMLButtonElement;
   attachmentsPanel: HTMLElement;
   attachmentDropHint: HTMLElement;
+  attachmentBreadcrumb: HTMLElement;
+  attachmentUp: HTMLButtonElement;
   importDescription: HTMLButtonElement;
   importWorklog: HTMLButtonElement;
   migrateEmbeddedImages: HTMLButtonElement;
@@ -113,9 +116,18 @@ export interface Elements {
   storageProgress: HTMLProgressElement;
   attachmentList: HTMLElement;
   attachmentPreview: HTMLElement;
-  attachmentRenameDialog: HTMLDialogElement;
-  attachmentRenameForm: HTMLFormElement;
-  attachmentRenameName: HTMLInputElement;
+  textPromptDialog: HTMLDialogElement;
+  textPromptForm: HTMLFormElement;
+  textPromptTitle: HTMLElement;
+  textPromptLabel: HTMLElement;
+  textPromptInput: HTMLInputElement;
+  textPromptError: HTMLElement;
+  textPromptConfirm: HTMLButtonElement;
+  choiceDialog: HTMLDialogElement;
+  choiceForm: HTMLFormElement;
+  choiceTitle: HTMLElement;
+  choiceLabel: HTMLElement;
+  choiceSelect: HTMLSelectElement;
   folderDialog: HTMLDialogElement;
   folderDialogForm: HTMLFormElement;
   folderDialogTitle: HTMLElement;
@@ -217,8 +229,10 @@ export function queryElements(): Elements {
     overviewSaveStatus: requiredElement("#overviewSaveStatus"), descriptionSaveStatus: requiredElement("#descriptionSaveStatus"), descriptionRetry: requiredElement("#descriptionRetry"), descriptionEditor: requiredElement("#descriptionEditor"),
     worklogDate: requiredElement("#worklogDate"), worklogProgress: requiredElement("#worklogProgress"), worklogSaveStatus: requiredElement("#worklogSaveStatus"), worklogRetry: requiredElement("#worklogRetry"), worklogEditor: requiredElement("#worklogEditor"), worklogHistory: requiredElement("#worklogHistory"),
     newWorklog: requiredElement("#newWorklog"), worklogUndo: requiredElement("#worklogUndo"), worklogUndoText: requiredElement("#worklogUndoText"), undoWorklogDelete: requiredElement("#undoWorklogDelete"),
-    attachmentFile: requiredElement("#attachmentFile"), attachmentFolder: requiredElement("#attachmentFolder"), descriptionImportFile: requiredElement("#descriptionImportFile"), worklogImportFile: requiredElement("#worklogImportFile"), addAttachment: requiredElement("#addAttachment"), uploadFolder: requiredElement("#uploadFolder"), deleteSelectedAttachments: requiredElement("#deleteSelectedAttachments"), attachmentLoading: requiredElement("#attachmentLoading"), openTaskFolder: requiredElement("#openTaskFolder"), attachmentsPanel: requiredElement("#attachmentsPanel"), attachmentDropHint: requiredElement("#attachmentDropHint"), importDescription: requiredElement("#importDescription"), importWorklog: requiredElement("#importWorklog"), migrateEmbeddedImages: requiredElement("#migrateEmbeddedImages"),
-    storageUsage: requiredElement("#storageUsage"), storageProgress: requiredElement("#storageProgress"), attachmentList: requiredElement("#attachmentList"), attachmentPreview: requiredElement("#attachmentPreview"), attachmentRenameDialog: requiredElement("#attachmentRenameDialog"), attachmentRenameForm: requiredElement("#attachmentRenameForm"), attachmentRenameName: requiredElement("#attachmentRenameName"),
+    attachmentFile: requiredElement("#attachmentFile"), attachmentFolder: requiredElement("#attachmentFolder"), descriptionImportFile: requiredElement("#descriptionImportFile"), worklogImportFile: requiredElement("#worklogImportFile"), addAttachment: requiredElement("#addAttachment"), uploadFolder: requiredElement("#uploadFolder"), newAttachmentFolder: requiredElement("#newAttachmentFolder"), deleteSelectedAttachments: requiredElement("#deleteSelectedAttachments"), attachmentLoading: requiredElement("#attachmentLoading"), openTaskFolder: requiredElement("#openTaskFolder"), attachmentsPanel: requiredElement("#attachmentsPanel"), attachmentDropHint: requiredElement("#attachmentDropHint"), attachmentBreadcrumb: requiredElement("#attachmentBreadcrumb"), attachmentUp: requiredElement("#attachmentUp"), importDescription: requiredElement("#importDescription"), importWorklog: requiredElement("#importWorklog"), migrateEmbeddedImages: requiredElement("#migrateEmbeddedImages"),
+    storageUsage: requiredElement("#storageUsage"), storageProgress: requiredElement("#storageProgress"), attachmentList: requiredElement("#attachmentList"), attachmentPreview: requiredElement("#attachmentPreview"),
+    textPromptDialog: requiredElement("#textPromptDialog"), textPromptForm: requiredElement("#textPromptForm"), textPromptTitle: requiredElement("#textPromptTitle"), textPromptLabel: requiredElement("#textPromptLabel"), textPromptInput: requiredElement("#textPromptInput"), textPromptError: requiredElement("#textPromptError"), textPromptConfirm: requiredElement("#textPromptConfirm"),
+    choiceDialog: requiredElement("#choiceDialog"), choiceForm: requiredElement("#choiceForm"), choiceTitle: requiredElement("#choiceTitle"), choiceLabel: requiredElement("#choiceLabel"), choiceSelect: requiredElement("#choiceSelect"),
     folderDialog: requiredElement("#folderDialog"), folderDialogForm: requiredElement("#folderDialogForm"), folderDialogTitle: requiredElement("#folderDialogTitle"),
     folderName: requiredElement("#folderName"), folderParent: requiredElement("#folderParent"), folderMoveDialog: requiredElement("#folderMoveDialog"), folderMoveForm: requiredElement("#folderMoveForm"), folderMoveName: requiredElement("#folderMoveName"), folderMoveParent: requiredElement("#folderMoveParent"), folderMovePosition: requiredElement("#folderMovePosition"), folderDeleteDialog: requiredElement("#folderDeleteDialog"),
     folderDeleteText: requiredElement("#folderDeleteText"), folderDeleteMove: requiredElement("#folderDeleteMove"), folderDeleteBranch: requiredElement("#folderDeleteBranch"),

@@ -270,5 +270,9 @@
   .markdown-source { border-right: 0; border-bottom: 1px solid var(--line); }
   .attachment-toolbar { align-items: stretch; flex-direction: column; }
   .attachment-row { grid-template-columns: 1fr; }
+  /* TEST-V10-020：窄屏下目录行与文件行一样单列，操作按钮靠右。 */
+  .attachment-folder-row { grid-template-columns: 1fr; }
+  .attachment-folder-row .attachment-info { flex-wrap: wrap; min-width: 0; }
+  .attachment-folder-row .attachment-actions { justify-content: flex-end; }
   .attachment-actions { justify-content: flex-end; }
 }

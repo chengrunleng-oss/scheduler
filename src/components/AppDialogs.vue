@@ -31,7 +31,9 @@
 
   <dialog id="rescheduleDialog" class="modal"><form id="rescheduleForm" class="modal-card stack"><div class="modal-head"><h2>重新安排截止日期</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><div class="preset-grid" role="group" aria-label="日期快捷选项"><button class="button secondary" type="button" data-reschedule-days="1">明天</button><button class="button secondary" type="button" data-reschedule-days="3">3 天后</button><button class="button secondary" type="button" data-reschedule-days="7">7 天后</button></div><label class="field"><span>新日期</span><input id="rescheduleDate" type="date" required /></label><label class="field"><span>原因</span><input id="rescheduleReason" type="text" maxlength="120" placeholder="可选" /></label><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" type="submit">确认改期</button></div></form></dialog>
 
-  <dialog id="attachmentRenameDialog" class="modal"><form id="attachmentRenameForm" class="modal-card stack"><div class="modal-head"><h2>重命名附件</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><label class="field"><span>文件名</span><input id="attachmentRenameName" type="text" maxlength="160" required /></label><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" type="submit">保存</button></div></form></dialog>
+  <dialog id="textPromptDialog" class="modal"><form id="textPromptForm" class="modal-card stack"><div class="modal-head"><h2 id="textPromptTitle">输入名称</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><label class="field"><span id="textPromptLabel">名称</span><input id="textPromptInput" type="text" maxlength="160" required /></label><p id="textPromptError" class="prompt-error" role="alert" hidden></p><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" id="textPromptConfirm" type="submit">确定</button></div></form></dialog>
+
+  <dialog id="choiceDialog" class="modal"><form id="choiceForm" class="modal-card stack"><div class="modal-head"><h2 id="choiceTitle">选择目标</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><label class="field"><span id="choiceLabel">目标</span><select id="choiceSelect"></select></label><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" type="submit">确定</button></div></form></dialog>
 
   <dialog id="worklogDateDialog" class="modal"><form id="worklogDateForm" class="modal-card stack"><div class="modal-head"><h2>修改记录日期</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><p id="worklogDatePrompt" class="confirm-text"></p><label class="field"><span>新日期</span><input id="worklogNewDate" type="date" required /></label><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" type="submit">确认移动</button></div></form></dialog>
 </template>
@@ -57,6 +59,10 @@
 .import-center-card > * { min-width: 0; }
 
 .modal-eyebrow { margin: 0 0 3px; color: var(--muted); font-size: 12px; }
+
+/* TEST-V10-020：通用输入/选择弹窗（新建与重命名附件文件夹、移动附件）。 */
+.prompt-error { margin: 0; color: var(--danger); font-size: 12px; }
+.prompt-error[hidden] { display: none; }
 
 /* TEST-V10-008：快捷键帮助弹窗。 */
 .shortcut-list { display: grid; gap: 9px; margin: 0; }

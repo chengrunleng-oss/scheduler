@@ -51,7 +51,7 @@
         <input id="worklogImportFile" class="file-input" type="file" accept="text/markdown,text/plain,application/json,text/csv,.md,.markdown,.txt,.json,.csv,.log" />
         <input id="attachmentFolder" class="file-input" type="file" webkitdirectory multiple />
         <div class="attachment-toolbar">
-          <button id="addAttachment" class="button primary" type="button"><i data-lucide="paperclip"></i><span>添加附件</span></button><button id="uploadFolder" class="button secondary" type="button"><i data-lucide="folder-plus"></i><span>上传文件夹</span></button><button id="deleteSelectedAttachments" class="button secondary" type="button" disabled><i data-lucide="trash-2"></i><span>删除选中</span></button>
+          <button id="addAttachment" class="button primary" type="button"><i data-lucide="paperclip"></i><span>添加附件</span></button><button id="uploadFolder" class="button secondary" type="button"><i data-lucide="folder-plus"></i><span>上传文件夹</span></button><button id="newAttachmentFolder" class="button secondary" type="button"><i data-lucide="folder-pen"></i><span>新建文件夹</span></button><button id="deleteSelectedAttachments" class="button secondary" type="button" disabled><i data-lucide="trash-2"></i><span>删除选中</span></button>
           <button id="openTaskFolder" class="button secondary" type="button"><i data-lucide="folder-open"></i><span>打开任务文件夹</span></button>
           <details class="attachment-more">
             <summary class="button secondary" aria-label="更多附件操作"><i data-lucide="more-horizontal"></i><span>更多</span></summary>
@@ -62,8 +62,12 @@
             </div>
           </details>
         </div>
+        <nav class="attachment-breadcrumb" aria-label="附件目录位置">
+          <button id="attachmentUp" class="icon-button subtle" type="button" title="返回上级目录" aria-label="返回上级目录"><i data-lucide="corner-left-up"></i></button>
+          <ol id="attachmentBreadcrumb" class="breadcrumb-list"></ol>
+        </nav>
         <div id="attachmentLoading" class="attachment-loading" role="status" hidden><span class="spinner" aria-hidden="true"></span><span>正在扫描附件…</span></div>
-        <p id="attachmentDropHint" class="attachment-drop-hint">也可以把文件直接拖到下方列表区域上传，单个文件不超过 20 MB。</p>
+        <p id="attachmentDropHint" class="attachment-drop-hint">也可以把文件或文件夹直接拖到下方区域上传（文件夹按原层级建目录），单个文件不超过 20 MB；拖动已有附件到文件夹行或面包屑即可移动。</p>
         <div class="storage-meter"><div class="storage-copy"><span>本地附件空间</span><strong id="storageUsage">0 B</strong></div><progress id="storageProgress" max="100" value="0"></progress></div>
         <div id="attachmentList" class="attachment-list"></div>
         <div id="attachmentPreview" class="attachment-preview" hidden></div>

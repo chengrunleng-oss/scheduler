@@ -27,3 +27,18 @@
 }
 .tree-group-heading.drop-before { box-shadow: inset 0 6px 0 var(--teal); }
 .tree-group-heading.drop-after { box-shadow: inset 0 -6px 0 var(--teal); }
+/* TEST-V10-020：附件文件树的落点提示——目标目录行/面包屑整块高亮（比通用 drop-target 更醒目）。 */
+.attachment-folder-row.drop-target, .attachment-row.drop-target {
+  outline: 3px dashed var(--teal);
+  outline-offset: -3px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--teal) 30%, var(--surface-raised));
+}
+.breadcrumb-button.drop-target {
+  outline: 2px dashed var(--teal);
+  outline-offset: -2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--teal) 30%, var(--surface-raised));
+  color: var(--text);
+}
+.attachment-row.is-dragging, .attachment-folder-row.is-dragging { opacity: 0.4; }

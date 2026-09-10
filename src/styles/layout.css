@@ -360,6 +360,20 @@
 .storage-meter progress { width: 100%; height: 7px; accent-color: var(--teal); }
 .storage-meter progress.warning { accent-color: var(--pending); }
 .attachment-list { display: grid; }
+/* TEST-V10-020：附件文件树——面包屑导航与目录行。 */
+.attachment-breadcrumb { display: flex; align-items: center; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.breadcrumb-list { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.breadcrumb-list li { display: flex; align-items: center; min-width: 0; }
+.breadcrumb-list li + li::before { margin: 0 3px; color: var(--muted); content: "/"; }
+.breadcrumb-button { max-width: 170px; overflow: hidden; border: 0; border-radius: 5px; background: transparent; padding: 3px 7px; color: var(--muted); font: inherit; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.breadcrumb-button:hover { background: var(--surface-muted); color: var(--text); }
+.breadcrumb-button[aria-current="true"] { color: var(--text); font-weight: 600; }
+.attachment-folder-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 56px; border-bottom: 1px solid var(--line); padding: 9px 0; }
+.attachment-folder-open { display: flex; min-width: 0; align-items: center; gap: 9px; border: 0; border-radius: 6px; background: transparent; padding: 4px 6px; color: var(--text); font: inherit; cursor: pointer; }
+.attachment-folder-open:hover { background: var(--surface-muted); }
+.attachment-folder-open strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-folder-meta { color: var(--muted); font-size: 11px; }
+.attachment-folder-row .attachment-actions { align-items: center; }
 .attachment-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 64px; border-bottom: 1px solid var(--line); padding: 9px 0; }
 .attachment-select { width: 16px; height: 16px; flex: 0 0 16px; accent-color: var(--teal); }
 .attachment-loading { display: flex; align-items: center; gap: 8px; padding: 10px 12px; color: var(--muted); font-size: 12px; }

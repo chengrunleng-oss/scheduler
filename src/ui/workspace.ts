@@ -1,10 +1,24 @@
 import { toISODate } from "../domain.js";
 import type { AppStore } from "../store.js";
 import type { AttachmentMeta, Task, WorkspaceTab, WorkLog } from "../types.js";
+import {
+  assertAttachmentFolderName,
+  attachmentFolderChildren,
+  attachmentFolderChain,
+  attachmentFolderName,
+  attachmentMoveDestinations,
+  isAttachmentFolderAncestor,
+  joinAttachmentFolderPath,
+  listAttachmentFolderPaths,
+  parentAttachmentFolderPath,
+  replaceAttachmentFolderPrefix,
+  splitAttachmentUploadName,
+} from "../attachment-tree.js";
 import { MAX_ATTACHMENT_BYTES, TASK_ATTACHMENT_WARNING_BYTES, type WorkspaceBackend, WorkspaceConflictError } from "../workspace-backend.js";
 import type { Dialogs } from "./dialogs.js";
 import { createElement } from "./dom.js";
-import JSZip from "jszip";
+import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
+import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { icon } from "./icons.js";
 import { createMarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor.js";
 import { attachmentImageMarkdown, attachmentLinkMarkdown, createMarkdownRenderer, renderPlainMarkdown, type MarkdownRenderer } from "./markdown-render.js";
@@ -45,12 +59,19 @@ export function createWorkspaceController(
   let descriptionTimer = 0;
   let worklogTimer = 0;
   let attachmentPreviewUrl = "";
-  let renameAttachmentId: string | null = null;
   const selectedAttachmentIds = new Set<string>();
-  // TEST-V09-017：附件库本地缓存（按任务复用，避免每次打开/切换重复扫描）。
   // TEST-V09-017：附件库本地缓存（按任务复用），带短 TTL 避免外部变更长期不刷新。
+  // TEST-V10-020：缓存同时保存目录清单，文件树导航与「移动到…」复用同一份数据。
   const ATTACHMENT_CACHE_TTL_MS = 4_000;
-  let attachmentCache: { taskId: string; fetchedAt: number; items: AttachmentMeta[]; estimate: { usage: number; quota: number | null } } | null = null;
+  let attachmentCache: {
+    taskId: string;
+    fetchedAt: number;
+    items: AttachmentMeta[];
+    folders: string[];
+    estimate: { usage: number; quota: number | null };
+  } | null = null;
+  // 附件文件树的当前目录（"" = 根目录）；切换任务/刷新工作区时回到根目录。
+  let attachmentFolderPath = "";
   function invalidateAttachmentCache(): void { attachmentCache = null; }
   function updateDeleteSelectedButton(): void {
     const count = selectedAttachmentIds.size;
@@ -432,47 +453,117 @@ export function createWorkspaceController(
     if (activeTab === "worklog") await changeWorkDate(activeWorkDate);
   }
 
+  // TEST-V10-020：附件库读取（items + 目录清单 + 空间），带短 TTL 缓存；后端不支持目录清单时从 meta.folder 推导。
+  async function loadAttachmentLibrary(taskId: string, force = false): Promise<NonNullable<typeof attachmentCache>> {
+    const cacheFresh = !force && attachmentCache?.taskId === taskId && Date.now() - attachmentCache.fetchedAt < ATTACHMENT_CACHE_TTL_MS;
+    if (cacheFresh && attachmentCache) return attachmentCache;
+    els.attachmentLoading.hidden = false;
+    try {
+      const items = await backend.listAttachments(taskId);
+      const estimate = await backend.estimateStorage();
+      let folders: string[];
+      try {
+        folders = await backend.listAttachmentFolders(taskId);
+      } catch {
+        folders = listAttachmentFolderPaths(undefined, items);
+      }
+      attachmentCache = { taskId, fetchedAt: Date.now(), items, folders, estimate };
+      return attachmentCache;
+    } finally {
+      els.attachmentLoading.hidden = true;
+    }
+  }
+
   async function renderAttachments(): Promise<void> {
     els.attachmentList.replaceChildren();
     clearAttachmentPreview();
     const task = currentTask();
-    const disabled = !task || task.status !== "active" || !backend.available;
-    els.addAttachment.disabled = disabled;
-    els.importDescription.disabled = disabled;
-    els.importWorklog.disabled = disabled;
+    const editable = Boolean(task && task.status === "active" && backend.available);
+    els.addAttachment.disabled = !editable;
+    els.newAttachmentFolder.disabled = !editable;
+    els.importDescription.disabled = !editable;
+    els.importWorklog.disabled = !editable;
     if (!task || !backend.available) {
+      attachmentFolderPath = "";
+      renderAttachmentBreadcrumb();
       els.attachmentList.append(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无附件" }));
+      wireAttachmentDragAndDrop();
       return;
     }
-    let items: AttachmentMeta[];
-    let estimate: { usage: number; quota: number | null };
-    const cacheFresh = attachmentCache && attachmentCache.taskId === task.id && Date.now() - attachmentCache.fetchedAt < ATTACHMENT_CACHE_TTL_MS;
-    if (cacheFresh && attachmentCache) {
-      items = attachmentCache.items;
-      estimate = attachmentCache.estimate;
-    } else {
-      els.attachmentLoading.hidden = false;
-      [items, estimate] = await Promise.all([backend.listAttachments(task.id), backend.estimateStorage()]);
-      attachmentCache = { taskId: task.id, fetchedAt: Date.now(), items, estimate };
-      els.attachmentLoading.hidden = true;
-    }
+    const { items, folders, estimate } = await loadAttachmentLibrary(task.id);
+    // 当前目录可能已被改名或删除：退回根目录，避免停留在不存在的路径上。
+    if (attachmentFolderPath && !folders.includes(attachmentFolderPath)) attachmentFolderPath = "";
+    const currentIds = new Set(items.map((item) => item.id));
+    for (const id of [...selectedAttachmentIds]) if (!currentIds.has(id)) selectedAttachmentIds.delete(id);
     const taskUsage = items.reduce((total, item) => total + item.size, 0);
     els.storageUsage.textContent = estimate.quota ? `${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)}` : formatBytes(taskUsage);
     els.storageProgress.value = estimate.quota ? Math.min(100, (estimate.usage / estimate.quota) * 100) : Math.min(100, (taskUsage / TASK_ATTACHMENT_WARNING_BYTES) * 100);
     els.storageProgress.classList.toggle("warning", taskUsage >= TASK_ATTACHMENT_WARNING_BYTES);
-    if (!items.length) {
-      els.attachmentList.append(createElement("p", { className: "workspace-empty", text: "暂无附件" }));
+    renderAttachmentBreadcrumb();
+    updateDeleteSelectedButton();
+    const childFolders = attachmentFolderChildren(folders, attachmentFolderPath);
+    const childFiles = items.filter((meta) => (meta.folder ?? "") === attachmentFolderPath);
+    if (!childFolders.length && !childFiles.length) {
+      els.attachmentList.append(createElement("p", {
+        className: "workspace-empty",
+        text: attachmentFolderPath ? "这个文件夹是空的。" : "暂无附件",
+      }));
+      wireAttachmentDragAndDrop();
       return;
     }
-    const currentIds = new Set(items.map((item) => item.id));
-    for (const id of [...selectedAttachmentIds]) if (!currentIds.has(id)) selectedAttachmentIds.delete(id);
-    updateDeleteSelectedButton();
-    for (const meta of items) els.attachmentList.append(createAttachmentRow(meta, task.status === "active"));
+    for (const path of childFolders) els.attachmentList.append(createAttachmentFolderRow(path, folders, items, editable));
+    for (const meta of childFiles) els.attachmentList.append(createAttachmentRow(meta, editable));
+    wireAttachmentDragAndDrop();
+  }
+
+  // TEST-V10-020：面包屑（根目录 → … → 当前目录）；每一段都是导航按钮与拖拽落点。
+  function renderAttachmentBreadcrumb(): void {
+    els.attachmentBreadcrumb.replaceChildren();
+    const items: Array<{ path: string; label: string }> = [{ path: "", label: "根目录" }];
+    for (const path of attachmentFolderChain(attachmentFolderPath)) items.push({ path, label: attachmentFolderName(path) });
+    for (const [index, item] of items.entries()) {
+      const listItem = createElement("li");
+      const button = createElement("button", { className: "breadcrumb-button", text: item.label });
+      button.type = "button";
+      button.dataset.attachmentPath = item.path;
+      button.setAttribute("aria-label", item.path ? `进入文件夹 ${item.path}` : "回到根目录");
+      if (index === items.length - 1) button.setAttribute("aria-current", "true");
+      listItem.append(button);
+      els.attachmentBreadcrumb.append(listItem);
+    }
+    els.attachmentUp.disabled = !attachmentFolderPath;
+  }
+
+  function createAttachmentFolderRow(path: string, folders: string[], items: AttachmentMeta[], editable: boolean): HTMLElement {
+    const row = createElement("div", { className: "attachment-folder-row" });
+    row.dataset.attachmentFolder = path;
+    row.dataset.attachmentDragFolder = path;
+    const info = createElement("div", { className: "attachment-info" });
+    const open = createElement("button", { className: "attachment-folder-open" });
+    open.type = "button";
+    open.dataset.attachmentAction = "enter-folder";
+    open.setAttribute("aria-label", `打开文件夹 ${attachmentFolderName(path)}`);
+    open.append(icon("Folder"), createElement("strong", { text: attachmentFolderName(path) }));
+    const fileCount = items.filter((meta) => isAttachmentFolderAncestor(path, meta.folder)).length;
+    const childCount = attachmentFolderChildren(folders, path).length;
+    const summary = `${fileCount} 个文件${childCount ? ` · ${childCount} 个子文件夹` : ""}`;
+    info.append(open, createElement("span", { className: "attachment-folder-meta", text: summary }));
+    const actions = createElement("div", { className: "attachment-actions" });
+    if (editable) {
+      actions.append(
+        attachmentButton("move-folder", "FolderInput", `移动文件夹 ${attachmentFolderName(path)}`),
+        attachmentButton("rename-folder", "FolderPen", `重命名文件夹 ${attachmentFolderName(path)}`),
+        attachmentButton("delete-folder", "Trash2", `删除文件夹 ${attachmentFolderName(path)}`, true),
+      );
+    }
+    row.append(info, actions);
+    return row;
   }
 
   function createAttachmentRow(meta: AttachmentMeta, editable: boolean): HTMLElement {
     const row = createElement("div", { className: "attachment-row" });
     row.dataset.attachmentId = meta.id;
+    row.dataset.attachmentFolderPath = meta.folder ?? "";
     const select = createElement("input", { className: "attachment-select" });
     select.type = "checkbox";
     select.dataset.selectAttachment = meta.id;
@@ -497,7 +588,7 @@ export function createWorkspaceController(
     actions.append(attachmentButton("download", "Download", "导出附件"));
     if (meta.kind === "text" && editable) actions.append(attachmentButton("edit", "FilePenLine", "编辑文本附件"));
     if (meta.kind === "image" && editable) actions.append(attachmentButton("insert-image", "ImagePlus", "插入长期描述"));
-    if (editable) actions.append(attachmentButton("rename", "Pencil", "重命名附件"), attachmentButton("delete", "Trash2", "删除附件", true));
+    if (editable) actions.append(attachmentButton("move", "FolderInput", `移动附件 ${meta.name}`), attachmentButton("rename", "Pencil", `重命名附件 ${meta.name}`), attachmentButton("delete", "Trash2", `删除附件 ${meta.name}`, true));
     row.append(info, actions);
     return row;
   }
@@ -638,54 +729,45 @@ export function createWorkspaceController(
     }
     return error instanceof Error ? error.message : String(error);
   }
-  // TEST-V09-015：文件夹上传自动打包成 zip 附件（保留内部层级），不再把文件夹拆散成多个附件。
-  async function collapseFolderFiles(files: File[]): Promise<File[]> {
-    const folderFiles: File[] = [];
-    const plainFiles: File[] = [];
-    for (const file of files) {
-      if (file.name.includes("/") || file.name.includes("\\")) folderFiles.push(file);
-      else plainFiles.push(file);
-    }
-    if (!folderFiles.length) return plainFiles;
-    const groups = new Map<string, File[]>();
-    for (const file of folderFiles) {
-      const normalized = file.name.replace(/\\/g, "/");
-      const top = normalized.split("/")[0] || file.name;
-      const group = groups.get(top) ?? [];
-      group.push(file);
-      groups.set(top, group);
-    }
-    const zipped: File[] = [];
-    for (const [top, group] of groups) {
-      const zip = new JSZip();
-      for (const file of group) zip.file(file.name.replace(/\\/g, "/"), await file.arrayBuffer());
-      const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
-      zipped.push(new File([blob], `${top}.zip`, { type: "application/zip" }));
-    }
-    return [...plainFiles, ...zipped];
+  // TEST-V10-020：上传时把「当前目录 + 文件自带相对路径」拼成上传路径，由后端拆成目录 + 文件名落成真实目录。
+  // 相对路径优先取 webkitRelativePath（<input webkitdirectory> 选择整个文件夹时只有它带层级），
+  // 其次才是拖入文件夹时由 entry.fullPath 写进文件名的路径。
+  // （TEST-V09-015 的「文件夹自动打包成 zip」已按 superseded 关闭。）
+  function attachmentUploadRelativePath(file: File): string {
+    const relative = file.webkitRelativePath;
+    return relative && relative.includes("/") ? relative : file.name;
   }
 
+  function toUploadFile(file: File, targetFolder: string): { file: File; name: string } {
+    const relative = splitAttachmentUploadName(attachmentUploadRelativePath(file));
+    const path = [targetFolder, relative.folder].filter(Boolean).join("/");
+    const uploadName = path ? `${path}/${relative.name}` : relative.name;
+    if (uploadName === file.name) return { file, name: relative.name };
+    return { file: new File([file], uploadName, { type: file.type, lastModified: file.lastModified }), name: relative.name };
+  }
+
+  // TEST-V10-020：编辑器拖入文件夹不再打包 zip——按相对层级落成真实目录，逐个插入引用。
   async function uploadEditorFiles(files: File[]): Promise<string | null> {
     const task = currentTask();
     if (!task || !backend.available) return null;
-    const collapsed = await collapseFolderFiles(files);
+    const uploads = files.map((file) => toUploadFile(file, ""));
     const snippets: string[] = [];
-    const accepted = collapsed.filter((file) => {
-      if (file.size > MAX_ATTACHMENT_BYTES) {
-        dialogs.toast(`文件“${file.name}”超过 20 MB，未添加。`);
+    const accepted = uploads.filter((upload) => {
+      if (upload.file.size > MAX_ATTACHMENT_BYTES) {
+        dialogs.toast(`文件“${upload.name}”超过 20 MB，未添加。`);
         return false;
       }
       return true;
     });
     let done = 0;
-    for (const file of accepted) {
+    for (const upload of accepted) {
       done += 1;
-      if (accepted.length > 1) dialogs.toast(`正在入库附件 ${done}/${accepted.length}：${file.name}`);
+      if (accepted.length > 1) dialogs.toast(`正在入库附件 ${done}/${accepted.length}：${upload.name}`);
       try {
-        const meta = await backend.putAttachment(task.id, file);
+        const meta = await backend.putAttachment(task.id, upload.file);
         snippets.push(meta.kind === "image" ? attachmentImageMarkdown(meta.name, meta.id) : attachmentLinkMarkdown(meta.name, meta.id));
       } catch (error) {
-        dialogs.toast(`文件“${file.name}”入库失败：${uploadErrorHint(error)}`);
+        dialogs.toast(`文件“${upload.name}”入库失败：${uploadErrorHint(error)}`);
       }
     }
     if (snippets.length) {
@@ -1159,26 +1241,281 @@ export function createWorkspaceController(
   els.importDescription.addEventListener("click", () => els.descriptionImportFile.click());
   els.importWorklog.addEventListener("click", () => els.worklogImportFile.click());
   // TEST-V08-019：文件选择器与拖拽共用同一套入库流程（20 MB 限制、逐项错误提示、刷新列表与空间）。
+  // TEST-V10-020：上传目标是当前所在目录；文件夹上传按相对层级落成真实目录。
   async function uploadAttachments(files: File[]): Promise<number> {
     if (!activeTaskId || !files.length) return 0;
-    const collapsed = await collapseFolderFiles(files);
+    const target = attachmentFolderPath;
     let uploaded = 0;
     const errors: string[] = [];
-    for (const file of collapsed) {
+    for (const raw of files) {
+      const upload = toUploadFile(raw, target);
       try {
-        if (file.size > MAX_ATTACHMENT_BYTES) throw new Error(`“${file.name}”超过 20 MB。`);
-        await backend.putAttachment(activeTaskId, file);
+        if (upload.file.size > MAX_ATTACHMENT_BYTES) throw new Error(`“${upload.name}”超过 20 MB。`);
+        await backend.putAttachment(activeTaskId, upload.file);
         uploaded += 1;
       } catch (error) {
-        errors.push(uploadErrorHint(error));
+        errors.push(`“${upload.name}”：${uploadErrorHint(error)}`);
       }
     }
     invalidateAttachmentCache();
     await renderAttachments();
-    if (uploaded) dialogs.toast(`已添加 ${uploaded} 个附件。`);
+    if (uploaded) dialogs.toast(target ? `已上传 ${uploaded} 个附件到“${target}”。` : `已添加 ${uploaded} 个附件。`);
     for (const message of errors.slice(0, 3)) dialogs.toast(message);
     return uploaded;
   }
+  // ── TEST-V10-020：附件文件树操作 ───────────────────────────────────────────────
+  function requireEditableTask(): Task | null {
+    const task = currentTask();
+    if (!task || task.status !== "active" || !backend.available) return null;
+    return task;
+  }
+
+  async function findAttachmentMeta(id: string): Promise<AttachmentMeta | null> {
+    const task = currentTask();
+    if (!task) return null;
+    const cached = attachmentCache?.taskId === task.id ? attachmentCache.items.find((item) => item.id === id) : undefined;
+    return cached ?? (await backend.listAttachments(task.id)).find((item) => item.id === id) ?? null;
+  }
+
+  function attachmentErrorMessage(error: unknown, fallback: string): string {
+    return error instanceof Error && error.message ? error.message : fallback;
+  }
+
+  // 弹窗内即时校验文件夹名：非法字符/保留名/层数/同级重名。
+  function attachmentFolderNameProblem(folders: string[], parent: string, value: string): string | null {
+    try {
+      assertAttachmentFolderName(value);
+      const target = joinAttachmentFolderPath(parent, value);
+      if (folders.includes(target)) return `“${target}”已存在。`;
+      return null;
+    } catch (error) {
+      return attachmentErrorMessage(error, "文件夹名称无效。");
+    }
+  }
+
+  function enterAttachmentFolder(path: string): void {
+    if (attachmentFolderPath === path) return;
+    attachmentFolderPath = path;
+    selectedAttachmentIds.clear();
+    void renderAttachments();
+  }
+
+  async function createAttachmentFolderHere(): Promise<void> {
+    const task = requireEditableTask();
+    if (!task) return;
+    const parent = attachmentFolderPath;
+    const { folders } = await loadAttachmentLibrary(task.id);
+    const name = await dialogs.promptText({
+      title: parent ? `在“${parent}”中新建文件夹` : "新建附件文件夹",
+      label: "文件夹名称",
+      confirmText: "创建",
+      validate: (value) => attachmentFolderNameProblem(folders, parent, value),
+    });
+    if (!name) return;
+    try {
+      const created = await backend.createAttachmentFolder(task.id, joinAttachmentFolderPath(parent, name));
+      invalidateAttachmentCache();
+      await renderAttachments();
+      dialogs.toast(`已创建文件夹“${created}”。`);
+    } catch (error) {
+      dialogs.toast(attachmentErrorMessage(error, "新建文件夹失败。"));
+    }
+  }
+
+  async function renameAttachmentFolderAt(path: string): Promise<void> {
+    const task = requireEditableTask();
+    if (!task) return;
+    const { folders } = await loadAttachmentLibrary(task.id);
+    const parent = parentAttachmentFolderPath(path);
+    const name = await dialogs.promptText({
+      title: `重命名文件夹“${attachmentFolderName(path)}”`,
+      label: "文件夹名称",
+      value: attachmentFolderName(path),
+      confirmText: "保存",
+      validate: (value) => attachmentFolderNameProblem(folders.filter((folder) => folder !== path), parent, value),
+    });
+    if (!name) return;
+    try {
+      const target = await backend.renameAttachmentFolder(task.id, path, name);
+      attachmentFolderPath = replaceAttachmentFolderPrefix(attachmentFolderPath, path, target);
+      invalidateAttachmentCache();
+      await renderAttachments();
+      dialogs.toast(`文件夹已改名为“${target}”。`);
+    } catch (error) {
+      dialogs.toast(attachmentErrorMessage(error, "重命名文件夹失败。"));
+    }
+  }
+
+  async function deleteAttachmentFolderAt(path: string): Promise<void> {
+    const task = requireEditableTask();
+    if (!task) return;
+    const { items, folders } = await loadAttachmentLibrary(task.id);
+    const name = attachmentFolderName(path);
+    const fileCount = items.filter((meta) => isAttachmentFolderAncestor(path, meta.folder)).length;
+    const childCount = attachmentFolderChildren(folders, path).length;
+    const detail = fileCount || childCount
+      ? `“${name}”里有 ${fileCount} 个附件${childCount ? `、${childCount} 个子文件夹` : ""}，删除后无法通过任务撤销恢复。`
+      : `“${name}”是空文件夹。`;
+    if (!(await dialogs.confirm("删除附件文件夹", `${detail}继续删除吗？`))) return;
+    try {
+      const deleted = await backend.deleteAttachmentFolder(task.id, path);
+      if (isAttachmentFolderAncestor(path, attachmentFolderPath)) attachmentFolderPath = parentAttachmentFolderPath(path);
+      invalidateAttachmentCache();
+      await renderAttachments();
+      dialogs.toast(deleted.length ? `已删除 ${deleted.length} 个附件。` : "已删除空文件夹。");
+    } catch (error) {
+      dialogs.toast(attachmentErrorMessage(error, "删除文件夹失败。"));
+    }
+  }
+
+  async function renameAttachmentWithDialog(meta: AttachmentMeta): Promise<void> {
+    const task = requireEditableTask();
+    if (!task) return;
+    const name = await dialogs.promptText({
+      title: "重命名附件",
+      label: "文件名",
+      value: meta.name,
+      confirmText: "保存",
+      validate: (value) => (value ? null : "文件名不能为空。"),
+    });
+    if (!name || name === meta.name) return;
+    try {
+      await backend.renameAttachment(meta.id, name);
+      invalidateAttachmentCache();
+      await renderAttachments();
+      // TEST-V10-021（待实施）：重命名后 Markdown 里的引用文字同步在阶段 4 完成。
+    } catch (error) {
+      dialogs.toast(attachmentErrorMessage(error, "附件重命名失败。"));
+    }
+  }
+
+  // 拖拽与「移动到…」共用的落点逻辑：文件只改位置，目录整棵搬到目标上级。
+  async function moveAttachmentEntry(payload: { id?: string; path?: string; name: string; from: string }, targetFolder: string): Promise<void> {
+    const task = requireEditableTask();
+    if (!task || targetFolder === payload.from) return;
+    const label = targetFolder ? `“${targetFolder}”` : "根目录";
+    try {
+      if (payload.id) await backend.moveAttachment(payload.id, targetFolder);
+      else if (payload.path) {
+        const moved = await backend.moveAttachmentFolder(task.id, payload.path, targetFolder);
+        attachmentFolderPath = replaceAttachmentFolderPrefix(attachmentFolderPath, payload.path, moved);
+      }
+      invalidateAttachmentCache();
+      await renderAttachments();
+      dialogs.toast(`已把“${payload.name}”移动到${label}。`);
+    } catch (error) {
+      dialogs.toast(attachmentErrorMessage(error, `移动“${payload.name}”失败。`));
+    }
+  }
+
+  async function moveAttachmentWithDialog(meta: AttachmentMeta): Promise<void> {
+    const task = requireEditableTask();
+    if (!task) return;
+    const { folders } = await loadAttachmentLibrary(task.id);
+    const target = await dialogs.chooseOption({
+      title: `移动“${meta.name}”`,
+      label: "目标文件夹",
+      value: meta.folder ?? "",
+      options: [{ value: "", label: "根目录" }, ...folders.map((folder) => ({ value: folder, label: folder }))],
+    });
+    if (target === null) return;
+    await moveAttachmentEntry({ id: meta.id, name: meta.name, from: meta.folder ?? "" }, target);
+  }
+
+  async function moveAttachmentFolderWithDialog(path: string): Promise<void> {
+    const task = requireEditableTask();
+    if (!task) return;
+    const { folders } = await loadAttachmentLibrary(task.id);
+    const name = attachmentFolderName(path);
+    const target = await dialogs.chooseOption({
+      title: `移动文件夹“${name}”`,
+      label: "目标上级",
+      value: parentAttachmentFolderPath(path),
+      options: [{ value: "", label: "根目录" }, ...attachmentMoveDestinations(folders, path).map((folder) => ({ value: folder, label: folder }))],
+    });
+    if (target === null) return;
+    await moveAttachmentEntry({ path, name, from: parentAttachmentFolderPath(path) }, target);
+  }
+
+  // TEST-V10-020：附件文件树拖拽（整行可拖，行内控件除外；落点是目录行与面包屑）。
+  let attachmentDragCleanup = () => {};
+
+  function attachmentDragGuard(element: HTMLElement): void {
+    if (element.dataset.attachmentDragGuard) return;
+    element.dataset.attachmentDragGuard = "true";
+    element.addEventListener(
+      "pointerdown",
+      (event) => {
+        const target = event.target as HTMLElement;
+        if (target.closest("button, select, input, textarea, a, summary, label")) event.stopPropagation();
+      },
+      { capture: true },
+    );
+  }
+
+  function canDropAttachmentInto(source: Record<string | symbol, unknown>, target: string): boolean {
+    if (source.kind === "attachment") return String(source.folder ?? "") !== target;
+    if (source.kind === "attachment-folder") {
+      const from = String(source.folderPath ?? "");
+      return from !== target && !isAttachmentFolderAncestor(from, target);
+    }
+    return false;
+  }
+
+  function wireAttachmentDragAndDrop(): void {
+    attachmentDragCleanup();
+    const cleanups: Array<() => void> = [];
+    const registerSource = (row: HTMLElement, data: Record<string, unknown>): void => {
+      attachmentDragGuard(row);
+      cleanups.push(draggable({
+        element: row,
+        dragHandle: row,
+        getInitialData: () => ({ ...data }),
+        onDragStart: () => row.classList.add("is-dragging"),
+        onDrop: () => row.classList.remove("is-dragging"),
+      }));
+    };
+    for (const row of els.attachmentList.querySelectorAll<HTMLElement>("[data-attachment-id]")) {
+      registerSource(row, { kind: "attachment", attachmentId: row.dataset.attachmentId ?? "", folder: row.dataset.attachmentFolderPath ?? "" });
+    }
+    for (const row of els.attachmentList.querySelectorAll<HTMLElement>("[data-attachment-drag-folder]")) {
+      registerSource(row, { kind: "attachment-folder", folderPath: row.dataset.attachmentDragFolder ?? "" });
+    }
+    const registerTarget = (element: HTMLElement, target: string): void => {
+      cleanups.push(dropTargetForElements({
+        element,
+        canDrop: ({ source }) => canDropAttachmentInto(source.data, target),
+        getData: () => ({ kind: "attachment-folder-target", folderPath: target }),
+        onDragEnter: () => element.classList.add("drop-target"),
+        onDragLeave: () => element.classList.remove("drop-target"),
+        onDrop: () => element.classList.remove("drop-target"),
+      }));
+    };
+    for (const row of els.attachmentList.querySelectorAll<HTMLElement>("[data-attachment-folder]")) {
+      registerTarget(row, row.dataset.attachmentFolder ?? "");
+    }
+    for (const button of els.attachmentBreadcrumb.querySelectorAll<HTMLElement>("[data-attachment-path]")) {
+      registerTarget(button, button.dataset.attachmentPath ?? "");
+    }
+    cleanups.push(monitorForElements({
+      canMonitor: ({ source }) => source.data.kind === "attachment" || source.data.kind === "attachment-folder",
+      onDrop: ({ source, location }) => {
+        const target = location.current.dropTargets[0]?.data;
+        if (!target || target.kind !== "attachment-folder-target") return;
+        const targetFolder = String(target.folderPath ?? "");
+        if (source.data.kind === "attachment") {
+          const id = String(source.data.attachmentId ?? "");
+          const meta = attachmentCache?.items.find((item) => item.id === id);
+          void moveAttachmentEntry({ id, name: meta?.name ?? "附件", from: String(source.data.folder ?? "") }, targetFolder);
+          return;
+        }
+        const path = String(source.data.folderPath ?? "");
+        void moveAttachmentEntry({ path, name: attachmentFolderName(path), from: parentAttachmentFolderPath(path) }, targetFolder);
+      },
+    }));
+    attachmentDragCleanup = combine(...cleanups);
+  }
+
   // TEST-V09-012：拖拽支持文件夹——递归收集目录内全部文件，并以相对路径作为附件名。
   async function collectDroppedFiles(event: DragEvent): Promise<File[]> {
     const dt = event.dataTransfer;
@@ -1324,10 +1661,19 @@ export function createWorkspaceController(
       return;
     }
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-attachment-action]");
-    const row = button?.closest<HTMLElement>("[data-attachment-id]");
-    const id = row?.dataset.attachmentId;
-    if (!button || !id) return;
+    if (!button) return;
     const action = button.dataset.attachmentAction;
+    const folderRow = button.closest<HTMLElement>("[data-attachment-folder]");
+    if (folderRow && ["enter-folder", "rename-folder", "delete-folder", "move-folder"].includes(action ?? "")) {
+      const folderPath = folderRow.dataset.attachmentFolder ?? "";
+      if (action === "enter-folder") enterAttachmentFolder(folderPath);
+      if (action === "rename-folder") await renameAttachmentFolderAt(folderPath);
+      if (action === "delete-folder") await deleteAttachmentFolderAt(folderPath);
+      if (action === "move-folder") await moveAttachmentFolderWithDialog(folderPath);
+      return;
+    }
+    const id = button.closest<HTMLElement>("[data-attachment-id]")?.dataset.attachmentId;
+    if (!id) return;
     if (action === "preview") await previewAttachment(id);
     if (action === "edit") await editTextAttachment(id);
     if (action === "open") await openAttachment(id);
@@ -1335,20 +1681,24 @@ export function createWorkspaceController(
     if (action === "download") await downloadAttachment(id);
     if (action === "insert-image") await insertImage(id);
     if (action === "rename") {
-      const task = currentTask(); const meta = task ? (await backend.listAttachments(task.id)).find((item) => item.id === id) : null;
-      if (meta) { renameAttachmentId = id; els.attachmentRenameName.value = meta.name; els.attachmentRenameDialog.showModal(); els.attachmentRenameName.focus(); }
+      const meta = await findAttachmentMeta(id);
+      if (meta) await renameAttachmentWithDialog(meta);
+    }
+    if (action === "move") {
+      const meta = await findAttachmentMeta(id);
+      if (meta) await moveAttachmentWithDialog(meta);
     }
     if (action === "delete" && await dialogs.confirm("删除附件", "删除后无法通过任务撤销恢复，继续吗？")) { await backend.deleteAttachment(id); invalidateAttachmentCache(); await renderAttachments(); }
   });
   els.attachmentPreview.addEventListener("click", (event) => {
     if ((event.target as HTMLElement).closest("[data-attachment-action='close-preview']")) clearAttachmentPreview();
   });
-  els.attachmentRenameForm.addEventListener("submit", async (event) => {
-    event.preventDefault(); if (!renameAttachmentId) return;
-    try { await backend.renameAttachment(renameAttachmentId, els.attachmentRenameName.value); invalidateAttachmentCache(); els.attachmentRenameDialog.close(); renameAttachmentId = null; await renderAttachments(); }
-    catch (error) { dialogs.toast(error instanceof Error ? error.message : "附件重命名失败。"); }
+  els.attachmentBreadcrumb.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-attachment-path]");
+    if (button) enterAttachmentFolder(button.dataset.attachmentPath ?? "");
   });
-  els.attachmentRenameDialog.addEventListener("close", () => { renameAttachmentId = null; });
+  els.attachmentUp.addEventListener("click", () => enterAttachmentFolder(parentAttachmentFolderPath(attachmentFolderPath)));
+  els.newAttachmentFolder.addEventListener("click", () => { void createAttachmentFolderHere(); });
   els.deleteSelectedAttachments.addEventListener("click", async () => {
     const ids = [...selectedAttachmentIds];
     if (!ids.length) return;
@@ -1375,6 +1725,9 @@ export function createWorkspaceController(
       activeWorkLogConflictOrigin = undefined;
       els.worklogDate.value = activeWorkDate;
       clearAttachmentPreview();
+      // TEST-V10-020：换任务时附件文件树回到根目录，避免带着上一个任务的路径。
+      attachmentFolderPath = "";
+      selectedAttachmentIds.clear();
       if (taskId && tab === "worklog") await mountEditors();
       if (taskId && tab === "attachments") await renderAttachments();
     },

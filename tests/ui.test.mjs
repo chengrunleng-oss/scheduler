@@ -375,7 +375,11 @@ test("attachments accept drag-and-drop upload and can reveal the task folder (TE
   assert.match(workspace, /drag-over/);
   assert.match(workspace, /uploadAttachments/);
   assert.match(workspace, /MAX_ATTACHMENT_BYTES/);
-  assert.match(workspace, /putAttachment\(activeTaskId, file\)/);
+  assert.match(workspace, /putAttachment\(activeTaskId, upload\.file\)/);
+  // TEST-V10-020：上传目标跟随当前目录，文件名里的相对路径由后端拆成真实目录（不再打包 zip）。
+  assert.match(workspace, /toUploadFile/);
+  assert.match(workspace, /splitAttachmentUploadName/);
+  assert.doesNotMatch(workspace, /collapseFolderFiles/);
   assert.match(workspace, /revealTaskDirectory/);
   assert.match(workspace, /backend\.revealTaskDirectory/);
   assert.match(workspaceBackend, /revealTaskDirectory\?\(taskId: string\): Promise<boolean>/);

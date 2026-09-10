@@ -725,7 +725,7 @@ test("history records provide an expand-all / collapse-all toggle (TEST-V09-011)
   await expect(button).toHaveAttribute("aria-pressed", "false");
 });
 
-test("picking a folder packages it into a single zip attachment preserving structure (TEST-V09-012)", async ({ page }) => {
+test("picking a folder stores its structure as real directories (TEST-V09-012/020)", async ({ page }) => {
   const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join, basename } = await import("node:path");
@@ -741,24 +741,26 @@ test("picking a folder packages it into a single zip attachment preserving struc
     await page.locator("#attachmentsTab").click();
     await expect(page.locator("#attachmentList")).toBeVisible();
     await page.locator("#attachmentFolder").setInputFiles(dir);
-    await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(4);
     const metas = await page.evaluate(async () => await globalThis.__workspaceBackendForTests.listAttachments("task-1"));
-    expect(metas[0].name).toBe(`${root}.zip`);
-    expect(metas[0].kind).toBe("binary");
-    const buf = await page.evaluate(async (id) => Array.from(new Uint8Array(await (await globalThis.__workspaceBackendForTests.readAttachment(id)).arrayBuffer())), metas[0].id);
-    const zip = await JSZip.loadAsync(Buffer.from(buf));
-    const zipNames = Object.keys(zip.files);
-    expect(zipNames).toContain(`${root}/readme.md`);
-    expect(zipNames).toContain(`${root}/data.txt`);
-    expect(zipNames).toContain(`${root}/sub/a.png`);
-    expect(zipNames).toContain(`${root}/sub/deep/b.log`);
+    const byName = Object.fromEntries(metas.map((item) => [item.name, item.folder ?? ""]));
+    // 层级来自 webkitRelativePath：选择的文件夹本身成为一级目录，深层目录保留。
+    expect(byName).toEqual({ "readme.md": root, "data.txt": root, "a.png": `${root}/sub`, "b.log": `${root}/sub/deep` });
+    const list = page.locator("#attachmentList");
+    await expect(list.locator(".attachment-folder-row")).toHaveCount(1);
+    await expect(list.locator(".attachment-folder-row")).toContainText(root);
+    await expect(list.locator(".attachment-row")).toHaveCount(0);
+    await list.locator(".attachment-folder-open").click();
+    await expect(list.locator(".attachment-row")).toHaveCount(2);
+    await expect(list.locator(".attachment-row").filter({ hasText: "readme.md" })).toBeVisible();
+    await expect(list.locator(".attachment-folder-row")).toContainText("sub");
     await expect(page.locator("#uploadFolder")).toBeVisible();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("dropping a folder into the markdown editor packages it into a zip attachment (TEST-V09-013)", async ({ page }) => {
+test("dropping a folder into the markdown editor stores real directories and inserts references (TEST-V09-013/020)", async ({ page }) => {
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
@@ -775,7 +777,6 @@ test("dropping a folder into the markdown editor packages it into a zip attachme
     const origGetAsFile = DataTransferItem.prototype.getAsFile;
     const origWebkit = DataTransferItem.prototype.webkitGetAsEntry;
     let folderActive = true;
-    // 模拟真实场景：getAsFile 返回以文件夹名命名的不可读伪文件，但 webkitGetAsEntry 是目录；应递归收集目录内文件而非把伪文件入库。
     DataTransferItem.prototype.getAsFile = function () { if (folderActive) return new File(["x"], "hbdds"); return origGetAsFile.call(this); };
     DataTransferItem.prototype.webkitGetAsEntry = function () { if (folderActive) return folderEntry; return origWebkit ? origWebkit.call(this) : null; };
     const dt = new DataTransfer();
@@ -785,15 +786,153 @@ test("dropping a folder into the markdown editor packages it into a zip attachme
     DataTransferItem.prototype.getAsFile = origGetAsFile;
     DataTransferItem.prototype.webkitGetAsEntry = origWebkit;
   });
-  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(1);
+  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(2);
   const metas = await page.evaluate(async () => await globalThis.__workspaceBackendForTests.listAttachments("task-1"));
-  expect(metas[0].name).toBe("folder.zip");
-  expect(metas[0].kind).toBe("binary");
-  const buf = await page.evaluate(async (id) => Array.from(new Uint8Array(await (await globalThis.__workspaceBackendForTests.readAttachment(id)).arrayBuffer())), metas[0].id);
-  const zip = await JSZip.loadAsync(Buffer.from(buf));
-  const zipNames = Object.keys(zip.files);
-  expect(zipNames).toContain("folder/a.txt");
-  expect(zipNames).toContain("folder/sub/b.png");
+  const byName = Object.fromEntries(metas.map((item) => [item.name, item.folder ?? ""]));
+  expect(byName).toEqual({ "a.txt": "folder", "b.png": "folder/sub" });
+  // 每个文件各插入一条引用（图片用内嵌语法），不再打包成单个 zip。
+  const source = await page.locator("#worklogEditor .markdown-source").inputValue();
+  expect(source).toContain("](attachment:");
+  expect(source).toContain("![b.png](attachment:");
+  await expect(page.locator(".attachment-row")).toHaveCount(0);
+  await page.locator("#attachmentsTab").click();
+  await expect(page.locator("#attachmentList .attachment-folder-row")).toHaveCount(1);
+  await expect(page.locator("#attachmentList .attachment-folder-row")).toContainText("folder");
+});
+
+test("attachment folders render as a navigable tree with empty folders (TEST-V10-020)", async ({ page }) => {
+  await page.evaluate(async () => {
+    const backend = globalThis.__workspaceBackendForTests;
+    await backend.putAttachment("task-1", new File(["顶层内容"], "顶层.txt", { type: "text/plain" }));
+    await backend.putAttachment("task-1", new File(["预算内容"], "报告/2026/预算.xlsx", { type: "application/vnd.ms-excel" }));
+    await backend.createAttachmentFolder("task-1", "空目录");
+  });
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#attachmentsTab").click();
+  const list = page.locator("#attachmentList");
+  const folderRow = (name) => list.locator(".attachment-folder-row").filter({ hasText: name });
+  // 根目录：两个目录行（报告、空目录）+ 一个文件行；计数含子孙层。
+  await expect(list.locator(".attachment-folder-row")).toHaveCount(2);
+  await expect(list.locator(".attachment-row")).toHaveCount(1);
+  await expect(folderRow("报告")).toContainText("1 个文件");
+  await expect(folderRow("空目录")).toContainText("0 个文件");
+  await expect(page.locator("#attachmentUp")).toBeDisabled();
+  // 进入 报告 → 只显示 2026 目录行
+  await folderRow("报告").locator(".attachment-folder-open").click();
+  await expect(list.locator(".attachment-folder-row")).toHaveCount(1);
+  await expect(list.locator(".attachment-folder-row")).toContainText("2026");
+  await expect(page.locator("#attachmentBreadcrumb button[aria-current='true']")).toHaveText("报告");
+  await expect(page.locator("#attachmentUp")).toBeEnabled();
+  // 进入 2026 → 文件行只显示纯文件名（隐藏 <id>-- 前缀）
+  await list.locator(".attachment-folder-open").click();
+  await expect(list.locator(".attachment-row")).toHaveCount(1);
+  await expect(list.locator(".attachment-row strong")).toHaveText("预算.xlsx");
+  // 返回上级与面包屑跳转
+  await page.locator("#attachmentUp").click();
+  await expect(page.locator("#attachmentBreadcrumb button[aria-current='true']")).toHaveText("报告");
+  await page.locator("#attachmentBreadcrumb button").first().click();
+  await expect(list.locator(".attachment-folder-row")).toHaveCount(2);
+  // 刷新后目录树保持（空目录来自元数据 attachmentFolders）
+  await page.reload();
+  await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#attachmentsTab").click();
+  await expect(list.locator(".attachment-folder-row")).toHaveCount(2);
+  await expect(folderRow("空目录")).toBeVisible();
+});
+
+test("uploading while inside a folder targets that folder (TEST-V10-020)", async ({ page }) => {
+  await page.evaluate(async () => { await globalThis.__workspaceBackendForTests.createAttachmentFolder("task-1", "报道"); });
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#attachmentsTab").click();
+  await page.locator("#attachmentList .attachment-folder-open").click();
+  await expect(page.locator("#attachmentBreadcrumb button[aria-current='true']")).toHaveText("报道");
+  await page.locator("#attachmentFile").setInputFiles({ name: "稿子.txt", mimeType: "text/plain", buffer: Buffer.from("稿件") });
+  await expect(page.locator("#attachmentList .attachment-row")).toHaveCount(1, { timeout: 20_000 });
+  const metas = await page.evaluate(async () => await globalThis.__workspaceBackendForTests.listAttachments("task-1"));
+  expect(metas[0].name).toBe("稿子.txt");
+  expect(metas[0].folder).toBe("报道");
+});
+
+test("attachment folders can be created, moved, renamed and recursively deleted (TEST-V10-020)", async ({ page }) => {
+  await page.evaluate(async () => {
+    const backend = globalThis.__workspaceBackendForTests;
+    await backend.putAttachment("task-1", new File(["预算内容"], "报告/2026/预算.xlsx", { type: "application/vnd.ms-excel" }));
+    const note = await backend.putAttachment("task-1", new File(["说明内容"], "说明.txt", { type: "text/plain" }));
+    // 一条引用该附件的记录，用来验证递归删除后引用渲染为「已失效」占位。
+    await backend.saveWorkLog({
+      taskId: "task-1",
+      workDate: new Date().toISOString().slice(0, 10),
+      contentMarkdown: `见 [说明.txt](attachment:${note.id})` ,
+      progressPercent: null,
+    });
+  });
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#attachmentsTab").click();
+  const list = page.locator("#attachmentList");
+  const folderRow = (name) => list.locator(".attachment-folder-row").filter({ hasText: name });
+  // 新建：弹窗内即时校验非法字符与同级重名，不关闭弹窗。
+  await page.locator("#newAttachmentFolder").click();
+  await page.locator("#textPromptInput").fill("归 档?");
+  await page.locator("#textPromptConfirm").click();
+  await expect(page.locator("#textPromptError")).toContainText("不能包含");
+  await page.locator("#textPromptInput").fill("报告");
+  await page.locator("#textPromptConfirm").click();
+  await expect(page.locator("#textPromptError")).toContainText("已存在");
+  await page.locator("#textPromptInput").fill("归档");
+  await page.locator("#textPromptConfirm").click();
+  await expect(folderRow("归档")).toContainText("0 个文件");
+  // 「移动到…」把新目录移进 报告
+  await folderRow("归档").getByRole("button", { name: /移动文件夹/ }).click();
+  await page.locator("#choiceSelect").selectOption("报告");
+  await page.locator("#choiceForm button[type=submit]").click();
+  await expect(folderRow("归档")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => await globalThis.__workspaceBackendForTests.listAttachmentFolders("task-1"))).toEqual(["报告", "报告/2026", "报告/归档"]);
+  // 进入 报告 重命名 归档 → 已归档
+  await folderRow("报告").locator(".attachment-folder-open").click();
+  await folderRow("归档").getByRole("button", { name: /重命名文件夹/ }).click();
+  await page.locator("#textPromptInput").fill("已归档");
+  await page.locator("#textPromptConfirm").click();
+  await expect(folderRow("已归档")).toBeVisible();
+  // 顺带校验移动目标清单排除了自己与自己的子孙
+  await folderRow("已归档").getByRole("button", { name: /移动文件夹/ }).click();
+  const destinations = await page.locator("#choiceSelect option").allTextContents();
+  expect(destinations).toEqual(["根目录", "报告", "报告/2026"]);
+  await page.locator("#choiceDialog").getByRole("button", { name: "取消" }).click();
+  // 根目录下把 说明.txt 移动进 报告/已归档（键盘可达的移动路径）
+  await page.locator("#attachmentBreadcrumb button").first().click();
+  await list.locator(".attachment-row").filter({ hasText: "说明.txt" }).getByRole("button", { name: /移动附件/ }).click();
+  await page.locator("#choiceSelect").selectOption("报告/已归档");
+  await page.locator("#choiceForm button[type=submit]").click();
+  await expect(folderRow("报告")).toContainText("2 个文件");
+  // 递归删除非空目录：二次确认后附件与目录一起消失
+  await folderRow("报告").getByRole("button", { name: /删除文件夹/ }).click();
+  await expect(page.locator("#confirmText")).toContainText("2 个附件");
+  await page.locator("#confirmOk").click();
+  await expect(folderRow("报告")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length)).toBe(0);
+  expect(await page.evaluate(async () => await globalThis.__workspaceBackendForTests.listAttachmentFolders("task-1"))).toEqual([]);
+  // 被删除的附件在 Markdown 里渲染为「已失效」占位，而不是坏链接。
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogHistory")).toContainText("已失效", { timeout: 20_000 });
+});
+
+test("dragging an attachment onto a folder row moves it (TEST-V10-020)", async ({ page }) => {
+  await page.evaluate(async () => {
+    const backend = globalThis.__workspaceBackendForTests;
+    await backend.putAttachment("task-1", new File(["拖拽内容"], "拖我.txt", { type: "text/plain" }));
+    await backend.createAttachmentFolder("task-1", "目标目录");
+  });
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#attachmentsTab").click();
+  const list = page.locator("#attachmentList");
+  const fileRow = list.locator(".attachment-row").filter({ hasText: "拖我.txt" });
+  const target = list.locator(".attachment-folder-row").filter({ hasText: "目标目录" });
+  await fileRow.dragTo(target);
+  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1"))[0].folder)).toBe("目标目录");
+  await expect(list.locator(".attachment-row")).toHaveCount(0);
+  await target.locator(".attachment-folder-open").click();
+  await expect(list.locator(".attachment-row")).toContainText("拖我.txt");
 });
 
 test("attachments support batch delete, a scan loading indicator, and a local cache (TEST-V09-016)", async ({ page }) => {
