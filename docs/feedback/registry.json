@@ -512,6 +512,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "附件文件树阶段 2/3：附件区改为可管理的文件树（面包屑导航、空目录可见、拖拽/移动到别的目录、新建/重命名/递归删除、上传落到当前目录、文件夹上传落成真目录并替换 zip 打包），关闭 TEST-V10-020；npm run verify 全绿（node 105 项、Playwright 110 项）；阶段 4（md 引用文字同步）与阶段 5（备份/合并适配）待实施；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-10",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "7e98a72",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "附件文件树阶段 4/5：重命名附件同步 Markdown 链接文字（围栏代码块内不动、编辑器缓冲不覆盖），备份 ZIP 携带空目录清单、导入时建真实目录，合并把位置/名称纳入附件指纹（移动改名不再被判无变化）；关闭 TEST-V10-021/022，附件文件树六个阶段全部落地。npm run verify 全绿（node 115 项、Playwright 112 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2076,7 +2086,9 @@
       "category": "attachment-markdown-reference-sync",
       "kind": "enhancement",
       "title": "重命名附件后 Markdown 链接文字不跟随，复盘时对不上号",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "a519b77",
+      "verified_by": ["tests/attachment-references.test.mjs 6 项：只改链接文字而附件标识不变、围栏代码块内示例保持原样、其它附件与普通外链不受影响、标识里的正则特殊字符按字面匹配、链接文字方括号转义、无引用时原样返回。","e2e/workbench.spec.mjs「renaming an attachment syncs markdown link text without touching code fences (TEST-V10-021)」：脏编辑器 → flush → 改名 → 同步长期描述与工作记录 → 编辑器缓冲重载；过掉 700ms 自动保存窗口后旧文字没有覆盖同步结果，代码块内示例仍是旧名。","2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 112 项。"],
       "evidence": [
         "引用语法是 id 制（[文字](attachment:<id>) / ![替代文字](attachment:<id>)）：移动或重命名不会断链，但括号前的文字是插入时捕获的旧文件名。",
         "自动保存有 700ms 防抖：必须先 flush 编辑器 → 改文件名 → 回写引用 → 重载编辑器缓冲，否则旧文字会覆盖同步结果，表现为「有时同步成功、有时没有」。",
@@ -2084,7 +2096,8 @@
       ],
       "resolution": "待实施（阶段 4）。计划见 docs/attachment-tree-plan-2026-09.md 第 4 节；验收：改名后长期描述与历史记录里的文字同步、代码块内不动、编辑器缓冲不覆盖、冲突时报「文件名已改，N 处引用未同步」并可重试。",
       "history": [
-        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：重命名后的引用文字同步与并发顺序要求。" }
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：重命名后的引用文字同步与并发顺序要求。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit a519b77：新增 src/ui/attachment-references.ts 与 markdown-fences.ts，重命名弹窗默认勾选「同时更新 Markdown 引用（N 处）」，按 flush → 改名 → 回写引用 → 重载缓冲的顺序执行并支持冲突重试。" }
       ]
     },
     {
@@ -2093,7 +2106,9 @@
       "category": "attachment-tree-backup-merge",
       "kind": "defect",
       "title": "备份/合并会丢掉空目录与附件位置变化（attachmentHash 只比内容）",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "7e98a72",
+      "verified_by": ["tests/merge.test.mjs 2 项：移动/改名归类为 safe-update 且默认采纳（不再被判 unchanged），内容真的变化仍是 conflict；空目录清单合并取并集，两边都没有时保持缺省不写空对象。","tests/backup-v6.test.mjs 2 项：含 folder 与 attachmentFolders 的 ZIP 往返一致（含空目录），清单结构损坏的备份被拒绝。","e2e/local-directory-backend.spec.mjs「importing a snapshot restores empty attachment folders (TEST-V10-022)」：导入后空目录在元数据与磁盘上都存在（还能成功改名，证明目录是真建出来的）。","2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 112 项。"],
       "evidence": [
         "src/merge.ts 的 attachmentHash() 返回 contentHash ?? contentHash(value)，即只比较内容；改名/移动不改内容 → 合并分析判定 unchanged → 移动/改名结果在导入合并时丢失。",
         "TaskFile 新增 attachmentFolders 后，ZIP 备份 manifest（BackupManifestV5/V6）与 WorkspaceSnapshot 都不携带空目录清单，导入后空目录消失。",
@@ -2101,7 +2116,8 @@
       ],
       "resolution": "待实施（阶段 5）。计划见 docs/attachment-tree-plan-2026-09.md 第 6 节；验收：含 folder 与 attachmentFolders 的 ZIP 往返一致、移动/改名后的附件在合并中不再被判「无变化」。",
       "history": [
-        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：导入/导出与合并的兼容点。" }
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：导入/导出与合并的兼容点。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 7e98a72：附件指纹加入位置/名称（移动改名不再被判无变化）、WorkspaceSnapshot/备份 manifest 携带 attachmentFolders、导入时建真实目录并校验。" }
       ]
     }
   ]

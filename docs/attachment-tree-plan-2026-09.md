@@ -1,6 +1,6 @@
 # 附件文件树管理方案（2026-09）
 
-> 状态：**阶段 0/1/2/3 已完成**（af8a1eb、a5d1802、021e886、e72768d、c41f6e2）——后端能力、附件文件树界面与交互（面包屑导航、拖拽移动、新建/重命名/递归删除、上传落到当前目录、文件夹上传落成真目录）均已落地；阶段 4（md 引用文字同步）与 5（备份/合并适配）待实施。已确认五项决策（见 §1）。
+> 状态：**阶段 0–5 全部完成**（af8a1eb、a5d1802、021e886、e72768d、c41f6e2、a519b77、7e98a72）——后端能力、文件树界面与交互、Markdown 引用文字同步、备份/合并适配均已落地并纳入 `npm run verify`。人工复核清单见 `LOCAL_WORKSPACE_ACCEPTANCE.md`「附件文件树」一节。已确认五项决策（见 §1）。
 > 目标：像 Windows 资源管理器一样管理任务附件——新建/删除文件夹、拖拽移动、重命名，Markdown 引用自动跟随，附件面板展示文件树。
 > 发布权威仍是 `docs/feedback/registry.json`。
 
@@ -102,10 +102,10 @@ tasks/<taskId>/
 
 ## 6. 必须一并处理的兼容点
 
-1. **合并会把移动/改名当"无变化"**：`merge.ts` 的 `attachmentHash()` 直接返回 `contentHash ?? contentHash(value)`，即**内容哈希**；改名/移动不改内容 → 合并分析判定 unchanged → 移动结果在导入合并时丢失。需把 `folder` 与 `name` 纳入附件比较（内容 + 元数据双指纹）。
-2. **备份 schema**：manifest 附件条目带 `folder`，并携带 `attachmentFolders`。
-3. `README.md` 的目录布局说明（`attachments/<attachment-id>--<safe-name>`）要更新为支持子目录。
-4. `LOCAL_WORKSPACE_ACCEPTANCE.md` 的 Windows 验收清单要加"移动/重命名/递归删除后目录与引用一致"。
+1. ✅ **合并会把移动/改名当"无变化"**：已改为「内容哈希 + 位置/名称指纹」，内容相同但位置/名称不同 → `safe-update`（默认采用导入版本）；内容真的不同仍是 `conflict`。
+2. ✅ **备份 schema**：manifest（schema 6）附件条目带 `folder`，并新增 `attachmentFolders`；旧备份缺该字段按空处理，结构损坏的清单按无效备份拒绝。
+3. ✅ `README.md` 的目录布局说明已改为 `attachments/[<子目录>/]<attachment-id>--<safe-name>`。
+4. ✅ `LOCAL_WORKSPACE_ACCEPTANCE.md` 新增「附件文件树」人工复核清单（新建/上传/拖拽/改名同步/递归删除/备份往返/外部改动）。
 
 ---
 
@@ -117,14 +117,14 @@ tasks/<taskId>/
 | 1 ✅ | 后端能力 + 安全写入协议 | 已完成（a5d1802）：`tests/attachment-tree.test.mjs` 9 项 + `e2e/local-directory-backend.spec.mjs` 5 项覆盖目录层数/非法名/移动后哈希一致/失败回滚/递归删除/空目录持久化；`npm run verify` 104/104 通过。遗留：备份 manifest 尚未携带 `attachmentFolders`（阶段 5）。 |
 | 2 ✅ | 附件面板文件树 | 已完成（c41f6e2）：`e2e/workbench.spec.mjs`「attachment folders render as a navigable tree with empty folders」覆盖嵌套成树、空目录、面包屑导航与刷新保持；视觉基线重采。 |
 | 3 ✅ | 拖拽 + 新建/删除/重命名 + 递归删除确认 | 已完成（c41f6e2）：e2e 覆盖真实鼠标拖拽到目录行、目录行/文件行「移动到…」、弹窗内非法名与重名校验、递归删除二次确认，以及删除后 Markdown 引用渲染「已失效」占位。 |
-| 4 | Markdown 链接文字同步 | e2e：改名后 description + 历史记录里的文字同步、代码块内不动、编辑器缓冲不覆盖 |
-| 5 | 备份/合并/迁移适配 | 单测：含 folder 与 attachmentFolders 的 ZIP 往返；移动后的附件在合并中不再被判"无变化" |
+| 4 ✅ | Markdown 链接文字同步 | 已完成（a519b77）：`src/ui/attachment-references.ts` + e2e「renaming an attachment syncs markdown link text without touching code fences」覆盖长期描述与工作记录同步、代码块内不动、脏编辑器 flush 后缓冲重载不覆盖。 |
+| 5 ✅ | 备份/合并/迁移适配 | 已完成（7e98a72）：附件指纹加入位置/名称（移动改名 = safe-update 而非无变化）、`WorkspaceSnapshot` 与 ZIP manifest 携带 `attachmentFolders`、导入时建真实目录并校验；单测 + e2e「importing a snapshot restores empty attachment folders」。 |
 
 ---
 
 ## 8. 未决 / 建议
 
-- **文件夹内排序**：建议按名称（`localeCompare`，像资源管理器）。现有附件是按 `createdAt` 倒序，需要改成"目录在前、文件按名"。
+- **文件夹内排序**：目录行已按名称排序（同层拼音序）；文件行仍沿用 `listAttachments` 的创建时间倒序（最新在前）。是否改成「文件也按名称」需要产品决定，未改。
 - **手动排序**：本方案不做（Windows 也没有），如需要另开。
 - **跨任务移动**：不做（会牵动 backup/merge 与引用归属）。
 - **层数上限**：4 层，与任务文件夹一致。
