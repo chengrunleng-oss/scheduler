@@ -502,6 +502,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "附件文件树阶段 0+1：收口 TEST-V09-011~018（TEST-V09-015 按 superseded 关闭）并登记 TEST-V10-019~022 及验收标准；阶段 1 后端能力（目录增删改、移动、递归删除、安全写入协议、空目录持久化）完成并关闭 TEST-V10-019，npm run verify 全绿（node 103 项、Playwright 104 项）；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-10",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "c41f6e2",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "附件文件树阶段 2/3：附件区改为可管理的文件树（面包屑导航、空目录可见、拖拽/移动到别的目录、新建/重命名/递归删除、上传落到当前目录、文件夹上传落成真目录并替换 zip 打包），关闭 TEST-V10-020；npm run verify 全绿（node 105 项、Playwright 110 项）；阶段 4（md 引用文字同步）与阶段 5（备份/合并适配）待实施；TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2046,7 +2056,9 @@
       "category": "attachment-tree-ui",
       "kind": "enhancement",
       "title": "附件区只有扁平列表，无法浏览与操作文件夹",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "c41f6e2",
+      "verified_by": ["e2e/workbench.spec.mjs 新增 4 项：文件树导航与空目录、刷新后保持；文件夹全生命周期（新建弹窗内校验非法字符与重名 → 移动到别的目录 → 重命名 → 递归删除二次确认 → 被删附件的 Markdown 引用渲染「已失效」占位）；上传落到当前目录；真实鼠标拖拽附件到目录行。","e2e 改写 2 项：选择文件夹与向编辑器拖入文件夹从「打包成一个 zip」改为真实目录断言（readme.md=root、a.png=root/sub、b.log=root/sub/deep；编辑器插入两条 attachment: 引用）。","e2e/local-directory-backend.spec.mjs 2 项：上传文件夹落成真目录（空目录登记、纯文件名、层数与非法名拒绝）、跨父级移动目录（磁盘布局 + meta.folder 重写 + 非法目标拒绝）。","2026-09-10 全量验证通过：node --test 105 项、Playwright e2e 110/110、vue-tsc、check:dist、validate:feedback；视觉基线重采。"],
       "evidence": [
         "附件面板是平铺的 .attachment-row 列表，没有目录行、面包屑与返回上级；用户看不到 attachmentFolders/meta.folder 表达的层级。",
         "阶段 1 之前没有目录能力，界面也无从展示；需要把面板改为文件树，并补上拖拽移动、在当前目录新建文件夹、重命名、递归删除（非空目录二次确认）与移动进度。",
@@ -2054,7 +2066,8 @@
       ],
       "resolution": "待实施（阶段 2/3）。计划见 docs/attachment-tree-plan-2026-09.md 第 5 节；验收：嵌套附件正确成树、空目录可见、刷新后保持、拖入子目录后磁盘路径正确、递归删除后引用显示「已失效」占位、视觉基线重采。",
       "history": [
-        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：阶段 2/3 的界面与交互验收标准。" }
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：阶段 2/3 的界面与交互验收标准。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 021e886（上传落成真目录）+ e72768d（跨父级移动目录）+ c41f6e2（文件树界面与交互）；阶段 4/5 见 TEST-V10-021/022。" }
       ]
     },
     {
