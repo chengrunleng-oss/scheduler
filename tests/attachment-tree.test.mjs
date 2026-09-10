@@ -19,6 +19,7 @@ const {
   listAttachmentFolderPaths,
   compareAttachmentFolderPaths,
   compareAttachmentTreeEntries,
+  splitAttachmentUploadName,
 } = await source.load("attachment-tree.ts");
 after(() => source.close());
 
@@ -117,4 +118,20 @@ test("排序：目录在前文件在后，各自按名称；父目录在子目�
     ["a/b", "a", "b", "a/b/c"].sort(compareAttachmentFolderPaths),
     ["a", "b", "a/b", "a/b/c"],
   );
+});
+
+test("上传文件名拆分：相对路径变目录，纯文件名保持原样（TEST-V10-020）", () => {
+  assert.deepEqual(splitAttachmentUploadName("报告.pdf"), { folder: "", name: "报告.pdf" });
+  assert.deepEqual(splitAttachmentUploadName("报告/2026/预算.xlsx"), { folder: "报告/2026", name: "预算.xlsx" });
+  assert.deepEqual(splitAttachmentUploadName("报告\\2026\\预算.xlsx"), { folder: "报告/2026", name: "预算.xlsx" });
+  assert.deepEqual(splitAttachmentUploadName("/根目录起步/a.txt"), { folder: "根目录起步", name: "a.txt" });
+  assert.deepEqual(splitAttachmentUploadName("a//b///c.png"), { folder: "a/b", name: "c.png" });
+  // 文件名里的非法字符不在这里拒绝：落盘名另有 safeName 消毒，显示名保持用户原样。
+  assert.deepEqual(splitAttachmentUploadName("归档/报价:最终版.xlsx"), { folder: "归档", name: "报价:最终版.xlsx" });
+  assert.throws(() => splitAttachmentUploadName(""), /不能为空/);
+  // 结尾斜杠只当空段忽略（真实浏览器的相对路径不会以斜杠结尾），此时按纯文件名处理。
+  assert.deepEqual(splitAttachmentUploadName("归档/"), { folder: "", name: "归档" });
+  assert.throws(() => splitAttachmentUploadName("a/b/c/d/e/f.txt"), /最多 4 层/);
+  assert.throws(() => splitAttachmentUploadName("归 档?/a.txt"), /不能包含/);
+  assert.throws(() => splitAttachmentUploadName("归档/..:x/a.txt"), /不能包含/);
 });

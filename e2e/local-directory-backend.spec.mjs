@@ -873,6 +873,72 @@ test("attachment folders: creation rules, depth limits and empty-folder persiste
   expect(result.diskEntries).toEqual(["directory:A"]);
 });
 
+test("uploading a folder stores it as real nested directories (TEST-V10-020)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-upload-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-upload-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "upload-task", title: "上传任务", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+
+    const nested = await backend.putAttachment(task.id, new File(["嵌套内容"], "报告/2026/预算.xlsx", { type: "application/vnd.ms-excel" }));
+    const plain = await backend.putAttachment(task.id, new File(["扁平内容"], "扁平.txt", { type: "text/plain" }));
+    const errors = {};
+    try { await backend.putAttachment(task.id, new File(["x"], "a/b/c/d/e/deep.txt")); } catch (error) { errors.tooDeep = error.message; }
+    try { await backend.putAttachment(task.id, new File(["x"], "归档/报?告/x.txt")); } catch (error) { errors.illegal = error.message; }
+
+    const folders = await backend.listAttachmentFolders(task.id);
+    const metas = await backend.listAttachments(task.id);
+    const nestedMeta = metas.find((item) => item.id === nested.id);
+    const plainMeta = metas.find((item) => item.id === plain.id);
+    const text = await (await backend.readAttachment(nested.id)).text();
+
+    const tasks = await directory.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const rootEntries = [];
+    for await (const [name, handle] of attachments.entries()) rootEntries.push(`${handle.kind}:${name}`);
+    const year = await (await attachments.getDirectoryHandle("报告")).getDirectoryHandle("2026");
+    const yearEntries = [];
+    for await (const [name] of year.entries()) yearEntries.push(name);
+    const taskFile = JSON.parse(await (await (await taskDirectory.getFileHandle("task.json")).getFile()).text());
+    backend.close();
+    return {
+      errors,
+      folders,
+      nestedName: nestedMeta?.name ?? null,
+      nestedFolder: nestedMeta?.folder ?? null,
+      nestedKind: nestedMeta?.kind ?? null,
+      plainName: plainMeta?.name ?? null,
+      plainHasFolder: Object.prototype.hasOwnProperty.call(plainMeta ?? {}, "folder"),
+      text,
+      rootEntries,
+      yearEntries,
+      attachmentFolders: taskFile.attachmentFolders,
+      schemaVersion: taskFile.schemaVersion,
+    };
+  });
+
+  expect(result.errors.tooDeep).toContain("最多 4 层");
+  expect(result.errors.illegal).toContain("不能包含");
+  expect(result.folders).toEqual(["报告", "报告/2026"]);
+  expect(result.nestedName).toBe("预算.xlsx");
+  expect(result.nestedFolder).toBe("报告/2026");
+  expect(result.nestedKind).toBe("office");
+  expect(result.plainName).toBe("扁平.txt");
+  expect(result.plainHasFolder).toBe(false);
+  expect(result.text).toBe("嵌套内容");
+  expect(result.rootEntries.filter((entry) => entry.startsWith("directory:"))).toEqual(["directory:报告"]);
+  const rootFiles = result.rootEntries.filter((entry) => entry.startsWith("file:"));
+  expect(rootFiles).toHaveLength(1);
+  expect(rootFiles[0].endsWith("--扁平.txt")).toBe(true);
+  expect(result.yearEntries.some((name) => name.endsWith("--预算.xlsx"))).toBe(true);
+  expect(result.attachmentFolders).toEqual(["报告", "报告/2026"]);
+  expect(result.schemaVersion).toBe(3);
+});
+
 test("moving an attachment keeps content and hash, and rewrites the disk location (TEST-V10-019)", async ({ page }) => {
   await openFolderWorkspace(page, "attachment-move-workspace");
   const result = await page.evaluate(async () => {

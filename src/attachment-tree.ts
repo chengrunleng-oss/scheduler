@@ -68,6 +68,16 @@ export function joinAttachmentFolderPath(parent: string, name: string): string {
   return assertAttachmentFolderPath(normalizedParent ? `${normalizedParent}/${child}` : child);
 }
 
+// 上传（选择框/拖拽/整文件夹）的文件名里可能带相对路径，例如 "报告/2026/预算.xlsx"。
+// 拆成「目录 + 纯文件名」：目录必须是合法的多层路径，文件名保持原样（落盘名另有安全消毒与 <id>-- 前缀保证唯一）。
+export function splitAttachmentUploadName(rawName: string): { folder: string; name: string } {
+  const parts = (rawName ?? "").replace(/\\/g, "/").split("/").filter(Boolean);
+  const name = (parts.pop() ?? "").trim();
+  if (!name) throw new Error("附件文件名不能为空。");
+  const folder = assertAttachmentFolderPath(parts.map((part) => part.trim()).filter(Boolean).join("/"));
+  return { folder, name };
+}
+
 // ancestor 等于 path 或为 path 的祖先目录时返回 true（根目录 "" 是所有路径的祖先）。
 export function isAttachmentFolderAncestor(ancestor: string, path: string | null | undefined): boolean {
   const normalizedAncestor = normalizeAttachmentFolderPath(ancestor);

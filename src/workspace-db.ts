@@ -1,4 +1,5 @@
 import { createId, normalizeDate } from "./domain.js";
+import { listAttachmentFolderPaths } from "./attachment-tree.js";
 import { loadStateFromStorage, saveStateToStorage } from "./storage.js";
 import type { AppState, AttachmentKind, AttachmentMeta, Task, WorkLog } from "./types.js";
 import { MAX_ATTACHMENT_BYTES, type StorageEstimate, type WorkspaceBackend, type WorkspaceConflictTarget, type WorkspaceLoadResult, type WorkspaceSnapshot, type WorkLogInput } from "./workspace-backend.js";
@@ -197,9 +198,10 @@ export class LegacyBrowserImportReader implements WorkspaceBackend {
     throw new Error("浏览器存储不需要创建本地文件冲突副本。");
   }
 
-  // TEST-V10-019：旧浏览器存储只有扁平附件，没有真实目录，不支持附件文件树管理。
-  async listAttachmentFolders(_taskId: string): Promise<string[]> {
-    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  // TEST-V10-020：旧浏览器存储只有扁平附件（没有 attachmentFolders），目录清单只能从 meta.folder 推导；
+  // 空目录无法持久化，目录改写操作见下方几个方法（显式不支持）。
+  async listAttachmentFolders(taskId: string): Promise<string[]> {
+    return listAttachmentFolderPaths(undefined, await this.listAttachments(taskId));
   }
 
   async createAttachmentFolder(_taskId: string, _path: string): Promise<string> {

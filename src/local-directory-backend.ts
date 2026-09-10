@@ -7,6 +7,7 @@ import {
   parentAttachmentFolderPath,
   replaceAttachmentFolderPrefix,
   splitAttachmentFolderPath,
+  splitAttachmentUploadName,
 } from "./attachment-tree.js";
 import type { AppState, AttachmentMeta, Folder, Preferences, Task, WorkLog } from "./types.js";
 import {
@@ -437,28 +438,34 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
 
   async putAttachment(taskId: string, file: File, now = Date.now()): Promise<AttachmentMeta> {
     if (file.size > MAX_ATTACHMENT_BYTES) throw new Error("单个附件不能超过 20 MB。");
+    // TEST-V10-020：上传文件名里可能带相对路径（选择整个文件夹 / 拖入文件夹），拆成目录 + 纯文件名，
+    // 目录按需整条创建并登记进 attachmentFolders，界面按真实目录树展示；文件名非法字符仍由落盘消毒处理。
+    const upload = splitAttachmentUploadName(file.name);
     const taskDirectory = await this.getTaskDirectory(taskId);
     const id = createId("attachment", now);
     const meta: AttachmentMeta = {
       id,
       taskId,
-      name: file.name,
+      name: upload.name,
       type: file.type || "application/octet-stream",
       size: file.size,
       lastModified: file.lastModified || now,
-      kind: detectAttachmentKind(file.name, file.type),
+      kind: detectAttachmentKind(upload.name, file.type),
       createdAt: now,
     };
+    if (upload.folder) meta.folder = upload.folder;
     await this.enqueueWrite(async () => {
       const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
       this.assertTaskRevision(taskFile);
       const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
-      await writeVerifiedBlob(attachments, attachmentFileName(meta), file);
+      const targetDirectory = await attachmentDirectory(attachments, upload.folder);
+      await writeVerifiedBlob(targetDirectory, attachmentFileName(meta), file);
       const hash = await hashBlob(file);
       meta.contentHash = hash;
       ensureContentHashes(taskFile).attachments[meta.id] = hash;
       this.expectedContentHashes.set(attachmentHashKey(meta.id), hash);
       taskFile.attachments = [...taskFile.attachments, meta];
+      if (upload.folder) taskFile.attachmentFolders = listAttachmentFolderPaths([...(taskFile.attachmentFolders ?? []), upload.folder], taskFile.attachments);
       await this.writeTaskFile(taskDirectory, taskFile);
     });
     return meta;
