@@ -11,8 +11,9 @@ function task(id, title, createdAt = 100) {
   return { id, title, notes: "", descriptionMarkdown: "", priority: "low", dueDate: "", tag: "", status: "active", folderId: null, order: 0, resolvedAt: null, pendingResolution: null, rescheduleHistory: [], statusHistory: [], createdAt, updatedAt: createdAt };
 }
 
-function snapshot({ tasks = [], folders = [], workLogs = [], attachments = [], blobs = new Map(), metadata } = {}) {
+function snapshot({ tasks = [], folders = [], workLogs = [], attachments = [], attachmentFolders, blobs = new Map(), metadata } = {}) {
   const value = { state: { ...createEmptyState(), tasks, folders }, workLogs, attachments, attachmentBlobs: blobs };
+  if (attachmentFolders) value.attachmentFolders = attachmentFolders;
   if (metadata) value.metadata = metadata;
   return value;
 }
@@ -189,4 +190,40 @@ test("different content under the same task event id remains a conflict", () => 
   const plan = analyzeMerge(snapshot({ tasks: [current] }), snapshot({ tasks: [imported] }));
   assert.equal(plan.summary.conflicts, 1);
   assert.equal(applyMergePlan(plan).workspace.state.tasks[0].rescheduleHistory[0].reason, "current");
+});
+
+test("moving or renaming an attachment is no longer treated as unchanged (TEST-V10-022)", () => {
+  const base = task("task-1", "Base");
+  const attachment = (overrides = {}) => ({ id: "a-1", taskId: "task-1", name: "报告.pdf", type: "application/pdf", size: 3, lastModified: 100, kind: "pdf", createdAt: 100, contentHash: "sha256:same", ...overrides });
+  const blobs = () => new Map([["a-1", new Blob(["abc"])]]);
+  const current = snapshot({ tasks: [base], attachments: [attachment()], blobs: blobs() });
+
+  const moved = analyzeMerge(current, snapshot({ tasks: [base], attachments: [attachment({ folder: "归档/2026" })], blobs: blobs() }));
+  const movedItem = moved.items.find((entry) => entry.entityType === "attachment");
+  assert.equal(movedItem.status, "safe-update");
+  assert.equal(movedItem.defaultDecision, "use-imported");
+  assert.equal(applyMergePlan(moved).workspace.attachments[0].folder, "归档/2026");
+
+  const renamed = analyzeMerge(current, snapshot({ tasks: [base], attachments: [attachment({ name: "报告-v2.pdf" })], blobs: blobs() }));
+  const renamedItem = renamed.items.find((entry) => entry.entityType === "attachment");
+  assert.equal(renamedItem.status, "safe-update");
+  assert.equal(applyMergePlan(renamed).workspace.attachments[0].name, "报告-v2.pdf");
+
+  const identical = analyzeMerge(current, snapshot({ tasks: [base], attachments: [attachment()], blobs: blobs() }));
+  assert.equal(identical.items.find((entry) => entry.entityType === "attachment").status, "unchanged");
+
+  const edited = analyzeMerge(current, snapshot({ tasks: [base], attachments: [attachment({ contentHash: "sha256:other" })], blobs: new Map([["a-1", new Blob(["xyz"])]]) }));
+  assert.equal(edited.items.find((entry) => entry.entityType === "attachment").status, "conflict");
+});
+
+test("empty attachment folders survive a merge (TEST-V10-022)", () => {
+  const base = task("task-1", "Base");
+  const plan = analyzeMerge(
+    snapshot({ tasks: [base], attachmentFolders: { "task-1": ["空目录"] } }),
+    snapshot({ tasks: [base], attachmentFolders: { "task-1": ["归档", "归档/2026"] } }),
+  );
+  // 顺序与目录树一致：先父目录（同层按名称），再子目录。
+  assert.deepEqual(applyMergePlan(plan).workspace.attachmentFolders, { "task-1": ["归档", "空目录", "归档/2026"] });
+  // 两边都没有清单时保持缺省，不写入空对象。
+  assert.equal(applyMergePlan(analyzeMerge(snapshot({ tasks: [base] }), snapshot({ tasks: [base] }))).workspace.attachmentFolders, undefined);
 });

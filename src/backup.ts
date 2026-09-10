@@ -26,6 +26,8 @@ interface BackupManifestV5 {
 
 interface BackupManifestV6 extends Omit<BackupManifestV5, "schemaVersion">, WorkspaceSnapshotMetadata {
   schemaVersion: 6;
+  // TEST-V10-022：附件目录清单（含空目录）；旧备份没有这个字段，缺失按空处理。
+  attachmentFolders?: Record<string, string[]>;
 }
 
 type BackupManifest = BackupManifestV5 | BackupManifestV6;
@@ -68,6 +70,10 @@ export async function createBackupArchive(state: AppState, backend: WorkspaceBac
     workLogs,
     attachments,
   };
+  // TEST-V10-022：带上附件目录清单，空目录才能在「导出 → 导入」后保留。
+  if (snapshot.attachmentFolders && Object.keys(snapshot.attachmentFolders).length) {
+    manifest.attachmentFolders = snapshot.attachmentFolders;
+  }
   zip.file(MANIFEST_FILE, JSON.stringify(manifest, null, 2));
   return zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
@@ -111,6 +117,7 @@ export async function parseBackupPackage(file: File): Promise<BackupImportResult
     const state = hydrateState(parsed.appState);
     const workspace: WorkspaceSnapshot = { state, workLogs, attachments, attachmentBlobs };
     if (parsed.schemaVersion === 6) workspace.metadata = manifestMetadata(parsed);
+    if (parsed.schemaVersion === 6 && parsed.attachmentFolders) workspace.attachmentFolders = parsed.attachmentFolders;
     return {
       state,
       workspace,
@@ -129,7 +136,10 @@ function isBackupManifest(value: unknown): value is BackupManifest {
   if (value.schemaVersion === 6 && !isV6Metadata(value)) return false;
   const validLogs = value.workLogs.every((item) => isRecord(item) && typeof item.id === "string" && typeof item.taskId === "string" && /^\d{4}-\d{2}-\d{2}$/.test(String(item.workDate)) && typeof item.path === "string");
   const validAttachments = value.attachments.every((item) => isRecord(item) && typeof item.id === "string" && typeof item.taskId === "string" && typeof item.name === "string" && typeof item.path === "string" && typeof item.size === "number");
-  return validLogs && validAttachments;
+  // TEST-V10-022：附件目录清单可选；出现时必须是「任务 → 字符串数组」，损坏的清单直接判为无效备份。
+  const folders = value.attachmentFolders;
+  const validFolders = folders === undefined || (isRecord(folders) && Object.values(folders).every((paths) => Array.isArray(paths) && paths.every((path) => typeof path === "string")));
+  return validLogs && validAttachments && validFolders;
 }
 
 function isV6Metadata(value: Record<string, unknown>): boolean {

@@ -777,6 +777,15 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       }
     }
     const snapshot: WorkspaceSnapshot = { state, workLogs, attachments, attachmentBlobs };
+    // TEST-V10-022：顺带带上每个任务的附件目录清单（含空目录），备份/导入才不会丢空文件夹。
+    const folderLists: Record<string, string[]> = {};
+    for (const task of state.tasks) {
+      const taskDirectory = await this.getTaskDirectory(task.id);
+      const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+      const folders = listAttachmentFolderPaths(taskFile.attachmentFolders, taskFile.attachments);
+      if (folders.length) folderLists[task.id] = folders;
+    }
+    if (Object.keys(folderLists).length) snapshot.attachmentFolders = folderLists;
     if (index) snapshot.metadata = snapshotMetadata(index, state, workLogs, attachments);
     return snapshot;
   }
@@ -845,6 +854,8 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       const tasksDirectory = await this.root.getDirectoryHandle(TASKS_DIRECTORY, { create: true });
       await this.root.getDirectoryHandle(TRASH_DIRECTORY, { create: true });
       for (const task of snapshot.state.tasks) await this.writeTaskRecord(tasksDirectory, task);
+      stage = "恢复附件目录";
+      await this.restoreAttachmentFolders(snapshot.attachmentFolders);
       for (const record of snapshot.workLogs) {
         stage = `恢复工作记录 ${record.id}`;
         await this.restoreWorkLog(record);
@@ -1056,6 +1067,20 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     this.expectedContentHashes.clear();
   }
 
+  // TEST-V10-022：导入时把附件目录清单写回元数据并建出真实目录（尤其空目录），失败会由外层回滚整个导入。
+  private async restoreAttachmentFolders(folders: Record<string, string[]> | undefined): Promise<void> {
+    if (!folders) return;
+    for (const [taskId, paths] of Object.entries(folders)) {
+      if (!paths.length) continue;
+      const taskDirectory = await this.getTaskDirectory(taskId);
+      const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+      const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
+      for (const path of paths) await attachmentDirectory(attachments, path);
+      taskFile.attachmentFolders = listAttachmentFolderPaths(paths, taskFile.attachments);
+      await this.writeTaskFile(taskDirectory, taskFile);
+    }
+  }
+
   private async verifySnapshotContent(snapshot: WorkspaceSnapshot): Promise<void> {
     const tasksDirectory = await this.root.getDirectoryHandle(TASKS_DIRECTORY);
     for (const task of snapshot.state.tasks) {
@@ -1083,6 +1108,14 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       const attachmentDir = await attachmentDirectory(attachments, meta.folder);
       const actual = await (await attachmentDir.getFileHandle(attachmentFileName(meta))).getFile();
       if (await hashBlob(actual) !== await hashBlob(expected)) throw new Error(`附件 ${meta.name} 校验失败。`);
+    }
+    // TEST-V10-022：清单里的目录（含空目录）必须在磁盘上真的存在，否则导入后一改名就报「磁盘上找不到文件夹」。
+    for (const [taskId, paths] of Object.entries(snapshot.attachmentFolders ?? {})) {
+      const taskDirectory = await tasksDirectory.getDirectoryHandle(safeId(taskId));
+      const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY);
+      for (const path of paths) {
+        if (!await findAttachmentDirectory(attachments, path)) throw new Error(`附件目录 ${path} 未恢复。`);
+      }
     }
   }
 

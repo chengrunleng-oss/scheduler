@@ -1110,6 +1110,65 @@ test("moving an attachment folder to another parent relocates the whole subtree 
   expect(result.movedEntries.some((name) => name.endsWith("--预算.xlsx"))).toBe(true);
 });
 
+test("importing a snapshot restores empty attachment folders (TEST-V10-022)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-folder-import-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-folder-import-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "import-folder-task", title: "导入目录", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+    await backend.createAttachmentFolder(task.id, "归档");
+    await backend.createAttachmentFolder(task.id, "归档/空目录");
+    await backend.putAttachment(task.id, new File(["预算内容"], "归档/预算.xlsx", { type: "application/vnd.ms-excel" }));
+    const snapshot = await backend.exportSnapshot();
+    backend.close();
+
+    try { await root.removeEntry("attachment-folder-import-target", { recursive: true }); } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== "NotFoundError") throw error;
+    }
+    const target = await root.getDirectoryHandle("attachment-folder-import-target", { create: true });
+    const imported = new globalThis.__localDirectoryBackendForTests(target);
+    await imported.importSnapshot(snapshot);
+    const folders = await imported.listAttachmentFolders(task.id);
+    const metas = await imported.listAttachments(task.id);
+    // 空目录能改名，说明磁盘目录真的建出来了（不是只写在元数据里）。
+    let renameError = "";
+    try { await imported.renameAttachmentFolder(task.id, "归档/空目录", "改过名"); } catch (error) { renameError = error.message; }
+    const afterRename = await imported.listAttachmentFolders(task.id);
+    imported.close();
+
+    const tasks = await target.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const archive = await attachments.getDirectoryHandle("归档");
+    const diskEntries = [];
+    for await (const [name, handle] of archive.entries()) diskEntries.push(`${handle.kind}:${name}`);
+    const taskFile = JSON.parse(await (await (await taskDirectory.getFileHandle("task.json")).getFile()).text());
+    return {
+      exportedFolders: snapshot.attachmentFolders?.[task.id] ?? null,
+      folders,
+      metas: metas.map((item) => ({ name: item.name, folder: item.folder ?? "" })),
+      renameError,
+      afterRename,
+      diskEntries,
+      attachmentFolders: taskFile.attachmentFolders,
+    };
+  });
+
+  expect(result.exportedFolders).toEqual(["归档", "归档/空目录"]);
+  expect(result.folders).toEqual(["归档", "归档/空目录"]);
+  expect(result.metas).toEqual([{ name: "预算.xlsx", folder: "归档" }]);
+  expect(result.renameError).toBe("");
+  expect(result.afterRename).toEqual(["归档", "归档/改过名"]);
+  expect(result.diskEntries.filter((entry) => entry.startsWith("directory:"))).toEqual(["directory:改过名"]);
+  const fileEntries = result.diskEntries.filter((entry) => entry.startsWith("file:"));
+  expect(fileEntries).toHaveLength(1);
+  expect(fileEntries[0].endsWith("--预算.xlsx")).toBe(true);
+  expect(result.attachmentFolders).toEqual(["归档", "归档/改过名"]);
+});
+
 test("deleting an attachment folder removes files, metadata and writes tombstones (TEST-V10-019)", async ({ page }) => {
   await openFolderWorkspace(page, "attachment-folder-delete-workspace");
   const result = await page.evaluate(async () => {

@@ -14,6 +14,9 @@ export interface WorkspaceSnapshot {
   workLogs: WorkLog[];
   attachments: AttachmentMeta[];
   attachmentBlobs: Map<string, Blob>;
+  // TEST-V10-022：附件目录清单（taskId → 相对路径）。空目录不在附件元数据里，必须单独随快照与备份往返，
+  // 否则「新建后导出再导入」会凭空少掉空文件夹。
+  attachmentFolders?: Record<string, string[]>;
   metadata?: WorkspaceSnapshotMetadata;
 }
 

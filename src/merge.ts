@@ -1,5 +1,6 @@
 import type { AppState, AttachmentMeta, Folder, Task, WorkLog } from "./types.js";
 import { hydrateState } from "./domain.js";
+import { listAttachmentFolderPaths } from "./attachment-tree.js";
 import type {
   DeletionTombstone,
   EntityRevisionMetadata,
@@ -178,12 +179,16 @@ export function applyMergePlan(plan: MergePlan, decisions: Readonly<Record<strin
     folders: folders.filter((folder) => folder.parentId === null || folderIds.has(folder.parentId)),
     tasks: tasks.filter((task) => taskIds.has(task.id) && (task.folderId === null || folderIds.has(task.folderId))),
   });
+  const mergedAttachments = attachments.filter((meta) => taskIds.has(meta.taskId));
   const workspace: WorkspaceSnapshot = {
       state,
       workLogs: workLogs.filter((record) => taskIds.has(record.taskId)),
-      attachments: attachments.filter((meta) => taskIds.has(meta.taskId)),
+      attachments: mergedAttachments,
       attachmentBlobs: blobs,
   };
+  // TEST-V10-022：空目录清单取并集（并丢掉已消失的任务），否则导入后空文件夹会消失。
+  const mergedFolders = mergeAttachmentFolders(plan, tasks, mergedAttachments);
+  if (mergedFolders) workspace.attachmentFolders = mergedFolders;
   workspace.metadata = materializeMetadata(plan, workspace);
   return {
     workspace,
@@ -191,6 +196,21 @@ export function applyMergePlan(plan: MergePlan, decisions: Readonly<Record<strin
     skipped,
     conflictsKept,
   };
+}
+
+// TEST-V10-022：合并两边的附件目录清单（按任务取并集），用存活附件补齐父级，丢弃已消失的任务。
+function mergeAttachmentFolders(plan: MergePlan, tasks: Task[], attachments: AttachmentMeta[]): Record<string, string[]> | undefined {
+  const sources = [plan.current.attachmentFolders, plan.incoming.attachmentFolders]
+    .filter((value): value is Record<string, string[]> => Boolean(value));
+  if (!sources.length) return undefined;
+  const result: Record<string, string[]> = {};
+  for (const task of tasks) {
+    const paths = new Set<string>();
+    for (const source of sources) for (const path of source[task.id] ?? []) paths.add(path);
+    const folders = listAttachmentFolderPaths([...paths], attachments.filter((meta) => meta.taskId === task.id));
+    if (folders.length) result[task.id] = folders;
+  }
+  return Object.keys(result).length ? result : undefined;
 }
 
 function materializeMetadata(plan: MergePlan, workspace: WorkspaceSnapshot): NonNullable<WorkspaceSnapshot["metadata"]> {
@@ -352,8 +372,14 @@ function compareAttachments(current: WorkspaceSnapshot, incoming: WorkspaceSnaps
     const key = entityKey("attachment", item.id);
     const existing = currentById.get(item.id);
     if (existing) {
-      if (attachmentHash(existing) === attachmentHash(item)) output.push(planItem(key, "attachment", item.id, item.name, "unchanged", "附件标识和内容哈希相同。", "keep-current", ["keep-current"]));
-      else output.push(planItem(key, "attachment", item.id, item.name, "conflict", "同一附件标识对应不同内容。", "keep-current", ["keep-current", "use-imported", "keep-both"]));
+      // TEST-V10-022：附件指纹 = 内容 + 位置/名称。只比内容会让「移动/改名」被判成无变化而在导入时丢失。
+      if (attachmentFingerprint(existing) === attachmentFingerprint(item)) {
+        output.push(planItem(key, "attachment", item.id, item.name, "unchanged", "附件标识、内容与所在目录均相同。", "keep-current", ["keep-current"]));
+      } else if (attachmentContentHash(existing) === attachmentContentHash(item)) {
+        output.push(planItem(key, "attachment", item.id, item.name, "safe-update", "附件内容相同，所在目录或文件名有变化。", "use-imported", ["use-imported", "keep-current"]));
+      } else {
+        output.push(planItem(key, "attachment", item.id, item.name, "conflict", "同一附件标识对应不同内容。", "keep-current", ["keep-current", "use-imported", "keep-both"]));
+      }
       continue;
     }
     const duplicate = item.contentHash ? currentByHash.get(item.contentHash) : undefined;
@@ -441,6 +467,16 @@ function contentHash(value: unknown): string {
 
 function attachmentHash(value: AttachmentMeta): string {
   return value.contentHash ?? contentHash(value);
+}
+
+// TEST-V10-022：区分「内容哈希」与「完整指纹」。内容哈希用于按内容去重；
+// 指纹额外带上所在目录与文件名，用于判断同一标识的附件是否真的没有变化。
+function attachmentContentHash(value: AttachmentMeta): string {
+  return attachmentHash(value);
+}
+
+function attachmentFingerprint(value: AttachmentMeta): string {
+  return contentHash({ content: attachmentContentHash(value), folder: value.folder ?? "", name: value.name });
 }
 
 function stableStringify(value: unknown): string {

@@ -33,6 +33,42 @@ test("backup export writes schema v6 identity, revision, and content summary", a
   assert.equal(parsed.workspace.metadata.snapshotId, manifest.snapshotId);
 });
 
+test("ZIP backup round-trips attachment folders including empty ones (TEST-V10-022)", async () => {
+  const state = { ...createEmptyState(), tasks: [task()] };
+  // Node 下 jszip 不接受 Blob 作为写入源，这里用带 arrayBuffer() 的 Uint8Array 代替（hashBlob 只用到 arrayBuffer）。
+  const bytes = new TextEncoder().encode("abc");
+  const blobLike = Object.assign(bytes, { arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
+  const attachment = { id: "a-1", taskId: "task-1", name: "报告.pdf", type: "application/pdf", size: 3, lastModified: 100, kind: "pdf", createdAt: 100, folder: "归档/2026" };
+  const workspace = {
+    state,
+    workLogs: [],
+    attachments: [attachment],
+    attachmentBlobs: new Map([["a-1", blobLike]]),
+    attachmentFolders: { "task-1": ["归档", "归档/2026", "空目录"] },
+  };
+  const backend = { available: true, exportSnapshot: async () => workspace };
+  const archive = await createBackupArchive(state, backend);
+  const zip = await JSZip.loadAsync(await archive.arrayBuffer());
+  const manifest = JSON.parse(await zip.file("manifest.json").async("text"));
+  assert.deepEqual(manifest.attachmentFolders["task-1"], ["归档", "归档/2026", "空目录"]);
+
+  const input = Object.assign(new Uint8Array(await archive.arrayBuffer()), { name: "backup.zip", type: "application/zip" });
+  const parsed = await parseBackupPackage(input);
+  assert.equal(parsed.recovered, true);
+  assert.deepEqual(parsed.workspace.attachmentFolders["task-1"], ["归档", "归档/2026", "空目录"]);
+  assert.equal(parsed.workspace.attachments[0].folder, "归档/2026");
+});
+
+test("a backup with a malformed attachment folder list is rejected (TEST-V10-022)", async () => {
+  const zip = new JSZip();
+  zip.file("manifest.json", JSON.stringify({ format: "task-workbench-backup", schemaVersion: 5, exportedAt: new Date(0).toISOString(), appState: { ...createEmptyState(), tasks: [task()] }, workLogs: [], attachments: [], attachmentFolders: { "task-1": "不是数组" } }));
+  const blob = await zip.generateAsync({ type: "blob" });
+  const input = Object.assign(new Uint8Array(await blob.arrayBuffer()), { name: "broken.zip", type: "application/zip" });
+  const parsed = await parseBackupPackage(input);
+  assert.equal(parsed.recovered, false);
+  assert.match(parsed.message, /清单结构无效/);
+});
+
 test("schema v5 ZIP backups remain readable with conservative merge metadata", async () => {
   const state = { ...createEmptyState(), tasks: [task()] };
   const zip = new JSZip();
