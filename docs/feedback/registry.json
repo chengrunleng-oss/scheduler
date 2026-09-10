@@ -1,7 +1,7 @@
 {
   "document_type": "scheduler_findings_registry",
   "format_version": 1,
-  "updated": "2026-09-09",
+  "updated": "2026-09-10",
   "release_gate": {
     "target_release": "v0.8-merge-import",
     "status": "blocked",
@@ -501,11 +501,14 @@
       "category": "legacy-nested-attachment-cleanup",
       "kind": "defect",
       "title": "回退嵌套存储后无法删除旧版写入的带 folder 的附件",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "69fe2db",
+      "verified_by": ["e2e/workbench.spec.mjs「can read + delete a legacy (folder) attachment after the revert (TEST-V09-018)」：旧版嵌套目录里的附件读得到、删得掉。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
       "evidence": ["回退到 zip 方案后，磁盘上仍保留旧版嵌套结构写入的附件(attachments/<folder>/...)，而当前代码按根目录定位，readAttachment/deleteAttachment 在 assertAttachmentUnchanged 读文件时抛 NotFounder(「本地附件已被移动或删除」)，界面删不掉。"],
       "resolution": "向后兼容：AttachmentMeta 恢复 folder?；readAttachment/saveAttachment/renameAttachment/deleteAttachment/assertAttachmentUnchanged/导入恢复/校验 均按 meta.folder 用 attachmentDirectory 解析嵌套目录。新增上传仍为 zip 扁平(不写 folder)。",
       "history": [
-        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈回退后无法删除旧版本上传的附件；实现 folder 向后兼容读取/删除。" }
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈回退后无法删除旧版本上传的附件；实现 folder 向后兼容读取/删除。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 69fe2db（readAttachment/saveAttachment/renameAttachment/deleteAttachment/assertAttachmentUnchanged/导入恢复/校验 按 meta.folder 解析嵌套目录）。" }
       ]
     },
     {
@@ -514,11 +517,14 @@
       "category": "folder-upload-zip",
       "kind": "enhancement",
       "title": "上传文件夹应自动打包成 zip 附件（保留结构而非拆散）",
-      "status": "open",
+      "status": "closed",
+      "fix_commit": "28b5b47",
+      "verified_by": ["关闭依据：docs/attachment-tree-plan-2026-09.md（dfad8d3）第 1 节把「文件夹折叠成 zip」改为「真目录 + 保留 id 前缀」，本条与定稿方案直接冲突，不再作为验收目标。","e2e/workbench.spec.mjs:728/:761 两条 zip 打包用例在替换前仍然通过（2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）；阶段 2/3（TEST-V10-020）落地时改写为真目录断言。"],
       "evidence": ["用户反馈文件夹上传拆散结构；弃用嵌套存储，改为打包。", "makePathFile 以相对路径命名文件；collapseFolderFiles 按顶层文件夹分组用 JSZip 打成 <文件夹名>.zip 单个附件。"],
-      "resolution": "文件夹选择/拖拽(面板与编辑器)经 collapseFolderFiles 自动压缩成一个 zip 附件（内部保留相对层级）；重建 dist。",
+      "resolution": "文件夹选择/拖拽(面板与编辑器)经 collapseFolderFiles 自动压缩成一个 zip 附件（内部保留相对层级）；重建 dist。该做法已被 docs/attachment-tree-plan-2026-09.md 取代（文件夹改为真目录树，保留 <id>-- 前缀保证唯一），故本条按 superseded 关闭，不再作为验收目标。",
       "history": [
-        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户改选「上传文件夹自动压缩成包」方案；实现 JSZip 打包单附件。" }
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户改选「上传文件夹自动压缩成包」方案；实现 JSZip 打包单附件。" },
+        { "date": "2026-09-10", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "按附件文件树方案标记 superseded（用户改选真目录 + 可管理文件树），代码暂留待阶段 2/3 替换。" }
       ]
     },
     {
@@ -527,11 +533,14 @@
       "category": "attachment-batch-ops",
       "kind": "enhancement",
       "title": "附件需要批量操作（勾选后批量删除等）",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "28b5b47",
+      "verified_by": ["e2e/workbench.spec.mjs「attachments support batch delete, a scan loading indicator, and a local cache (TEST-V09-016)」：勾选多条后批量删除并清空选择。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
       "evidence": ["附件面板只有逐条删除；需要批量选择删除。", "renderAttachments 的 createAttachmentRow 增加复选框；点击切换选中集。"],
       "resolution": "附件行增加 checkbox；工具栏新增「删除选中(N)」按钮，批量 deleteAttachment 后清空选择并刷新。",
       "history": [
-        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求批量操作附件；实现勾选+删除选中。" }
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求批量操作附件；实现勾选+删除选中。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 28b5b47（附件行复选框 + 「删除选中(N)」）。" }
       ]
     },
     {
@@ -540,11 +549,14 @@
       "category": "attachment-scan-cache",
       "kind": "enhancement",
       "title": "扫描附件耗时且重复，需本地缓存与加载提示",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "28b5b47",
+      "verified_by": ["e2e/workbench.spec.mjs「attachments support batch delete, a scan loading indicator, and a local cache (TEST-V09-016)」同一用例覆盖加载指示器与按任务 + TTL 的本地缓存（写入/删除/重命名/迁移后失效）。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
       "evidence": ["每次打开/切换附件标签都重新 listAttachments+estimateStorage；无加载提示。", "renderAttachments 每次全量扫描。"],
       "resolution": "附件面板新增加载指示(attachmentLoading+spinner)；renderAttachments 用按任务+TTL 的本地缓存(attachmentCache)避免重复扫描，写入/删除/重命名/迁移时失效。",
       "history": [
-        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求附件扫描本地缓存与加载图标。" }
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求附件扫描本地缓存与加载图标。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 28b5b47（attachmentLoading 加载指示 + attachmentCache 缓存与失效）。" }
       ]
     },
     {
@@ -553,11 +565,14 @@
       "category": "editor-folder-drop",
       "kind": "enhancement",
       "title": "整个文件夹拖入编辑器报「文件入库失败：file not found」",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "3028150",
+      "verified_by": ["e2e/workbench.spec.mjs「dropping a folder into the markdown editor packages it into a zip attachment (TEST-V09-013)」：整个文件夹拖入编辑器不再报「file not found」，逐文件递归入库。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
       "evidence": ["编辑器 onDrop 用 dataTransfer.files，文件夹会被当成不可读的目录条目传给 putAttachment，浏览器文件系统访问据此抛 NotFoundError(「A requested file or directory could not be found」)。"],
       "resolution": "编辑器拖拽改为递归收集目录内全部文件(webkitGetAsEntry)并以相对路径命名，再交 uploadFiles 入库；单文件拖拽仍走 getAsFile。",
       "history": [
-        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户确认：整个文件夹拖入编辑器报「文件 hbdds 入库失败：file not found」。" }
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户确认：整个文件夹拖入编辑器报「文件 hbdds 入库失败：file not found」。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit bcd94fe + 3028150（编辑器拖拽改为 webkitGetAsEntry 递归，不再把目录伪文件当文件入库）。阶段 2/3 同步改写为真目录。" }
       ]
     },
     {
@@ -566,11 +581,14 @@
       "category": "folder-attachment-upload",
       "kind": "enhancement",
       "title": "无法把整个文件夹作为附件上传",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "4e5f2a5",
+      "verified_by": ["e2e/workbench.spec.mjs「picking a folder packages it into a single zip attachment preserving structure (TEST-V09-012)」：选择文件夹后递归收集并入库，结构保留。","tests/ui.test.mjs 断言 collectDroppedFiles 统一收集入口（拖拽与选择器共用）。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
       "evidence": ["附件上传只接受单个文件：选择器/拖拽均走 flat File[]（input.files / dataTransfer.files），文件夹会被忽略。", "后端按单文件存储(attachment id + safeName 落盘)，带相对路径的 name 会被 safeName 消毒，安全。"],
       "resolution": "附件区新增「上传文件夹」(webkitdirectory 输入)并按目录递归收集文件(webkitGetAsEntry)，每个文件以相对路径为附件名入库；拖拽文件/文件夹复用同一收集逻辑(getAsFile 优先、目录递归)。",
       "history": [
-        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：没有办法上传文件夹来作为附件吗；实现文件夹选择+拖拽递归。" }
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：没有办法上传文件夹来作为附件吗；实现文件夹选择+拖拽递归。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 4e5f2a5（文件夹选择 + 拖拽递归收集）。阶段 2/3（TEST-V10-020）会把文件夹上传改为真目录树，对应 e2e 用例届时同步改写。" }
       ]
     },
     {
@@ -579,11 +597,14 @@
       "category": "worklog-history-compiled-preview",
       "kind": "enhancement",
       "title": "历史记录默认折叠，复盘既往工作记录时看不到编译后的 md",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "dd7b198",
+      "verified_by": ["e2e/workbench.spec.mjs「history records provide an expand-all / collapse-all toggle (TEST-V09-011)」：点「全部展开」展开全部条目（含当天记录），再点收起全部收起。","tests/ui.test.mjs 断言 #historyExpandAll 接线与 historyCollapseAll 状态；TEST-V10-016 修掉「折不掉当前编辑记录」后本条一并满足。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
       "evidence": ["历史记录条目默认折叠(grid-template-rows:0fr)，除当天(active)记录外不展开，复盘过去日期记录时看不到编译后的内容。", "渲染管线正确：本地后端复现(标题/表格/加粗/图片/PDF链接)均编译为 HTML；对悬空附件引用以占位兜底、不抛错。"],
       "resolution": "历史记录区头部新增「全部展开/收起」记录开关(不影响整体区块折叠)，点击立即展开/收起全部条目并同步图标/title/aria；放大视图与单条展开/折叠均同步按钮状态。",
       "history": [
-        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：历史记录工作区不显示编译后的 md 文档；复现确认是默认折叠所致、并非渲染失败。" }
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：历史记录工作区不显示编译后的 md 文档；复现确认是默认折叠所致、并非渲染失败。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit dd7b198（历史记录「全部展开/收起」开关）；本条与 TEST-V10-016 同批验收。" }
       ]
     },
     {
@@ -1986,6 +2007,75 @@
       "history": [
         { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈文件夹无法同级重排、只有按钮可拖。" },
         { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2304844：整行拖拽 + 同级重排 + 落点高亮。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-019",
+      "severity": "P1",
+      "category": "attachment-tree-backend",
+      "kind": "enhancement",
+      "title": "附件无法用文件夹组织：缺少目录增删改、移动与安全写入协议",
+      "status": "open",
+      "evidence": [
+        "用户需求：像 Windows 资源管理器一样管理附件——新建/删除文件夹、把附件拖进子文件夹、重命名，并在附件区看到文件树。",
+        "现状：附件只有扁平存储（tasks/<taskId>/attachments/<id>--<name>），WorkspaceBackend 只有 list/put/read/save/rename/deleteAttachment，没有任何目录能力。",
+        "File System Access API 没有 move/rename：移动/改名只能「写新位置 → 校验 → 删旧位置 → 改元数据」，中间失败必须补偿，否则会留下重复文件或丢数据。",
+        "附件列表来自元数据（listAttachments 读 task.json，不扫盘），磁盘上的空目录没有任何附件引用它，因此空目录必须单独记录，否则刷新即消失。"
+      ],
+      "resolution": "分 6 阶段落地（docs/attachment-tree-plan-2026-09.md）。阶段 1 已完成：新增 src/attachment-tree.ts（路径归一化/逐层命名校验/层数 ≤4/Windows 保留名/父目录在前的排序），WorkspaceBackend 新增 listAttachmentFolders、createAttachmentFolder、renameAttachmentFolder、moveAttachment、deleteAttachmentFolder；TaskFile.schemaVersion 升到 3 并新增 attachmentFolders（空目录清单）；移动/改名/递归删除统一走安全写入协议，失败时回滚新建的目录或文件。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案（docs/attachment-tree-plan-2026-09.md，dfad8d3）：先做零 UI 风险的后端能力。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-020",
+      "severity": "P1",
+      "category": "attachment-tree-ui",
+      "kind": "enhancement",
+      "title": "附件区只有扁平列表，无法浏览与操作文件夹",
+      "status": "open",
+      "evidence": [
+        "附件面板是平铺的 .attachment-row 列表，没有目录行、面包屑与返回上级；用户看不到 attachmentFolders/meta.folder 表达的层级。",
+        "阶段 1 之前没有目录能力，界面也无从展示；需要把面板改为文件树，并补上拖拽移动、在当前目录新建文件夹、重命名、递归删除（非空目录二次确认）与移动进度。",
+        "现存的「上传文件夹自动打包 zip」（TEST-V09-015，已 superseded）与真目录树冲突：改为真目录后，对应的两条 e2e 用例与工具条文案都要同步改写。"
+      ],
+      "resolution": "待实施（阶段 2/3）。计划见 docs/attachment-tree-plan-2026-09.md 第 5 节；验收：嵌套附件正确成树、空目录可见、刷新后保持、拖入子目录后磁盘路径正确、递归删除后引用显示「已失效」占位、视觉基线重采。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：阶段 2/3 的界面与交互验收标准。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-021",
+      "severity": "P1",
+      "category": "attachment-markdown-reference-sync",
+      "kind": "enhancement",
+      "title": "重命名附件后 Markdown 链接文字不跟随，复盘时对不上号",
+      "status": "open",
+      "evidence": [
+        "引用语法是 id 制（[文字](attachment:<id>) / ![替代文字](attachment:<id>)）：移动或重命名不会断链，但括号前的文字是插入时捕获的旧文件名。",
+        "自动保存有 700ms 防抖：必须先 flush 编辑器 → 改文件名 → 回写引用 → 重载编辑器缓冲，否则旧文字会覆盖同步结果，表现为「有时同步成功、有时没有」。",
+        "扫描范围限定该任务的 descriptionMarkdown 与全部 workLogs，且必须复用 transformOutsideCodeFences，不能动代码块内的同名字符串。"
+      ],
+      "resolution": "待实施（阶段 4）。计划见 docs/attachment-tree-plan-2026-09.md 第 4 节；验收：改名后长期描述与历史记录里的文字同步、代码块内不动、编辑器缓冲不覆盖、冲突时报「文件名已改，N 处引用未同步」并可重试。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：重命名后的引用文字同步与并发顺序要求。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-022",
+      "severity": "P1",
+      "category": "attachment-tree-backup-merge",
+      "kind": "defect",
+      "title": "备份/合并会丢掉空目录与附件位置变化（attachmentHash 只比内容）",
+      "status": "open",
+      "evidence": [
+        "src/merge.ts 的 attachmentHash() 返回 contentHash ?? contentHash(value)，即只比较内容；改名/移动不改内容 → 合并分析判定 unchanged → 移动/改名结果在导入合并时丢失。",
+        "TaskFile 新增 attachmentFolders 后，ZIP 备份 manifest（BackupManifestV5/V6）与 WorkspaceSnapshot 都不携带空目录清单，导入后空目录消失。",
+        "备份 manifest 的附件条目已带 folder（{...meta, contentHash, path}），但合并指纹需要把 folder 与 name 一并纳入（内容 + 元数据双指纹）。"
+      ],
+      "resolution": "待实施（阶段 5）。计划见 docs/attachment-tree-plan-2026-09.md 第 6 节；验收：含 folder 与 attachmentFolders 的 ZIP 往返一致、移动/改名后的附件在合并中不再被判「无变化」。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：导入/导出与合并的兼容点。" }
       ]
     }
   ]
