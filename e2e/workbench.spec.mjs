@@ -917,6 +917,55 @@ test("attachment folders can be created, moved, renamed and recursively deleted 
   await expect(page.locator("#worklogHistory")).toContainText("已失效", { timeout: 20_000 });
 });
 
+test("renaming an attachment syncs markdown link text without touching code fences (TEST-V10-021)", async ({ page }) => {
+  const attachmentId = await page.evaluate(async () => {
+    const backend = globalThis.__workspaceBackendForTests;
+    const meta = await backend.putAttachment("task-1", new File(["图片内容"], "旧名.png", { type: "image/png" }));
+    const today = new Date().toISOString().slice(0, 10);
+    await backend.saveWorkLog({ taskId: "task-1", workDate: today, contentMarkdown: `记录里引用 [旧名.png](attachment:${meta.id})`, progressPercent: null });
+    const state = (await backend.loadWorkspace()).state;
+    const task = state.tasks.find((item) => item.id === "task-1");
+    await backend.saveTask({ ...task, descriptionMarkdown: `正文 ![旧名.png](attachment:${meta.id})\n\n\`\`\`md\n![旧名.png](attachment:${meta.id})\n\`\`\`\n` });
+    return meta.id;
+  });
+  await page.reload();
+  await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
+  // 先让工作记录编辑器处于「脏」状态：重命名必须先 flush，否则 700ms 自动保存会用旧文字覆盖同步结果。
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  await page.locator("#worklogEditor .markdown-source").fill(`记录里引用 [旧名.png](attachment:${attachmentId})\n后补的一行`);
+  await expect(page.locator("#worklogSaveStatus")).toHaveText("未保存");
+  // 改名：弹窗默认勾选「同时更新 Markdown 引用」，并实时预览新的链接文字。
+  await page.locator("#attachmentsTab").click();
+  const row = page.locator(".attachment-row").filter({ hasText: "旧名.png" });
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await row.getByRole("button", { name: /重命名附件/ }).click();
+  await expect(page.locator("#textPromptToggleField")).toBeVisible();
+  await expect(page.locator("#textPromptToggleLabel")).toContainText("2 处");
+  await expect(page.locator("#textPromptToggle")).toBeChecked();
+  await page.locator("#textPromptInput").fill("新名.png");
+  await expect(page.locator("#textPromptHint")).toContainText("新名.png");
+  await page.locator("#textPromptConfirm").click();
+  await expect(page.locator("#toast")).toContainText("同步 2 处引用");
+  // 过掉自动保存窗口：编辑器缓冲不得用旧文字覆盖同步结果。
+  await page.waitForTimeout(1_200);
+  const stored = await page.evaluate(async () => {
+    const backend = globalThis.__workspaceBackendForTests;
+    const state = (await backend.loadWorkspace()).state;
+    const records = await backend.listWorkLogs("task-1");
+    return { description: state.tasks.find((item) => item.id === "task-1").descriptionMarkdown, worklog: records[0].contentMarkdown };
+  });
+  expect((stored.worklog.match(/新名\.png/g) ?? []).length).toBe(1);
+  expect(stored.worklog).not.toContain("旧名.png");
+  expect(stored.worklog).toContain("后补的一行");
+  expect((stored.description.match(/新名\.png/g) ?? []).length).toBe(1);
+  expect(stored.description).toContain("```md\n![旧名.png](attachment:");
+  // 重新打开编辑器：缓冲区已从磁盘重载为新文字。
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor .markdown-source")).toHaveValue(/新名\.png/);
+});
+
 test("dragging an attachment onto a folder row moves it (TEST-V10-020)", async ({ page }) => {
   await page.evaluate(async () => {
     const backend = globalThis.__workspaceBackendForTests;

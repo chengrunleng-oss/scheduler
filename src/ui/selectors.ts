@@ -121,6 +121,10 @@ export interface Elements {
   textPromptTitle: HTMLElement;
   textPromptLabel: HTMLElement;
   textPromptInput: HTMLInputElement;
+  textPromptToggleField: HTMLElement;
+  textPromptToggle: HTMLInputElement;
+  textPromptToggleLabel: HTMLElement;
+  textPromptHint: HTMLElement;
   textPromptError: HTMLElement;
   textPromptConfirm: HTMLButtonElement;
   choiceDialog: HTMLDialogElement;
@@ -231,7 +235,7 @@ export function queryElements(): Elements {
     newWorklog: requiredElement("#newWorklog"), worklogUndo: requiredElement("#worklogUndo"), worklogUndoText: requiredElement("#worklogUndoText"), undoWorklogDelete: requiredElement("#undoWorklogDelete"),
     attachmentFile: requiredElement("#attachmentFile"), attachmentFolder: requiredElement("#attachmentFolder"), descriptionImportFile: requiredElement("#descriptionImportFile"), worklogImportFile: requiredElement("#worklogImportFile"), addAttachment: requiredElement("#addAttachment"), uploadFolder: requiredElement("#uploadFolder"), newAttachmentFolder: requiredElement("#newAttachmentFolder"), deleteSelectedAttachments: requiredElement("#deleteSelectedAttachments"), attachmentLoading: requiredElement("#attachmentLoading"), openTaskFolder: requiredElement("#openTaskFolder"), attachmentsPanel: requiredElement("#attachmentsPanel"), attachmentDropHint: requiredElement("#attachmentDropHint"), attachmentBreadcrumb: requiredElement("#attachmentBreadcrumb"), attachmentUp: requiredElement("#attachmentUp"), importDescription: requiredElement("#importDescription"), importWorklog: requiredElement("#importWorklog"), migrateEmbeddedImages: requiredElement("#migrateEmbeddedImages"),
     storageUsage: requiredElement("#storageUsage"), storageProgress: requiredElement("#storageProgress"), attachmentList: requiredElement("#attachmentList"), attachmentPreview: requiredElement("#attachmentPreview"),
-    textPromptDialog: requiredElement("#textPromptDialog"), textPromptForm: requiredElement("#textPromptForm"), textPromptTitle: requiredElement("#textPromptTitle"), textPromptLabel: requiredElement("#textPromptLabel"), textPromptInput: requiredElement("#textPromptInput"), textPromptError: requiredElement("#textPromptError"), textPromptConfirm: requiredElement("#textPromptConfirm"),
+    textPromptDialog: requiredElement("#textPromptDialog"), textPromptForm: requiredElement("#textPromptForm"), textPromptTitle: requiredElement("#textPromptTitle"), textPromptLabel: requiredElement("#textPromptLabel"), textPromptInput: requiredElement("#textPromptInput"), textPromptToggleField: requiredElement("#textPromptToggleField"), textPromptToggle: requiredElement("#textPromptToggle"), textPromptToggleLabel: requiredElement("#textPromptToggleLabel"), textPromptHint: requiredElement("#textPromptHint"), textPromptError: requiredElement("#textPromptError"), textPromptConfirm: requiredElement("#textPromptConfirm"),
     choiceDialog: requiredElement("#choiceDialog"), choiceForm: requiredElement("#choiceForm"), choiceTitle: requiredElement("#choiceTitle"), choiceLabel: requiredElement("#choiceLabel"), choiceSelect: requiredElement("#choiceSelect"),
     folderDialog: requiredElement("#folderDialog"), folderDialogForm: requiredElement("#folderDialogForm"), folderDialogTitle: requiredElement("#folderDialogTitle"),
     folderName: requiredElement("#folderName"), folderParent: requiredElement("#folderParent"), folderMoveDialog: requiredElement("#folderMoveDialog"), folderMoveForm: requiredElement("#folderMoveForm"), folderMoveName: requiredElement("#folderMoveName"), folderMoveParent: requiredElement("#folderMoveParent"), folderMovePosition: requiredElement("#folderMovePosition"), folderDeleteDialog: requiredElement("#folderDeleteDialog"),

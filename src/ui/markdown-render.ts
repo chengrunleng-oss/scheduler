@@ -2,6 +2,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import type { AttachmentMeta } from "../types.js";
 import type { WorkspaceBackend } from "../workspace-backend.js";
+import { transformOutsideCodeFences } from "./markdown-fences.js";
 
 // Markdown 渲染层：marked 解析 + DOMPurify 消毒 + attachment: 引用解析。
 // attachment: 引用在进入 marked 之前先改写为带 data-* 标记的占位 HTML（原样
@@ -123,10 +124,8 @@ export function prepareAttachmentReferences(markdown: string): string {
     }));
 }
 
-function transformOutsideCodeFences(markdown: string, transform: (text: string) => string): string {
-  const segments = markdown.split(/^```/gm);
-  return segments.map((segment, index) => (index % 2 === 1 ? segment : transform(segment))).join("```");
-}
+// TEST-V10-021：附件引用的「跳过围栏代码块」切分同时供重命名同步使用，避免改到代码块里的示例。
+export { transformOutsideCodeFences } from "./markdown-fences.js";
 
 export function attachmentImageMarkdown(name: string, id: string): string {
   return `![${name}](attachment:${id})`;

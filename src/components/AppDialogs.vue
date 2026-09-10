@@ -31,7 +31,7 @@
 
   <dialog id="rescheduleDialog" class="modal"><form id="rescheduleForm" class="modal-card stack"><div class="modal-head"><h2>重新安排截止日期</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><div class="preset-grid" role="group" aria-label="日期快捷选项"><button class="button secondary" type="button" data-reschedule-days="1">明天</button><button class="button secondary" type="button" data-reschedule-days="3">3 天后</button><button class="button secondary" type="button" data-reschedule-days="7">7 天后</button></div><label class="field"><span>新日期</span><input id="rescheduleDate" type="date" required /></label><label class="field"><span>原因</span><input id="rescheduleReason" type="text" maxlength="120" placeholder="可选" /></label><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" type="submit">确认改期</button></div></form></dialog>
 
-  <dialog id="textPromptDialog" class="modal"><form id="textPromptForm" class="modal-card stack"><div class="modal-head"><h2 id="textPromptTitle">输入名称</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><label class="field"><span id="textPromptLabel">名称</span><input id="textPromptInput" type="text" maxlength="160" required /></label><p id="textPromptError" class="prompt-error" role="alert" hidden></p><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" id="textPromptConfirm" type="submit">确定</button></div></form></dialog>
+  <dialog id="textPromptDialog" class="modal"><form id="textPromptForm" class="modal-card stack"><div class="modal-head"><h2 id="textPromptTitle">输入名称</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><label class="field"><span id="textPromptLabel">名称</span><input id="textPromptInput" type="text" maxlength="160" required /></label><label class="prompt-toggle" id="textPromptToggleField" hidden><input id="textPromptToggle" type="checkbox" /><span id="textPromptToggleLabel"></span></label><p id="textPromptHint" class="field-note" hidden></p><p id="textPromptError" class="prompt-error" role="alert" hidden></p><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" id="textPromptConfirm" type="submit">确定</button></div></form></dialog>
 
   <dialog id="choiceDialog" class="modal"><form id="choiceForm" class="modal-card stack"><div class="modal-head"><h2 id="choiceTitle">选择目标</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><label class="field"><span id="choiceLabel">目标</span><select id="choiceSelect"></select></label><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" type="submit">确定</button></div></form></dialog>
 
@@ -63,6 +63,10 @@
 /* TEST-V10-020：通用输入/选择弹窗（新建与重命名附件文件夹、移动附件）。 */
 .prompt-error { margin: 0; color: var(--danger); font-size: 12px; }
 .prompt-error[hidden] { display: none; }
+/* TEST-V10-021：重命名附件时的「同时更新 Markdown 引用」开关。 */
+.prompt-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.prompt-toggle[hidden] { display: none; }
+.prompt-toggle input { width: 16px; height: 16px; accent-color: var(--teal); }
 
 /* TEST-V10-008：快捷键帮助弹窗。 */
 .shortcut-list { display: grid; gap: 9px; margin: 0; }

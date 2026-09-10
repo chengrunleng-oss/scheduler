@@ -10,6 +10,18 @@ export interface PromptTextOptions {
   confirmText?: string;
   // 返回错误文案则不关闭弹窗、把错误显示在输入框下方；返回 null 表示通过。
   validate?: (value: string) => string | null;
+  // TEST-V10-021：可选附加开关（如「同时更新 Markdown 引用（N 处）」），勾选结果随输入一起返回。
+  toggle?: {
+    label: string;
+    checked?: boolean;
+    // 随输入实时更新的说明文字（例如预览引用文字会改成什么）。
+    describe?: (value: string) => string;
+  };
+}
+
+export interface PromptTextResult {
+  value: string;
+  toggle: boolean;
 }
 
 export interface ChoiceOption {
@@ -31,7 +43,7 @@ export interface Dialogs {
   confirm(title: string, message: string): Promise<boolean>;
   chooseWorkspaceSetup(directoryName: string): Promise<"import" | "empty" | null>;
   // TEST-V10-020：通用文本输入与单选项弹窗（附件文件夹新建/重命名、移动附件与目录）。
-  promptText(options: PromptTextOptions): Promise<string | null>;
+  promptText(options: PromptTextOptions): Promise<PromptTextResult | null>;
   chooseOption(options: ChooseOptionOptions): Promise<string | null>;
   // TEST-V10-008：快捷键帮助（只读展示，关闭由 data-close-dialog 统一处理）。
   showShortcuts(): void;
@@ -220,6 +232,17 @@ export function createDialogs(els: Elements): Dialogs {
       els.textPromptConfirm.textContent = options.confirmText ?? "确定";
       els.textPromptError.hidden = true;
       els.textPromptError.textContent = "";
+      const toggleOption = options.toggle;
+      els.textPromptToggleField.hidden = !toggleOption;
+      els.textPromptToggle.checked = toggleOption?.checked ?? false;
+      els.textPromptToggleLabel.textContent = toggleOption?.label ?? "";
+      const refreshHint = () => {
+        const hint = toggleOption?.describe?.(els.textPromptInput.value.trim()) ?? "";
+        els.textPromptHint.textContent = hint;
+        els.textPromptHint.hidden = !hint;
+      };
+      refreshHint();
+      els.textPromptInput.addEventListener("input", refreshHint);
 
       return new Promise((resolve) => {
         const onSubmit = (event: SubmitEvent) => {
@@ -232,9 +255,10 @@ export function createDialogs(els: Elements): Dialogs {
             els.textPromptInput.focus();
             return;
           }
+          const toggle = !els.textPromptToggleField.hidden && els.textPromptToggle.checked;
           cleanup();
           closeDialog(els.textPromptDialog);
-          resolve(value);
+          resolve({ value, toggle });
         };
         const onClose = () => {
           cleanup();
@@ -243,6 +267,7 @@ export function createDialogs(els: Elements): Dialogs {
         const cleanup = () => {
           els.textPromptForm.removeEventListener("submit", onSubmit);
           els.textPromptDialog.removeEventListener("close", onClose);
+          els.textPromptInput.removeEventListener("input", refreshHint);
         };
 
         els.textPromptForm.addEventListener("submit", onSubmit);

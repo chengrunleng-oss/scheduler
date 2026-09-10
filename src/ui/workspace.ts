@@ -22,6 +22,7 @@ import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/
 import { icon } from "./icons.js";
 import { createMarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor.js";
 import { attachmentImageMarkdown, attachmentLinkMarkdown, createMarkdownRenderer, renderPlainMarkdown, type MarkdownRenderer } from "./markdown-render.js";
+import { countAttachmentReferences, replaceAttachmentReferenceText } from "./attachment-references.js";
 import { isLightboxOpen } from "./lightbox.js";
 import { ZOOM_DOC_WIDTH_DEFAULT, clampZoomDocWidth, zoomDocWidthFromPointer } from "../workspace-size.js";
 import { exportHtmlAsPdf } from "./pdf-export.js";
@@ -1305,13 +1306,14 @@ export function createWorkspaceController(
     if (!task) return;
     const parent = attachmentFolderPath;
     const { folders } = await loadAttachmentLibrary(task.id);
-    const name = await dialogs.promptText({
+    const prompt = await dialogs.promptText({
       title: parent ? `在“${parent}”中新建文件夹` : "新建附件文件夹",
       label: "文件夹名称",
       confirmText: "创建",
       validate: (value) => attachmentFolderNameProblem(folders, parent, value),
     });
-    if (!name) return;
+    if (!prompt) return;
+    const name = prompt.value;
     try {
       const created = await backend.createAttachmentFolder(task.id, joinAttachmentFolderPath(parent, name));
       invalidateAttachmentCache();
@@ -1327,14 +1329,15 @@ export function createWorkspaceController(
     if (!task) return;
     const { folders } = await loadAttachmentLibrary(task.id);
     const parent = parentAttachmentFolderPath(path);
-    const name = await dialogs.promptText({
+    const prompt = await dialogs.promptText({
       title: `重命名文件夹“${attachmentFolderName(path)}”`,
       label: "文件夹名称",
       value: attachmentFolderName(path),
       confirmText: "保存",
       validate: (value) => attachmentFolderNameProblem(folders.filter((folder) => folder !== path), parent, value),
     });
-    if (!name) return;
+    if (!prompt) return;
+    const name = prompt.value;
     try {
       const target = await backend.renameAttachmentFolder(task.id, path, name);
       attachmentFolderPath = replaceAttachmentFolderPrefix(attachmentFolderPath, path, target);
@@ -1368,25 +1371,113 @@ export function createWorkspaceController(
     }
   }
 
+  // TEST-V10-021：重命名附件后同步 Markdown 链接文字（id 不变，引用不断）。
+  // 扫描范围限定该任务的长期描述 + 全部工作记录；围栏代码块内不动。
+  async function countAttachmentReferencesInTask(taskId: string, attachmentId: string): Promise<{ total: number; description: number }> {
+    const task = currentTask();
+    let total = task && task.id === taskId ? countAttachmentReferences(task.descriptionMarkdown, attachmentId) : 0;
+    const description = total;
+    for (const record of await backend.listWorkLogs(taskId)) {
+      total += countAttachmentReferences(record.contentMarkdown, attachmentId);
+    }
+    return { total, description };
+  }
+
+  async function syncAttachmentReferences(taskId: string, attachmentId: string, nextLabel: string): Promise<{ synced: number; failed: number; error: string }> {
+    let synced = 0;
+    let failed = 0;
+    let error = "";
+    const task = currentTask();
+    if (task && task.id === taskId) {
+      const result = replaceAttachmentReferenceText(task.descriptionMarkdown, attachmentId, nextLabel);
+      if (result.replaced) {
+        try {
+          await backend.saveDescription(taskId, result.text);
+          store.dispatch({ type: "set-task-description", id: taskId, descriptionMarkdown: result.text });
+          synced += result.replaced;
+        } catch (failure) {
+          failed += result.replaced;
+          error ||= attachmentErrorMessage(failure, "长期描述写入失败。");
+        }
+      }
+    }
+    for (const record of await backend.listWorkLogs(taskId)) {
+      const result = replaceAttachmentReferenceText(record.contentMarkdown, attachmentId, nextLabel);
+      if (!result.replaced) continue;
+      try {
+        await backend.saveWorkLog({
+          id: record.id,
+          taskId: record.taskId,
+          workDate: record.workDate,
+          contentMarkdown: result.text,
+          progressPercent: record.progressPercent,
+          conflictOrigin: record.conflictOrigin,
+        });
+        synced += result.replaced;
+      } catch (failure) {
+        failed += result.replaced;
+        error ||= attachmentErrorMessage(failure, "工作记录写入失败。");
+      }
+    }
+    return { synced, failed, error };
+  }
+
   async function renameAttachmentWithDialog(meta: AttachmentMeta): Promise<void> {
     const task = requireEditableTask();
     if (!task) return;
-    const name = await dialogs.promptText({
+    const references = await countAttachmentReferencesInTask(task.id, meta.id);
+    const result = await dialogs.promptText({
       title: "重命名附件",
       label: "文件名",
       value: meta.name,
       confirmText: "保存",
       validate: (value) => (value ? null : "文件名不能为空。"),
+      ...(references.total
+        ? {
+            toggle: {
+              label: `同时更新 Markdown 引用（${references.total} 处${references.description ? `，其中长期描述 ${references.description} 处` : ""}）`,
+              checked: true,
+              describe: (value: string) => (value && value !== meta.name
+                ? `引用文字将改为“${value}”；附件标识不变，代码块内的示例不受影响。`
+                : "只有改名后才会同步引用文字。"),
+            },
+          }
+        : {}),
     });
-    if (!name || name === meta.name) return;
+    if (!result) return;
+    const nextName = result.value;
+    if (!nextName || nextName === meta.name) return;
+    // 顺序要求：先 flush 编辑器（否则 700ms 自动保存会用旧文字覆盖同步结果）→ 改文件名 → 回写引用 → 重载编辑器缓冲。
+    const flushed = (await saveDescription()) && (await saveWorklog());
+    if (!flushed) {
+      dialogs.toast("编辑器内容尚未保存成功，已取消重命名。");
+      return;
+    }
     try {
-      await backend.renameAttachment(meta.id, name);
-      invalidateAttachmentCache();
-      await renderAttachments();
-      // TEST-V10-021（待实施）：重命名后 Markdown 里的引用文字同步在阶段 4 完成。
+      await backend.renameAttachment(meta.id, nextName);
     } catch (error) {
       dialogs.toast(attachmentErrorMessage(error, "附件重命名失败。"));
+      return;
     }
+    let synced = 0;
+    let failed = 0;
+    if (result.toggle) {
+      const outcome = await syncAttachmentReferences(task.id, meta.id, nextName);
+      synced = outcome.synced;
+      failed = outcome.failed;
+      if (failed && await dialogs.confirm("引用未同步", `文件名已改，但 ${failed} 处引用未同步（${outcome.error}）。现在重试同步吗？`)) {
+        const retry = await syncAttachmentReferences(task.id, meta.id, nextName);
+        synced += retry.synced;
+        failed = retry.failed;
+      }
+    }
+    invalidateAttachmentCache();
+    await destroyEditors();
+    await renderAttachments();
+    if (activeTab === "worklog") await mountEditors();
+    if (failed) dialogs.toast(`文件名已改，仍有 ${failed} 处引用未同步，请重新保存编辑器内容后再试。`);
+    else if (synced) dialogs.toast(`已重命名为“${nextName}”，并同步 ${synced} 处引用。`);
+    else dialogs.toast(`已重命名为“${nextName}”。`);
   }
 
   // 拖拽与「移动到…」共用的落点逻辑：文件只改位置，目录整棵搬到目标上级。
