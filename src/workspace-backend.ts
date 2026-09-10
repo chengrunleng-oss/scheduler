@@ -104,6 +104,15 @@ export interface WorkspaceBackend {
   saveAttachment(id: string, content: Blob): Promise<void>;
   renameAttachment(id: string, name: string): Promise<void>;
   deleteAttachment(id: string): Promise<void>;
+  // TEST-V10-019：附件文件树能力。File System Access API 没有 move/rename，实现统一走
+  // “写入新位置并校验 → 删除旧位置 → 改元数据”，任一步失败都回滚新文件并保留原状。
+  // 目录路径为 "/" 分隔的相对路径，"" 表示根目录；层数上限见 ATTACHMENT_FOLDER_MAX_DEPTH。
+  listAttachmentFolders(taskId: string): Promise<string[]>;
+  createAttachmentFolder(taskId: string, path: string): Promise<string>;
+  renameAttachmentFolder(taskId: string, path: string, name: string): Promise<string>;
+  moveAttachment(id: string, targetFolder: string): Promise<void>;
+  // 递归删除目录及其下全部附件，返回被删除的附件 id（供引用同步与提示使用）。
+  deleteAttachmentFolder(taskId: string, path: string): Promise<string[]>;
   saveConflictCopy(target: WorkspaceConflictTarget, content: Blob): Promise<string>;
   estimateStorage(): Promise<StorageEstimate>;
   // TEST-V08-020：可选能力，用系统文件选择器定位到任务目录（纯 Web 无法直接呼出资源管理器）。

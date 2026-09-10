@@ -1,4 +1,13 @@
 import { createEmptyState, createId, getFolderDepth, hydrateState, normalizeDate } from "./domain.js";
+import {
+  assertAttachmentFolderPath,
+  isAttachmentFolderAncestor,
+  joinAttachmentFolderPath,
+  listAttachmentFolderPaths,
+  parentAttachmentFolderPath,
+  replaceAttachmentFolderPrefix,
+  splitAttachmentFolderPath,
+} from "./attachment-tree.js";
 import type { AppState, AttachmentMeta, Folder, Preferences, Task, WorkLog } from "./types.js";
 import {
   MAX_ATTACHMENT_BYTES,
@@ -56,12 +65,15 @@ interface WorkspaceIndexFile {
 
 interface TaskFile {
   format: "task-workbench-task";
-  schemaVersion: 1 | 2;
+  schemaVersion: 1 | 2 | 3;
   revision: number;
   updatedAt: number;
   task: Omit<Task, "descriptionMarkdown">;
   workLogs: Array<Omit<WorkLog, "contentMarkdown">>;
   attachments: AttachmentMeta[];
+  // TEST-V10-019：空目录清单。附件列表来自元数据而非扫盘，磁盘上的空目录没人引用，
+  // 不记录就会“新建后刷新即消失”；schemaVersion 3 起写入，缺失按空数组处理（向后兼容）。
+  attachmentFolders?: string[];
   contentHashes?: {
     description?: string;
     workLogs: Record<string, string>;
@@ -523,6 +535,158 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     });
   }
 
+  // TEST-V10-019：附件文件树能力。路径规则与目录层数由 attachment-tree.ts 统一校验；
+  // 所有写操作都在 enqueueWrite 串行队列内，并遵守“写新位置 → 校验 → 删旧位置 → 改元数据”的顺序。
+  async listAttachmentFolders(taskId: string): Promise<string[]> {
+    const taskDirectory = await this.getTaskDirectory(taskId);
+    const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+    return listAttachmentFolderPaths(taskFile.attachmentFolders, taskFile.attachments);
+  }
+
+  async createAttachmentFolder(taskId: string, path: string): Promise<string> {
+    const normalized = assertAttachmentFolderPath(path);
+    if (!normalized) throw new Error("文件夹名称不能为空。");
+    return this.enqueueWrite(async () => {
+      const taskDirectory = await this.getTaskDirectory(taskId);
+      const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+      this.assertTaskRevision(taskFile);
+      const folders = listAttachmentFolderPaths(taskFile.attachmentFolders, taskFile.attachments);
+      if (folders.includes(normalized)) throw new Error(`文件夹“${normalized}”已存在。`);
+      const parent = parentAttachmentFolderPath(normalized);
+      if (parent && !folders.includes(parent)) throw new Error(`上级文件夹“${parent}”不存在。`);
+      const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
+      const created = await ensureAttachmentDirectory(attachments, normalized);
+      try {
+        taskFile.attachmentFolders = [...folders, normalized];
+        await this.writeTaskFile(taskDirectory, taskFile);
+      } catch (error) {
+        if (created.createdPath) await removeAttachmentDirectoryPath(attachments, created.createdPath).catch(() => undefined);
+        throw error;
+      }
+      return normalized;
+    });
+  }
+
+  async renameAttachmentFolder(taskId: string, path: string, name: string): Promise<string> {
+    const source = assertAttachmentFolderPath(path);
+    if (!source) throw new Error("不能重命名根目录。");
+    const target = joinAttachmentFolderPath(parentAttachmentFolderPath(source), name);
+    if (target === source) return source;
+    return this.enqueueWrite(async () => {
+      const taskDirectory = await this.getTaskDirectory(taskId);
+      const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+      this.assertTaskRevision(taskFile);
+      const folders = listAttachmentFolderPaths(taskFile.attachmentFolders, taskFile.attachments);
+      if (!folders.includes(source)) throw new Error(`文件夹“${source}”不存在。`);
+      if (folders.includes(target)) throw new Error(`文件夹“${target}”已存在。`);
+      const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
+      const sourceDirectory = await findAttachmentDirectory(attachments, source);
+      if (!sourceDirectory) throw new Error(`磁盘上找不到文件夹“${source}”。`);
+      const created = await ensureAttachmentDirectory(attachments, target);
+      try {
+        await copyDirectory(sourceDirectory, created.directory);
+      } catch (error) {
+        if (created.createdPath) await removeAttachmentDirectoryPath(attachments, created.createdPath).catch(() => undefined);
+        throw new Error(`文件夹“${source}”改名失败：${errorMessage(error)}`);
+      }
+      try {
+        taskFile.attachments = taskFile.attachments.map((meta) => {
+          const next = replaceAttachmentFolderPrefix(meta.folder, source, target);
+          if (next === (meta.folder ?? "")) return meta;
+          const moved = { ...meta };
+          if (next) moved.folder = next;
+          else delete moved.folder;
+          return moved;
+        });
+        taskFile.attachmentFolders = listAttachmentFolderPaths(taskFile.attachmentFolders, []).map((folder) =>
+          replaceAttachmentFolderPrefix(folder, source, target));
+        await this.writeTaskFile(taskDirectory, taskFile);
+      } catch (error) {
+        if (created.createdPath) await removeAttachmentDirectoryPath(attachments, created.createdPath).catch(() => undefined);
+        throw error;
+      }
+      try {
+        await removeAttachmentDirectoryPath(attachments, source);
+      } catch (error) {
+        throw new Error(`文件夹已改名为“${target}”，但旧目录“${source}”未能删除：${errorMessage(error)}`);
+      }
+      return target;
+    });
+  }
+
+  async moveAttachment(id: string, targetFolder: string): Promise<void> {
+    const target = assertAttachmentFolderPath(targetFolder);
+    const located = await this.findAttachment(id);
+    if (!located) throw new Error("找不到要移动的附件。");
+    if ((located.meta.folder ?? "") === target) return;
+    await this.enqueueWrite(async () => {
+      const attachments = await located.taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
+      this.assertTaskRevision(located.taskFile);
+      const folders = listAttachmentFolderPaths(located.taskFile.attachmentFolders, located.taskFile.attachments);
+      if (target && !folders.includes(target)) throw new Error(`目标文件夹“${target}”不存在。`);
+      await this.assertAttachmentUnchanged(attachments, located.meta, located.taskFile);
+      const fileName = attachmentFileName(located.meta);
+      const sourceDirectory = await findAttachmentDirectory(attachments, located.meta.folder);
+      if (!sourceDirectory) throw new Error(`磁盘上找不到附件所在目录“${located.meta.folder ?? ""}”。`);
+      const targetDirectory = target
+        ? await findAttachmentDirectory(attachments, target)
+        : attachments;
+      if (!targetDirectory) throw new Error(`磁盘上找不到目标文件夹“${target}”。`);
+      const blob = await (await sourceDirectory.getFileHandle(fileName)).getFile();
+      // File System Access API 的 File 是“活”引用：源文件被删除后再读 arrayBuffer 会抛 NotFoundError，
+      // 因此必须在删除旧位置之前算完哈希（内容是否被外部改动已由 assertAttachmentUnchanged 校验过）。
+      const hash = await hashBlob(blob);
+      await writeVerifiedBlob(targetDirectory, fileName, blob);
+      try {
+        await removeIfExists(sourceDirectory, fileName);
+      } catch (error) {
+        await removeIfExists(targetDirectory, fileName).catch(() => undefined);
+        throw new Error(`附件“${located.meta.name}”移动失败：${errorMessage(error)}`);
+      }
+      ensureContentHashes(located.taskFile).attachments[id] = hash;
+      this.expectedContentHashes.set(attachmentHashKey(id), hash);
+      located.taskFile.attachments = located.taskFile.attachments.map((meta) => {
+        if (meta.id !== id) return meta;
+        const moved = { ...meta, contentHash: hash };
+        if (target) moved.folder = target;
+        else delete moved.folder;
+        return moved;
+      });
+      await this.writeTaskFile(located.taskDirectory, located.taskFile);
+    });
+  }
+
+  async deleteAttachmentFolder(taskId: string, path: string): Promise<string[]> {
+    const target = assertAttachmentFolderPath(path);
+    if (!target) throw new Error("不能删除根目录。");
+    return this.enqueueWrite(async () => {
+      const taskDirectory = await this.getTaskDirectory(taskId);
+      const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+      this.assertTaskRevision(taskFile);
+      const folders = listAttachmentFolderPaths(taskFile.attachmentFolders, taskFile.attachments);
+      if (!folders.includes(target)) throw new Error(`文件夹“${target}”不存在。`);
+      const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
+      const doomed = taskFile.attachments.filter((meta) => isAttachmentFolderAncestor(target, meta.folder));
+      for (const meta of doomed) await this.assertAttachmentUnchanged(attachments, meta, taskFile);
+      await removeAttachmentDirectoryPath(attachments, target).catch((error: unknown) => {
+        if (!isNotFound(error)) throw error;
+      });
+      const doomedIds = new Set(doomed.map((meta) => meta.id));
+      const remaining = taskFile.attachments.filter((meta) => !doomedIds.has(meta.id));
+      taskFile.attachments = remaining;
+      taskFile.attachmentFolders = listAttachmentFolderPaths(taskFile.attachmentFolders, remaining)
+        .filter((folder) => !isAttachmentFolderAncestor(target, folder));
+      const hashes = ensureContentHashes(taskFile);
+      for (const meta of doomed) {
+        delete hashes.attachments[meta.id];
+        this.expectedContentHashes.delete(attachmentHashKey(meta.id));
+      }
+      await this.writeTaskFile(taskDirectory, taskFile);
+      for (const meta of doomed) await this.updateDeletionTombstone("attachment", meta.id, true);
+      return [...doomedIds];
+    });
+  }
+
   async saveConflictCopy(target: WorkspaceConflictTarget, content: Blob): Promise<string> {
     if (content.size > MAX_ATTACHMENT_BYTES) throw new Error("冲突副本不能超过 20 MB。");
     return this.enqueueWrite(async () => {
@@ -637,6 +801,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
         await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
         taskFile.workLogs = [];
         taskFile.attachments = [];
+        taskFile.attachmentFolders = [];
         const descriptionHash = taskFile.contentHashes?.description;
         taskFile.contentHashes = { workLogs: {}, attachments: {} };
         if (descriptionHash) taskFile.contentHashes.description = descriptionHash;
@@ -725,12 +890,13 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     }
     const taskFile: TaskFile = {
       format: "task-workbench-task",
-      schemaVersion: 2,
+      schemaVersion: 3,
       revision: (existing?.revision ?? 0) + 1,
       updatedAt: Date.now(),
       task: taskMeta,
       workLogs: existing?.workLogs ?? [],
       attachments: existing?.attachments ?? [],
+      attachmentFolders: existing?.attachmentFolders ?? [],
       contentHashes: ensureContentHashes(existing),
     };
     const normalizedDescription = normalizeMarkdown(descriptionMarkdown);
@@ -745,7 +911,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
 
   private async writeTaskFile(taskDirectory: FileSystemDirectoryHandle, taskFile: TaskFile): Promise<void> {
     this.assertTaskRevision(taskFile);
-    taskFile.schemaVersion = 2;
+    taskFile.schemaVersion = 3;
     taskFile.revision += 1;
     taskFile.updatedAt = Date.now();
     await writeVerifiedText(taskDirectory, TASK_FILE, JSON.stringify(taskFile, null, 2));
@@ -985,7 +1151,7 @@ function validateWorkspaceIndex(value: WorkspaceIndexFile): void {
 }
 
 function validateTaskFile(value: TaskFile, taskId: string): void {
-  if (value.format !== "task-workbench-task" || ![1, 2].includes(value.schemaVersion) || value.task?.id !== taskId || !Array.isArray(value.workLogs) || !Array.isArray(value.attachments)) {
+  if (value.format !== "task-workbench-task" || ![1, 2, 3].includes(value.schemaVersion) || value.task?.id !== taskId || !Array.isArray(value.workLogs) || !Array.isArray(value.attachments) || (value.attachmentFolders !== undefined && !Array.isArray(value.attachmentFolders))) {
     throw new Error(`任务 ${taskId} 的 task.json 无效。`);
   }
 }
@@ -1187,6 +1353,49 @@ async function attachmentDirectory(base: FileSystemDirectoryHandle, folder: stri
     dir = await dir.getDirectoryHandle(part, { create: true });
   }
   return dir;
+}
+
+// TEST-V10-019：非创建式定位，找不到返回 null（用于“目标必须已存在”的移动/校验）。
+async function findAttachmentDirectory(base: FileSystemDirectoryHandle, folder: string | undefined): Promise<FileSystemDirectoryHandle | null> {
+  let dir = base;
+  for (const part of splitAttachmentFolderPath(folder)) {
+    try {
+      dir = await dir.getDirectoryHandle(part);
+    } catch (error) {
+      if (isNotFound(error)) return null;
+      throw error;
+    }
+  }
+  return dir;
+}
+
+// TEST-V10-019：逐层创建并记录“本次新建的第一个目录路径”，失败时按它整体回滚，不会误删已存在的目录。
+async function ensureAttachmentDirectory(
+  base: FileSystemDirectoryHandle,
+  folder: string,
+): Promise<{ directory: FileSystemDirectoryHandle; createdPath: string | null }> {
+  const parts = splitAttachmentFolderPath(folder);
+  let directory = base;
+  let createdPath: string | null = null;
+  for (const [index, part] of parts.entries()) {
+    try {
+      directory = await directory.getDirectoryHandle(part);
+    } catch (error) {
+      if (!isNotFound(error)) throw error;
+      createdPath ??= parts.slice(0, index + 1).join("/");
+      directory = await directory.getDirectoryHandle(part, { create: true });
+    }
+  }
+  return { directory, createdPath };
+}
+
+async function removeAttachmentDirectoryPath(base: FileSystemDirectoryHandle, path: string): Promise<void> {
+  const parts = splitAttachmentFolderPath(path);
+  const last = parts[parts.length - 1];
+  if (!last) return;
+  let directory = base;
+  for (const part of parts.slice(0, -1)) directory = await directory.getDirectoryHandle(part);
+  await removeIfExists(directory, last, true);
 }
 
 function attachmentFileName(meta: AttachmentMeta): string {

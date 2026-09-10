@@ -197,6 +197,27 @@ export class LegacyBrowserImportReader implements WorkspaceBackend {
     throw new Error("浏览器存储不需要创建本地文件冲突副本。");
   }
 
+  // TEST-V10-019：旧浏览器存储只有扁平附件，没有真实目录，不支持附件文件树管理。
+  async listAttachmentFolders(_taskId: string): Promise<string[]> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  }
+
+  async createAttachmentFolder(_taskId: string, _path: string): Promise<string> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  }
+
+  async renameAttachmentFolder(_taskId: string, _path: string, _name: string): Promise<string> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  }
+
+  async moveAttachment(_id: string, _targetFolder: string): Promise<void> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  }
+
+  async deleteAttachmentFolder(_taskId: string, _path: string): Promise<string[]> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  }
+
   async estimateStorage(): Promise<StorageEstimate> {
     const estimate = await navigator.storage?.estimate?.();
     if (estimate) return { usage: estimate.usage ?? 0, quota: estimate.quota ?? 0 };

@@ -28,6 +28,11 @@ export class UnavailableWorkspaceBackend implements WorkspaceBackend {
   async saveAttachment(_id: string, _content: Blob): Promise<void> { this.fail(); }
   async renameAttachment(_id: string, _name: string): Promise<void> { this.fail(); }
   async deleteAttachment(_id: string): Promise<void> { this.fail(); }
+  async listAttachmentFolders(_taskId: string): Promise<string[]> { this.fail(); }
+  async createAttachmentFolder(_taskId: string, _path: string): Promise<string> { this.fail(); }
+  async renameAttachmentFolder(_taskId: string, _path: string, _name: string): Promise<string> { this.fail(); }
+  async moveAttachment(_id: string, _targetFolder: string): Promise<void> { this.fail(); }
+  async deleteAttachmentFolder(_taskId: string, _path: string): Promise<string[]> { this.fail(); }
   async saveConflictCopy(_target: WorkspaceConflictTarget, _content: Blob): Promise<string> { this.fail(); }
   async estimateStorage(): Promise<StorageEstimate> { this.fail(); }
   async exportSnapshot(): Promise<WorkspaceSnapshot> {

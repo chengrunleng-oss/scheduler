@@ -2054,6 +2054,10 @@ test("markdown source/preview splitter drags in the zoom view and persists (TEST
   expect(ratio).not.toBe("50.0%");
 
   // 比例持久化：刷新后重新打开编辑器仍是拖过的比例。
+  // 偏好是异步写进 workspace.json 的，刷新前必须等到保存完成，否则会读回默认 50%（此前偶发失败）。
+  await page.waitForFunction(() => document.documentElement.dataset.workspaceSaveState === "saved");
+  const mirrored = await page.evaluate(() => JSON.parse(localStorage.getItem("task-workbench-preferences-v1") ?? "{}").markdownSplitRatio);
+  expect(mirrored).toBeCloseTo(Number.parseFloat(ratio) / 100, 3);
   await page.reload();
   await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
