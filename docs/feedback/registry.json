@@ -492,6 +492,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "用户改进建议（SchedulerSaveTest·本软件优化建议栏）阶段1：#1/#4a/#4b/#6②/#8 实现并登记关闭；npm run verify 全绿。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-10",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "a5d1802",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "附件文件树阶段 0+1：收口 TEST-V09-011~018（TEST-V09-015 按 superseded 关闭）并登记 TEST-V10-019~022 及验收标准；阶段 1 后端能力（目录增删改、移动、递归删除、安全写入协议、空目录持久化）完成并关闭 TEST-V10-019，npm run verify 全绿（node 103 项、Playwright 104 项）；TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2015,7 +2025,9 @@
       "category": "attachment-tree-backend",
       "kind": "enhancement",
       "title": "附件无法用文件夹组织：缺少目录增删改、移动与安全写入协议",
-      "status": "open",
+      "status": "fixed",
+      "fix_commit": "a5d1802",
+      "verified_by": ["tests/attachment-tree.test.mjs 9 项纯逻辑用例：路径归一化、上级路径、命名规则（空/点/非法字符/结尾点与空格/Windows 保留名/长度）、层数 ≤4、join、祖先判定、前缀重写、目录清单与排序。","e2e/local-directory-backend.spec.mjs 新增 5 项：创建规则与空目录持久化（重开工作区后空目录仍在，task.json schemaVersion=3）、移动后内容与哈希一致且磁盘位置正确、目录改名重写子孙 folder 并删除旧目录、递归删除文件与元数据并写墓碑、改名与移动失败时回滚且内容不丢。","2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 103 项、check:dist、Playwright e2e 104 项。"],
       "evidence": [
         "用户需求：像 Windows 资源管理器一样管理附件——新建/删除文件夹、把附件拖进子文件夹、重命名，并在附件区看到文件树。",
         "现状：附件只有扁平存储（tasks/<taskId>/attachments/<id>--<name>），WorkspaceBackend 只有 list/put/read/save/rename/deleteAttachment，没有任何目录能力。",
@@ -2024,7 +2036,8 @@
       ],
       "resolution": "分 6 阶段落地（docs/attachment-tree-plan-2026-09.md）。阶段 1 已完成：新增 src/attachment-tree.ts（路径归一化/逐层命名校验/层数 ≤4/Windows 保留名/父目录在前的排序），WorkspaceBackend 新增 listAttachmentFolders、createAttachmentFolder、renameAttachmentFolder、moveAttachment、deleteAttachmentFolder；TaskFile.schemaVersion 升到 3 并新增 attachmentFolders（空目录清单）；移动/改名/递归删除统一走安全写入协议，失败时回滚新建的目录或文件。",
       "history": [
-        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案（docs/attachment-tree-plan-2026-09.md，dfad8d3）：先做零 UI 风险的后端能力。" }
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案（docs/attachment-tree-plan-2026-09.md，dfad8d3）：先做零 UI 风险的后端能力。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit a5d1802（src/attachment-tree.ts + 后端 5 个方法 + TaskFile.attachmentFolders）；阶段 2/3/4/5 见 TEST-V10-020/021/022。" }
       ]
     },
     {

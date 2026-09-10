@@ -1,6 +1,6 @@
 # 附件文件树管理方案（2026-09）
 
-> 状态：方案定稿，待实施。已确认五项决策（见 §1）。
+> 状态：**阶段 0（finding 收口）与阶段 1（后端能力）已完成**（af8a1eb、a5d1802）；阶段 2/3（文件树界面与交互）、4（md 引用同步）、5（备份/合并适配）待实施。已确认五项决策（见 §1）。
 > 目标：像 Windows 资源管理器一样管理任务附件——新建/删除文件夹、拖拽移动、重命名，Markdown 引用自动跟随，附件面板展示文件树。
 > 发布权威仍是 `docs/feedback/registry.json`。
 
@@ -15,7 +15,7 @@
   - `attachmentDirectory(base, folder)` 已能按 `folder` 递归定位/创建目录；`listAttachments` **读元数据**而非扫盘。
   - `renameAttachment(id, name)` 已实现（复制 + 删旧 + 改元数据）。
 - **Markdown 引用是 id 制**：`[文字](attachment:<id>)`。移动/重命名**不会断引用**；会过期的只是链接文字（插入时捕获的旧文件名）。附件缺失时渲染器已显示「附件"xx"已失效」占位。
-- **相关 finding 全部仍为 open**：`TEST-V09-012/013/015/016/017/018`（代码已提交但未验收）。其中 **`TEST-V09-015`「上传文件夹应自动打包成 zip」与本方案直接冲突**，需标记为 superseded。
+- **相关 finding 已收口**（af8a1eb）：`TEST-V09-011/012/013/016/017/018` 按实现提交与 e2e 覆盖标记 fixed；**`TEST-V09-015`「上传文件夹应自动打包成 zip」与本方案直接冲突**，已按 superseded 关闭（`closed`）。新登记 `TEST-V10-019`（后端能力，已完成）/ `020`（文件树界面）/ `021`（md 引用同步）/ `022`（备份合并指纹）。
 
 ---
 
@@ -74,6 +74,8 @@ tasks/<taskId>/
 
 **无重名冲突**：`<id>--` 前缀保证文件系统内唯一，不需要 Windows 的 `(2)` 消歧——这是选方案 A 的核心收益。
 
+**实施补充（阶段 1 踩到的坑）**：File System Access API 的 `File` 是**活引用**——源文件被删除后再读 `arrayBuffer()` 会抛 `NotFoundError`。因此移动附件时必须在删除旧位置**之前**算完 SHA-256，否则失败点会出现在看似无关的哈希步骤上。
+
 ---
 
 ## 4. Markdown 引用同步（阶段 4）
@@ -111,8 +113,8 @@ tasks/<taskId>/
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| 0 | 清理 6 条 open finding（`TEST-V09-015` 标 superseded）→ 登记新 finding + 验收标准 | `validate:feedback` 通过 |
-| 1 | 后端能力 + 安全写入协议 | 单测覆盖：目录层数/非法名/移动后哈希一致/失败回滚/递归删除/空目录持久化 |
+| 0 ✅ | 清理 open finding（实际 7 条，含 `TEST-V09-011`；`TEST-V09-015` 标 superseded）→ 登记新 finding + 验收标准 | `validate:feedback` 通过（af8a1eb） |
+| 1 ✅ | 后端能力 + 安全写入协议 | 已完成（a5d1802）：`tests/attachment-tree.test.mjs` 9 项 + `e2e/local-directory-backend.spec.mjs` 5 项覆盖目录层数/非法名/移动后哈希一致/失败回滚/递归删除/空目录持久化；`npm run verify` 104/104 通过。遗留：备份 manifest 尚未携带 `attachmentFolders`（阶段 5）。 |
 | 2 | 附件面板只读树 | e2e：嵌套附件正确成树、空目录可见、刷新后保持；视觉基线重采 |
 | 3 | 拖拽 + 新建/删除/重命名 + 递归删除确认 | e2e：拖入子目录后磁盘路径正确、递归删除后引用变"已失效"占位 |
 | 4 | Markdown 链接文字同步 | e2e：改名后 description + 历史记录里的文字同步、代码块内不动、编辑器缓冲不覆盖 |
