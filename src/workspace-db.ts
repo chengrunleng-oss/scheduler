@@ -212,6 +212,10 @@ export class LegacyBrowserImportReader implements WorkspaceBackend {
     throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
   }
 
+  async moveAttachmentFolder(_taskId: string, _path: string, _targetFolder: string): Promise<string> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  }
+
   async moveAttachment(_id: string, _targetFolder: string): Promise<void> {
     throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
   }

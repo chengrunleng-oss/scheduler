@@ -110,6 +110,8 @@ export interface WorkspaceBackend {
   listAttachmentFolders(taskId: string): Promise<string[]>;
   createAttachmentFolder(taskId: string, path: string): Promise<string>;
   renameAttachmentFolder(taskId: string, path: string, name: string): Promise<string>;
+  // 跨父级移动目录（拖拽到别的目录）；目标不能是自己或自己的子孙，返回移动后的路径。
+  moveAttachmentFolder(taskId: string, path: string, targetFolder: string): Promise<string>;
   moveAttachment(id: string, targetFolder: string): Promise<void>;
   // 递归删除目录及其下全部附件，返回被删除的附件 id（供引用同步与提示使用）。
   deleteAttachmentFolder(taskId: string, path: string): Promise<string[]>;

@@ -1050,6 +1050,66 @@ test("renaming an attachment folder rewrites descendants and drops the old direc
   expect(result.nestedEntries.some((name) => name.endsWith("--截图.png"))).toBe(true);
 });
 
+test("moving an attachment folder to another parent relocates the whole subtree (TEST-V10-020)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-folder-move-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-folder-move-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "move-folder-task", title: "移动目录", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+    await backend.createAttachmentFolder(task.id, "报告");
+    await backend.createAttachmentFolder(task.id, "报告/2026");
+    await backend.createAttachmentFolder(task.id, "归档");
+    const attachment = await backend.putAttachment(task.id, new File(["跨父级移动"], "预算.xlsx", { type: "application/vnd.ms-excel" }));
+    await backend.moveAttachment(attachment.id, "报告/2026");
+
+    const errors = {};
+    const attempt = async (key, run) => {
+      try { errors[key] = `ok:${await run()}`; } catch (error) { errors[key] = error.message; }
+    };
+    await attempt("intoDescendant", () => backend.moveAttachmentFolder(task.id, "报告", "报告/2026"));
+    await attempt("missingParent", () => backend.moveAttachmentFolder(task.id, "归档", "不存在"));
+    // 移到自己当前所在的上级 = 路径不变，按无操作处理（拖到面包屑根目录就是这种情况）。
+    await attempt("sameParent", () => backend.moveAttachmentFolder(task.id, "归档", ""));
+
+    const target = await backend.moveAttachmentFolder(task.id, "报告", "归档");
+    const folders = await backend.listAttachmentFolders(task.id);
+    const meta = (await backend.listAttachments(task.id))[0];
+    const text = await (await backend.readAttachment(attachment.id)).text();
+
+    const tasks = await directory.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const rootEntries = [];
+    for await (const [name, handle] of attachments.entries()) rootEntries.push(`${handle.kind}:${name}`);
+    const moved = await (await (await attachments.getDirectoryHandle("归档")).getDirectoryHandle("报告")).getDirectoryHandle("2026");
+    const movedEntries = [];
+    for await (const [name] of moved.entries()) movedEntries.push(name);
+    backend.close();
+    return {
+      errors,
+      target,
+      folders,
+      folder: meta?.folder ?? null,
+      text,
+      rootEntries,
+      movedEntries,
+    };
+  });
+
+  expect(result.errors.intoDescendant).toContain("不能把");
+  expect(result.errors.missingParent).toContain("不存在");
+  expect(result.errors.sameParent).toBe("ok:归档");
+  expect(result.target).toBe("归档/报告");
+  expect(result.folders).toEqual(["归档", "归档/报告", "归档/报告/2026"]);
+  expect(result.folder).toBe("归档/报告/2026");
+  expect(result.text).toBe("跨父级移动");
+  expect(result.rootEntries).toEqual(["directory:归档"]);
+  expect(result.movedEntries.some((name) => name.endsWith("--预算.xlsx"))).toBe(true);
+});
+
 test("deleting an attachment folder removes files, metadata and writes tombstones (TEST-V10-019)", async ({ page }) => {
   await openFolderWorkspace(page, "attachment-folder-delete-workspace");
   const result = await page.evaluate(async () => {

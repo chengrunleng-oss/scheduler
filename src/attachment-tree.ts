@@ -126,6 +126,26 @@ export function compareAttachmentFolderPaths(a: string, b: string): number {
   return folderCollator.compare(a, b);
 }
 
+// 面包屑用：把 "报告/2026" 展开成 ["报告", "报告/2026"]（根目录不在其中）。
+export function attachmentFolderChain(path: string | null | undefined): string[] {
+  const parts = splitAttachmentFolderPath(path);
+  return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
+}
+
+// 直接子目录（一层，不含更深层），按与资源管理器一致的顺序。
+export function attachmentFolderChildren(folders: readonly string[], path: string | null | undefined): string[] {
+  const parent = normalizeAttachmentFolderPath(path);
+  return folders.filter((folder) => parentAttachmentFolderPath(folder) === parent).sort(compareAttachmentFolderPaths);
+}
+
+// 「移动到…」的目标清单：根目录 + 全部目录，排除 source 自己及其子孙（目录不能移进自己内部）。
+export function attachmentMoveDestinations(folders: readonly string[], source: string | null | undefined = ""): string[] {
+  const excluded = normalizeAttachmentFolderPath(source);
+  return folders
+    .filter((folder) => !excluded || !isAttachmentFolderAncestor(excluded, folder))
+    .sort(compareAttachmentFolderPaths);
+}
+
 // 文件树排序：目录在前、文件在后，各自按名称排序。
 export function compareAttachmentTreeEntries(a: AttachmentTreeEntry, b: AttachmentTreeEntry): number {
   if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;

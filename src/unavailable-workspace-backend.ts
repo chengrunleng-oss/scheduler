@@ -31,6 +31,7 @@ export class UnavailableWorkspaceBackend implements WorkspaceBackend {
   async listAttachmentFolders(_taskId: string): Promise<string[]> { this.fail(); }
   async createAttachmentFolder(_taskId: string, _path: string): Promise<string> { this.fail(); }
   async renameAttachmentFolder(_taskId: string, _path: string, _name: string): Promise<string> { this.fail(); }
+  async moveAttachmentFolder(_taskId: string, _path: string, _targetFolder: string): Promise<string> { this.fail(); }
   async moveAttachment(_id: string, _targetFolder: string): Promise<void> { this.fail(); }
   async deleteAttachmentFolder(_taskId: string, _path: string): Promise<string[]> { this.fail(); }
   async saveConflictCopy(_target: WorkspaceConflictTarget, _content: Blob): Promise<string> { this.fail(); }

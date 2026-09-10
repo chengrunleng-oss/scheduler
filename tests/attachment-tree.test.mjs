@@ -20,6 +20,9 @@ const {
   compareAttachmentFolderPaths,
   compareAttachmentTreeEntries,
   splitAttachmentUploadName,
+  attachmentFolderChain,
+  attachmentFolderChildren,
+  attachmentMoveDestinations,
 } = await source.load("attachment-tree.ts");
 after(() => source.close());
 
@@ -118,6 +121,21 @@ test("排序：目录在前文件在后，各自按名称；父目录在子目�
     ["a/b", "a", "b", "a/b/c"].sort(compareAttachmentFolderPaths),
     ["a", "b", "a/b", "a/b/c"],
   );
+});
+
+test("面包屑、直接子目录与移动目标（TEST-V10-020）", () => {
+  assert.deepEqual(attachmentFolderChain("报告/2026"), ["报告", "报告/2026"]);
+  assert.deepEqual(attachmentFolderChain(""), []);
+  const folders = ["报告", "报告/2026", "报告/2026/图表", "归档", "归档/旧"];
+  assert.deepEqual(attachmentFolderChildren(folders, ""), ["报告", "归档"]);
+  assert.deepEqual(attachmentFolderChildren(folders, "报告"), ["报告/2026"]);
+  assert.deepEqual(attachmentFolderChildren(folders, "报告/2026"), ["报告/2026/图表"]);
+  assert.deepEqual(attachmentFolderChildren(folders, "归档/旧"), []);
+  // 文件移动到任意目录都合法（source 为空 = 不排除任何目录）；顺序为父目录在前。
+  assert.deepEqual(attachmentMoveDestinations(folders, ""), ["报告", "归档", "报告/2026", "归档/旧", "报告/2026/图表"]);
+  // 目录不能移动到自己或自己的子孙里。
+  assert.deepEqual(attachmentMoveDestinations(folders, "报告"), ["归档", "归档/旧"]);
+  assert.deepEqual(attachmentMoveDestinations(folders, "报告/2026"), ["报告", "归档", "归档/旧"]);
 });
 
 test("上传文件名拆分：相对路径变目录，纯文件名保持原样（TEST-V10-020）", () => {

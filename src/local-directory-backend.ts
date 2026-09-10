@@ -1,6 +1,7 @@
 import { createEmptyState, createId, getFolderDepth, hydrateState, normalizeDate } from "./domain.js";
 import {
   assertAttachmentFolderPath,
+  attachmentFolderName,
   isAttachmentFolderAncestor,
   joinAttachmentFolderPath,
   listAttachmentFolderPaths,
@@ -577,8 +578,21 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   async renameAttachmentFolder(taskId: string, path: string, name: string): Promise<string> {
     const source = assertAttachmentFolderPath(path);
     if (!source) throw new Error("不能重命名根目录。");
-    const target = joinAttachmentFolderPath(parentAttachmentFolderPath(source), name);
+    return this.relocateAttachmentFolder(taskId, source, joinAttachmentFolderPath(parentAttachmentFolderPath(source), name));
+  }
+
+  // TEST-V10-020：跨父级移动目录（拖拽到别的目录 / 「移动到…」）。File System Access API 没有 move，
+  // 同样走「整棵复制 → 改元数据 → 删旧目录」；目标不能是自己或自己的子孙。
+  async moveAttachmentFolder(taskId: string, path: string, targetFolder: string): Promise<string> {
+    const source = assertAttachmentFolderPath(path);
+    if (!source) throw new Error("不能移动根目录。");
+    const parent = assertAttachmentFolderPath(targetFolder);
+    return this.relocateAttachmentFolder(taskId, source, joinAttachmentFolderPath(parent, attachmentFolderName(source)));
+  }
+
+  private async relocateAttachmentFolder(taskId: string, source: string, target: string): Promise<string> {
     if (target === source) return source;
+    if (isAttachmentFolderAncestor(source, target)) throw new Error(`不能把“${source}”移动到它自己或它的子文件夹里。`);
     return this.enqueueWrite(async () => {
       const taskDirectory = await this.getTaskDirectory(taskId);
       const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
@@ -586,6 +600,8 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       const folders = listAttachmentFolderPaths(taskFile.attachmentFolders, taskFile.attachments);
       if (!folders.includes(source)) throw new Error(`文件夹“${source}”不存在。`);
       if (folders.includes(target)) throw new Error(`文件夹“${target}”已存在。`);
+      const targetParent = parentAttachmentFolderPath(target);
+      if (targetParent && !folders.includes(targetParent)) throw new Error(`目标文件夹“${targetParent}”不存在。`);
       const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
       const sourceDirectory = await findAttachmentDirectory(attachments, source);
       if (!sourceDirectory) throw new Error(`磁盘上找不到文件夹“${source}”。`);
@@ -594,7 +610,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
         await copyDirectory(sourceDirectory, created.directory);
       } catch (error) {
         if (created.createdPath) await removeAttachmentDirectoryPath(attachments, created.createdPath).catch(() => undefined);
-        throw new Error(`文件夹“${source}”改名失败：${errorMessage(error)}`);
+        throw new Error(`文件夹“${source}”移动失败：${errorMessage(error)}`);
       }
       try {
         taskFile.attachments = taskFile.attachments.map((meta) => {
@@ -615,7 +631,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       try {
         await removeAttachmentDirectoryPath(attachments, source);
       } catch (error) {
-        throw new Error(`文件夹已改名为“${target}”，但旧目录“${source}”未能删除：${errorMessage(error)}`);
+        throw new Error(`文件夹已移动到“${target}”，但旧目录“${source}”未能删除：${errorMessage(error)}`);
       }
       return target;
     });
