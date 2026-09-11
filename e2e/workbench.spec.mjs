@@ -917,6 +917,46 @@ test("attachment folders can be created, moved, renamed and recursively deleted 
   await expect(page.locator("#worklogHistory")).toContainText("已失效", { timeout: 20_000 });
 });
 
+test("task workspace panel is flush with the viewport top in every layout (TEST-V10-024)", async ({ page }) => {
+  for (const [width, expectedPosition] of [[1440, "relative"], [1280, "relative"], [1024, "static"], [725, "fixed"]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
+    await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+    await expect(page.locator("#appShell")).toHaveClass(/workspace-open/);
+    await page.waitForTimeout(320);
+    const geometry = await page.evaluate(() => {
+      const panel = document.querySelector("#taskDetail");
+      const box = panel.getBoundingClientRect();
+      const header = panel.querySelector(".detail-header").getBoundingClientRect();
+      const tabs = panel.querySelector(".workspace-tabs").getBoundingClientRect();
+      const content = panel.querySelector(".workspace-content").getBoundingClientRect();
+      const visible = [...panel.querySelectorAll(".workspace-panel")].find((item) => !item.hasAttribute("hidden"));
+      const firstChild = visible?.firstElementChild ?? null;
+      return {
+        position: getComputedStyle(panel).position,
+        // ≤880 的浮层布局保留 1px 上边框，标题与标签相对面板要按边框宽度对齐。
+        borderTop: Math.round(Number.parseFloat(getComputedStyle(panel).borderTopWidth) || 0),
+        top: Math.round(box.top),
+        bottom: Math.round(box.bottom),
+        viewportHeight: window.innerHeight,
+        headerOffset: Math.round(header.top - box.top),
+        tabsOffset: Math.round(tabs.top - box.top),
+        contentTop: Math.round(content.top),
+        firstChildTop: firstChild ? Math.round(firstChild.getBoundingClientRect().top) : null,
+      };
+    });
+    // TEST-V10-024：三轨/双轨布局里面板是 grid 项，必须贴着视口顶部；残留的 fixed top:64px 会让整块下移。
+    expect(geometry.position, `${width}px position`).toBe(expectedPosition);
+    expect(geometry.top, `${width}px 面板顶部`).toBe(expectedPosition === "fixed" ? 64 : 0);
+    expect(geometry.headerOffset, `${width}px 标题相对面板`).toBe(geometry.borderTop);
+    expect(geometry.tabsOffset, `${width}px 标签相对面板`).toBe(geometry.borderTop + 72);
+    expect(geometry.bottom, `${width}px 面板底部`).toBeLessThanOrEqual(geometry.viewportHeight);
+    // 面板内首个区块紧贴内容区顶部，不能凭空多出空白带。
+    expect(geometry.firstChildTop, `${width}px 首块位置`).toBe(geometry.contentTop);
+  }
+});
+
 test("history and daily preview render compiled markdown with matching spacing (TEST-V10-023)", async ({ page }) => {
   await page.evaluate(async () => {
     await globalThis.__workspaceBackendForTests.saveWorkLog({
