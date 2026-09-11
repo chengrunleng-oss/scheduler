@@ -522,6 +522,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "附件文件树阶段 4/5：重命名附件同步 Markdown 链接文字（围栏代码块内不动、编辑器缓冲不覆盖），备份 ZIP 携带空目录清单、导入时建真实目录，合并把位置/名称纳入附件指纹（移动改名不再被判无变化）；关闭 TEST-V10-021/022，附件文件树六个阶段全部落地。npm run verify 全绿（node 115 项、Playwright 112 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-10",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "b8ca5ad",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-023 登记并修复：历史记录编译后的 Markdown 排版与每日记录预览对齐（去掉 pre-wrap 造成的额外空行、修正无效 font 简写），新增排版一致性 e2e；npm run verify 全绿（node 115 项、Playwright 113 项）。视觉基线未重采：现有 7 张截图都不渲染 Markdown，且 fixture 用 Date.now() 导致 workspace-overview/mobile 与含时间戳的 import-center 每次都变，重采只会带来噪声。TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2118,6 +2128,27 @@
       "history": [
         { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：导入/导出与合并的兼容点。" },
         { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 7e98a72：附件指纹加入位置/名称（移动改名不再被判无变化）、WorkspaceSnapshot/备份 manifest 携带 attachmentFolders、导入时建真实目录并校验。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-023",
+      "severity": "P2",
+      "category": "markdown-typography-consistency",
+      "kind": "defect",
+      "title": "历史记录编译后的 Markdown 排版比每日记录预览松散",
+      "status": "fixed",
+      "fix_commit": "b8ca5ad",
+      "verified_by": ["e2e/workbench.spec.mjs「history and daily preview render compiled markdown with matching spacing (TEST-V10-023)」：同一份 Markdown 在两处的段间距、列表间距差 ≤0.5px、行高相等、white-space 均为 normal（修复前 whiteSpace=pre-wrap 且间距差 41.59/67.19px，用例失败）。","2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 113 项。"],
+      "evidence": [
+        "用户反馈：任务工作台里历史记录编译后的 md 与每日记录预览的排版不一致，历史记录更松散。",
+        "实测同一份 Markdown（两段 + 两列表项，1440x900）：每日记录预览段间距 16px、列表间距 16px；历史记录段间距 57.59px、列表间距 83.19px。",
+        "根因：`.history-content` 带 `white-space: pre-wrap`。marked 输出在块级标签之间本来就带换行，pre-wrap 会把每个换行渲染成额外空行。",
+        "附带发现：同一条规则里的 `font: 13px/1.55 inherit` 是无效简写（font 简写不允许与 inherit 混用，整条被丢弃），所以历史记录字号一直是继承值，与预期不符。"
+      ],
+      "resolution": "移除 `.history-content` 的 `white-space: pre-wrap` 与无效的 `font` 简写，改为 `line-height: 1.6` + 继承字号，并补 `.history-content > :first-child { margin-top: 0 }`，与 `.markdown-preview` 的排版规则对齐；新增 e2e 比较两处的段间距/列表间距/行高/white-space 要求一致。修复后两处段间距与列表间距均为 16px。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈历史记录编译后的 md 排版与每日记录预览不一致、更松散。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit b8ca5ad：去掉 pre-wrap 与无效 font 简写、补首元素外边距归零，并加排版一致性 e2e。" }
       ]
     }
   ]
