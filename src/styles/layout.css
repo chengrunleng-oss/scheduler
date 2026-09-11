@@ -319,7 +319,11 @@
 .rendered-markdown a { color: var(--teal); }
 .attachment-missing { display: inline-block; padding: 2px 8px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--muted); font-size: 12px; }
 /* 历史记录内容：折叠态不得保留内边距（否则 0fr 行残留空白条），展开态在 responsive 中补回。 */
-.history-content { margin: 0; border-left: 2px solid var(--line-strong); background: var(--surface-muted); color: var(--text); white-space: pre-wrap; font: 13px/1.55 inherit; line-height: 1.6; }
+/* TEST-V10-023：排版与每日记录预览（.markdown-preview）对齐——不能要 pre-wrap：编译后的 HTML 块之间
+   本来就带换行，pre-wrap 会把它们当成额外空行渲染（实测段间距 16px → 57.6px、列表间距 16px → 83.2px）；
+   字号也不单独声明（原先的 `font: 13px/1.55 inherit` 是无效简写，会被整条丢弃），跟随预览的继承字号。 */
+.history-content { margin: 0; border-left: 2px solid var(--line-strong); background: var(--surface-muted); color: var(--text); line-height: 1.6; }
+.history-content > :first-child { margin-top: 0; }
 .markdown-lightbox { position: fixed; z-index: 90; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: rgb(10 14 20 / 88%); opacity: 0; transition: opacity 140ms ease; }
 .markdown-lightbox.visible { opacity: 1; }
 .markdown-lightbox-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }

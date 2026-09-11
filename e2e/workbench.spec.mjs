@@ -917,6 +917,52 @@ test("attachment folders can be created, moved, renamed and recursively deleted 
   await expect(page.locator("#worklogHistory")).toContainText("已失效", { timeout: 20_000 });
 });
 
+test("history and daily preview render compiled markdown with matching spacing (TEST-V10-023)", async ({ page }) => {
+  await page.evaluate(async () => {
+    await globalThis.__workspaceBackendForTests.saveWorkLog({
+      taskId: "task-1",
+      workDate: new Date().toISOString().slice(0, 10),
+      contentMarkdown: "第一段文字。\n\n第二段文字。\n\n- 列表一\n- 列表二\n",
+      progressPercent: null,
+    });
+  });
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  await page.locator("#worklogEditor .markdown-preview-toggle").click();
+  const history = page.locator(".worklog-history-item.expanded .history-content");
+  await expect(history).toBeVisible();
+  const gaps = await page.evaluate(() => {
+    const read = (root) => {
+      if (!root) return null;
+      const paragraphs = [...root.querySelectorAll("p")];
+      if (paragraphs.length < 2) return null;
+      const first = paragraphs[0].getBoundingClientRect();
+      const second = paragraphs[1].getBoundingClientRect();
+      const item = root.querySelector("ul li");
+      const style = getComputedStyle(paragraphs[0]);
+      return {
+        paragraphGap: Math.round((second.top - first.bottom) * 100) / 100,
+        listGap: item ? Math.round((item.getBoundingClientRect().top - second.bottom) * 100) / 100 : null,
+        lineHeight: Math.round(Number.parseFloat(style.lineHeight) * 100) / 100,
+        whiteSpace: style.whiteSpace,
+      };
+    };
+    return {
+      preview: read(document.querySelector("#worklogEditor .markdown-preview")),
+      history: read(document.querySelector(".worklog-history-item.expanded .history-content")),
+    };
+  });
+  expect(gaps.preview).not.toBeNull();
+  expect(gaps.history).not.toBeNull();
+  // 同一份 Markdown 在两处编译后，段间距、列表间距与行高必须一致（历史记录此前多了 pre-wrap 造成松排版）。
+  expect(gaps.preview.whiteSpace).toBe("normal");
+  expect(gaps.history.whiteSpace).toBe("normal");
+  expect(Math.abs(gaps.history.paragraphGap - gaps.preview.paragraphGap)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(gaps.history.listGap - gaps.preview.listGap)).toBeLessThanOrEqual(0.5);
+  expect(gaps.history.lineHeight).toBe(gaps.preview.lineHeight);
+});
+
 test("renaming an attachment syncs markdown link text without touching code fences (TEST-V10-021)", async ({ page }) => {
   const attachmentId = await page.evaluate(async () => {
     const backend = globalThis.__workspaceBackendForTests;
@@ -1209,7 +1255,8 @@ test("description and daily sections collapse, and history zoom offers a date in
   };
   await page.evaluate(async ({ dates }) => {
     for (let index = 0; index < dates.length; index += 1) {
-      await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(30)}${index}`, progressPercent: 10 * index });
+      // TEST-V10-023：历史记录排版收紧后 30 字重复不再撑出滚动条，这里加长内容以保证「点击目录滚动跳转」确实需要滚动。
+      await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(120)}${index}`, progressPercent: 10 * index });
     }
   }, { dates: [iso(0), iso(-1), iso(-2)] });
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
