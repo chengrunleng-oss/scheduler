@@ -532,6 +532,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-023 登记并修复：历史记录编译后的 Markdown 排版与每日记录预览对齐（去掉 pre-wrap 造成的额外空行、修正无效 font 简写），新增排版一致性 e2e；npm run verify 全绿（node 115 项、Playwright 113 项）。视觉基线未重采：现有 7 张截图都不渲染 Markdown，且 fixture 用 Date.now() 导致 workspace-overview/mobile 与含时间戳的 import-center 每次都变，重采只会带来噪声。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-10",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "5bab24d",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-024 登记并修复：宽屏三轨/双轨布局里工作区面板残留 fixed 的 top:64px 导致整体下移（上方 64px 留白、底部 64px 被裁），补 inset: auto 并加四种布局的几何回归用例；同步重采 workspace-overview 视觉基线。npm run verify 全绿（node 115 项、Playwright 114 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2149,6 +2159,28 @@
       "history": [
         { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈历史记录编译后的 md 排版与每日记录预览不一致、更松散。" },
         { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit b8ca5ad：去掉 pre-wrap 与无效 font 简写、补首元素外边距归零，并加排版一致性 e2e。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-024",
+      "severity": "P1",
+      "category": "workspace-panel-offset",
+      "kind": "defect",
+      "title": "宽屏下任务工作区面板整体下移 64px：上方留白、底部内容被裁",
+      "status": "fixed",
+      "fix_commit": "5bab24d",
+      "verified_by": ["e2e/workbench.spec.mjs「task workspace panel is flush with the viewport top in every layout (TEST-V10-024)」：在 1440/1280（三轨 relative）、1024（双轨 static）、725（浮层 fixed）下断言面板 position、顶部位置、标题与标签相对面板的偏移、底部不超出视口、面板内首个区块紧贴内容区顶部（修复前 1440 面板 top=64、bottom=964 超出 900 视口）。","2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 114 项。"],
+      "evidence": [
+        "用户反馈：任务工作区上方有一长片留白（此前一次排查在若干宽度下未复现，因为当时比较的是「标题相对面板」而不是「面板相对视口」）。",
+        "实测（height=900）：1440/1340/1180 视口下面板 top=64、height=900 → bottom=964，比视口多出 64px；1024（static）top=0；390/725/880（fixed）top=64 且高度 836（正确）。",
+        "探针取得的计算值：1180/1440 下面板 position=relative 且 `inset: 64px 0px -64px` —— 基础规则 `.detail-panel { position: fixed; top: 64px }` 的偏移在相对定位下被当真。",
+        "引入时机：TEST-V10-012 为了让拖拽分隔条可抓，把宽屏面板由 `position: static` 改为 `relative`；static 下 top 被忽略（当时测得 top=0，所以那轮没复现），改成 relative 后残留的 top: 64px 立即生效。",
+        "影响不止留白：面板底部 64px 被顶出视口，工作区最后一段内容与滚动条末端看不到。"
+      ],
+      "resolution": "在宽屏三轨（≥1340、1180–1339，position: relative）与双轨（881–1179，position: static）的工作区打开规则里补 `inset: auto`，清掉基础 fixed 规则的 top/right/bottom/left，改由网格定位；修复后面板 top=0、height=100dvh、底部与视口对齐。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈任务工作区上方有长片留白。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 5bab24d：三处工作区面板规则补 inset: auto（并同步 workspace-overview 视觉基线）。" }
       ]
     }
   ]
