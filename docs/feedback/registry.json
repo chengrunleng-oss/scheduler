@@ -552,6 +552,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-025 登记并修复：任务条目右侧三列按内容真实宽度收敛（固定 374px → ≤340px，列内死白最多回收约 110px），列间距改为随条目宽度弹性伸缩的 --task-gap（8–22px），宽条目把留白分摊给间隙、窄条目把留白让给标题（1440 标题 697 → 743.6、1024 463 → 499、900 339 → 380.7、1920 1177 → 1207.7）；工作区打开时表头与任务行共用列模板，表头标签与行内药丸/日期/按钮对齐。新增 e2e 1 项（共 115 项）并在 7 张视觉基线补 taskRow 几何断言；重采 workspace-overview/standard/tablet/empty 四张基线（workspace-mobile 与 import-center(-mobile) 的差异来自 fixture 的 Date.now() 与日期文案，非本次改动，未重采）。npm run verify 全绿（validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 115 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-15",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "97422c8",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-026 登记并修复：TEST-V10-025 之后用户贴图反馈「压得很窄还是排版不好」——366px 任务行里标题列只剩约 39px（标题不可见），操作列还按四个按钮预留 175px（常见行只有三个按钮 130px，白留 45px）。修复：操作列下限 175 → 130（逾期行仍会撑到 175）；任务区声明为 inline-size 容器，内容宽度 < 470px 时任务行换成两行排版（第一行标题独占整行，第二行 优先级 + 截止日期 + 操作），620/680 面板仍单行；窄任务区隐藏表头。修复后同一 366px 行标题可用宽度 39 → 341px（标题完整可读），宽行上「截止日期 → 操作按钮」的 45px 空白消除。新增 e2e 1 项（共 116 项），同步更新 TEST-V10-025 用例的操作列断言与 5 张视觉基线（workspace-empty/overview/standard/tablet/mobile）。npm run verify 全绿（validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 116 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2213,10 +2223,37 @@
         "工作区打开（≥1340px）时行模板是 minmax(0,1fr) auto auto auto、间距固定 8px：表头文字 24/36/48px 与行控件 40/104/175px 各自按内容算列宽，同一行里表头「优先级/截止日期」与药丸、日期左右错位（实测 1440 + 620 面板：表头列 221/40/64/175、行 149.7/40/104.3/175），行与行之间也随日期文案长短跳动。",
         "根因：右侧三列用固定像素（工作区打开时退化为各自 max-content）表达列宽，列间距又是固定 14px / 8px，两者都不随行宽变化，剩余宽度只能由 1fr 的标题列独吞。"
       ],
-      "resolution": "① --task-columns 收敛为内容真实宽度 minmax(0, 1fr) 40px minmax(64px, max-content) minmax(175px, max-content)：优先级列恒为药丸宽，日期列 64 起随最长文案（已逾期 N 天 · MM/DD ≈ 110px）自增，操作列恒为四个 40px 图标按钮（40×4 + 5×3 = 175），列内死白最多回收约 110px 交给标题。② 新增 --task-gap: clamp(8px, 1.5%, 22px)（14px 回退），列间距按任务条目自身宽度伸缩（% 以行内容盒为基准，8px 下限 / 22px 上限）：宽条目放到 22px、窄条目压到 8px，间隙与标题一起分摊宽度变化。③ 工作区打开时表头与任务行共用同一套列模板与弹性间距（去掉 auto auto auto），表头 padding 由 0 13px 改为 0 10px 0 14px，与行内容盒（4px 左边框 + 10px 内边距）对齐。④ 删掉 ≤1339 与 ≤880 两个断点里的 --task-columns 硬改（操作列下限 136/176 小于四个按钮、日期列下限 92/112 大于短文案，都在制造列内死白）。",
+      "resolution": "① --task-columns 收敛为内容真实宽度：优先级列恒为药丸宽，日期列 64 起随最长文案（已逾期 N 天 · MM/DD ≈ 110px）自增，操作列不再预留四个按钮的宽度（TEST-V10-026 进一步把下限从 175px 收到三个按钮的 130px），列内死白最多回收约 110px 交给标题。② 新增 --task-gap: clamp(8px, 1.5%, 22px)（14px 回退），列间距按任务条目自身宽度伸缩（% 以行内容盒为基准，8px 下限 / 22px 上限）：宽条目放到 22px、窄条目压到 8px，间隙与标题一起分摊宽度变化。③ 工作区打开时表头与任务行共用同一套列模板与弹性间距（去掉 auto auto auto），表头 padding 由 0 13px 改为 0 10px 0 14px，与行内容盒（4px 左边框 + 10px 内边距）对齐。④ 删掉 ≤1339 与 ≤880 两个断点里的 --task-columns 硬改（操作列下限 136/176 小于四个按钮、日期列下限 92/112 大于短文案，都在制造列内死白）。窄任务区（任务区内容 < 470px）如何进一步让位见 TEST-V10-026。",
       "history": [
         { "date": "2026-09-15", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：右侧优先级、截止日期与操作按钮之间的排版间隙也应参与排版优化，它们之间还有大片空白可用。" },
         { "date": "2026-09-15", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2a57b9e：右侧三列按内容收敛 + --task-gap 随行宽弹性伸缩 + 工作区打开时表头与行共用列模板，并新增 e2e 与视觉基线几何断言。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-026",
+      "severity": "P2",
+      "category": "narrow-task-row-title-collapse",
+      "kind": "defect",
+      "title": "任务条目压窄后标题被右侧挤成不可读，且操作列给三个按钮预留四个按钮的宽度",
+      "status": "fixed",
+      "fix_commit": "97422c8",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「narrow task boards stack the row instead of crushing the title (TEST-V10-026)」：默认 620px 面板仍断言单行（表头可见、日期与操作与标题同一行）；把分隔条拖到底让任务区压到最小宽度（420px）后断言任务区内容 < 470px、标题独占第一行且可用宽度 > 240px、标题文字未被裁切、优先级/截止日期/操作全部落到第二行、表头隐藏、行高 ≤132px、行无横向溢出。",
+        "e2e/workbench.spec.mjs TEST-V10-025 用例同步改为按按钮组宽度断言操作列（Math.max(130, 按钮组宽度)），并保留表头与行对齐、四列铺满等断言。",
+        "tests/ui.test.mjs 四列契约：断言 --task-columns 操作列下限为 130、.board 是 inline-size 容器（container-name: task-board）、@container task-board (max-width: 470px) 与手机端 ≤560px 两处两行排版数值一致（恰好 2 处）。",
+        "scripts/capture-visuals.mjs：视觉基线新增「操作列 = max(130, 按钮组宽度) 且 ≤175」断言。",
+        "2026-09-15 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 116 项。"
+      ],
+      "evidence": [
+        "用户贴图反馈：TEST-V10-025 之后「基本上压得很窄之后还是排版不好」——窄行里只剩 优先级/截止日期/按钮，标题完全看不见。",
+        "实测复核：用户截图里 366px 的任务行（缩放约 1.31）中，标题列只剩 39px；右侧仍是 优先级 40 + 截止日期 64 + 操作 175 + 3 个间隙 24 ≈ 303px。",
+        "同时发现宽行上的空白来源：操作列用 minmax(175px, max-content)，而常见待办行只有三个按钮（130px），右对齐后多出的 45px 变成「截止日期 → 操作按钮」之间的空白（用户第一张截图实测约 62px = 4px 列内 + 12px 间隙 + 45px 预留）。",
+        "结构性原因：单行四列里右侧三列都有硬下限（40 + 64 + 130/175），任务区压到 420px（行内容约 326px）时标题列必然只剩几十像素——继续压缩右侧已无空间，只能换排版。"
+      ],
+      "resolution": "① 操作列下限 175 → 130（三个按钮 3×40 + 2×5）：常见行不再白留 45px，逾期行的「重新安排」按钮仍把它撑到 175；表头「操作」列与多数行同宽、仍对齐。② 任务区 .board 声明 container-type: inline-size（container-name: task-board），@container task-board (max-width: 470px) 时任务行换成两行：第一行标题独占整行（只剩 40px 拖拽手柄），第二行「优先级 + 截止日期 + 操作按钮」，日期列改为可压缩并 ellipsis、不再换行。阈值 470px 保证标题至少约 180px；620/680 面板（任务区内容 508/488）仍为单行，不回归 TEST-V10-010。③ 窄任务区隐藏表头（四列已与被压窄的行不对应）。④ 手机端 ≤560px 保留同一套两行排版作为容器查询不可用时的兜底（两处数值一致）。",
+      "history": [
+        { "date": "2026-09-15", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户贴图反馈：任务条目压得很窄时排版仍然不好（标题看不见）。" },
+        { "date": "2026-09-15", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 97422c8：操作列下限收到三个按钮的 130px + 任务区容器查询在 < 470px 时换两行（标题独占第一行）+ 窄任务区隐藏表头，并新增 e2e 与视觉基线断言。" }
       ]
     }
   ]
