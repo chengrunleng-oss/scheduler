@@ -1,7 +1,7 @@
 {
   "document_type": "scheduler_findings_registry",
   "format_version": 1,
-  "updated": "2026-09-10",
+  "updated": "2026-09-15",
   "release_gate": {
     "target_release": "v0.8-merge-import",
     "status": "blocked",
@@ -542,6 +542,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-024 登记并修复：宽屏三轨/双轨布局里工作区面板残留 fixed 的 top:64px 导致整体下移（上方 64px 留白、底部 64px 被裁），补 inset: auto 并加四种布局的几何回归用例；同步重采 workspace-overview 视觉基线。npm run verify 全绿（node 115 项、Playwright 114 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-15",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "2a57b9e",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-025 登记并修复：任务条目右侧三列按内容真实宽度收敛（固定 374px → ≤340px，列内死白最多回收约 110px），列间距改为随条目宽度弹性伸缩的 --task-gap（8–22px），宽条目把留白分摊给间隙、窄条目把留白让给标题（1440 标题 697 → 743.6、1024 463 → 499、900 339 → 380.7、1920 1177 → 1207.7）；工作区打开时表头与任务行共用列模板，表头标签与行内药丸/日期/按钮对齐。新增 e2e 1 项（共 115 项）并在 7 张视觉基线补 taskRow 几何断言；重采 workspace-overview/standard/tablet/empty 四张基线（workspace-mobile 与 import-center(-mobile) 的差异来自 fixture 的 Date.now() 与日期文案，非本次改动，未重采）。npm run verify 全绿（validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 115 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2181,6 +2191,32 @@
       "history": [
         { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈任务工作区上方有长片留白。" },
         { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 5bab24d：三处工作区面板规则补 inset: auto（并同步 workspace-overview 视觉基线）。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-025",
+      "severity": "P2",
+      "category": "task-row-column-rhythm",
+      "kind": "enhancement",
+      "title": "任务条目宽度变化只由标题列承担，右侧优先级/截止日期/操作三列固定留白不参与排版",
+      "status": "fixed",
+      "fix_commit": "2a57b9e",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「task row right-hand columns stay content-tight and the gutter scales with the row width (TEST-V10-025)」：全局视图下宽条目（1440 工作区关闭）与窄条目（就地打开工作区）各测一次——优先级列恒 40、操作列恒 175、日期列 64–112，右侧三列合计 ≤340（旧固定值 374）；列间距落在 8–22px 且宽条目 > 窄条目（窄条目压到 8px 下限）；表头与任务行共用列模板、「优先级/截止日期/操作」标签与行内药丸、日期、按钮对齐 ≤1.5px；四列 + 三间隙恰好铺满行内容盒；行无横向溢出。",
+        "tests/ui.test.mjs 四列布局契约：锁定 --task-columns 收敛值、--task-gap 弹性值、column-gap 走令牌、表头 padding 0 10px 0 14px，并断言断点里不再硬改 --task-columns。",
+        "scripts/capture-visuals.mjs：7 张视觉基线新增 taskRow 几何断言（间隙 8–22px、优先级列 40、操作列 175、日期列 64–112、右侧三列 ≤340、未缩进的顶层行与表头标签对齐 ≤1.5px、表头与行内容盒对齐 ≤1px）。",
+        "2026-09-15 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 115 项。"
+      ],
+      "evidence": [
+        "用户反馈：调节任务条目显示宽度时只有左侧标题随剩余宽度变化，右侧优先级、截止日期与操作按钮之间的排版间隙也可以参与排版优化，它们之间还有大片空白可用。",
+        "实测（1440x900，工作区关闭）：列宽固定 72 / 126 / 176 + 固定 14px 间距——优先级药丸只占 40px（列内空 32px），日期文案多为 48–60px（列内空 66–78px，逾期文案 104px）。右侧三列合计恒定 374px，标题列 1177px（1920）/ 697px（1440）/ 463px（1024）/ 339px（900）：行变窄时全部压力落在标题上，右侧留白一动不动。",
+        "工作区打开（≥1340px）时行模板是 minmax(0,1fr) auto auto auto、间距固定 8px：表头文字 24/36/48px 与行控件 40/104/175px 各自按内容算列宽，同一行里表头「优先级/截止日期」与药丸、日期左右错位（实测 1440 + 620 面板：表头列 221/40/64/175、行 149.7/40/104.3/175），行与行之间也随日期文案长短跳动。",
+        "根因：右侧三列用固定像素（工作区打开时退化为各自 max-content）表达列宽，列间距又是固定 14px / 8px，两者都不随行宽变化，剩余宽度只能由 1fr 的标题列独吞。"
+      ],
+      "resolution": "① --task-columns 收敛为内容真实宽度 minmax(0, 1fr) 40px minmax(64px, max-content) minmax(175px, max-content)：优先级列恒为药丸宽，日期列 64 起随最长文案（已逾期 N 天 · MM/DD ≈ 110px）自增，操作列恒为四个 40px 图标按钮（40×4 + 5×3 = 175），列内死白最多回收约 110px 交给标题。② 新增 --task-gap: clamp(8px, 1.5%, 22px)（14px 回退），列间距按任务条目自身宽度伸缩（% 以行内容盒为基准，8px 下限 / 22px 上限）：宽条目放到 22px、窄条目压到 8px，间隙与标题一起分摊宽度变化。③ 工作区打开时表头与任务行共用同一套列模板与弹性间距（去掉 auto auto auto），表头 padding 由 0 13px 改为 0 10px 0 14px，与行内容盒（4px 左边框 + 10px 内边距）对齐。④ 删掉 ≤1339 与 ≤880 两个断点里的 --task-columns 硬改（操作列下限 136/176 小于四个按钮、日期列下限 92/112 大于短文案，都在制造列内死白）。",
+      "history": [
+        { "date": "2026-09-15", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：右侧优先级、截止日期与操作按钮之间的排版间隙也应参与排版优化，它们之间还有大片空白可用。" },
+        { "date": "2026-09-15", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2a57b9e：右侧三列按内容收敛 + --task-gap 随行宽弹性伸缩 + 工作区打开时表头与行共用列模板，并新增 e2e 与视觉基线几何断言。" }
       ]
     }
   ]
