@@ -46,7 +46,13 @@
   --shadow: 0 12px 32px rgb(28 48 54 / 14%);
   --sidebar-width: 232px;
   --topbar-height: 64px;
-  --task-columns: minmax(0, 1fr) 72px 126px minmax(176px, max-content);
+  /* TEST-V10-025：右侧三列不再各自留死白（原 72 / 126 / 176 里最多能空出约 110px），
+     改为按内容真实宽度收敛——优先级恒为药丸宽 40、截止日期下限 64 且随最长文案（已逾期 N 天 · MM/DD ≈ 110）自增、
+     操作列恒为四个 40px 图标按钮（40×4 + 5×3 = 175）。省下的宽度全部交给标题列（1fr）。 */
+  --task-columns: minmax(0, 1fr) 40px minmax(64px, max-content) minmax(175px, max-content);
+  /* 列间距随任务条目自身宽度弹性伸缩：窄条目压到 8px，宽条目放到 22px。
+     间隙因此和标题一起参与排版，而不是固定在 14px 让标题独自承担全部宽度变化。 */
+  --task-gap: clamp(8px, 1.5%, 22px);
   --hit-target: 40px;
   --radius-control: 6px;
   --radius-panel: 8px;

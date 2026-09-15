@@ -84,8 +84,13 @@
 .mode-hint { margin: 0; color: var(--teal); font-size: 12px; }
 .mode-hint.is-disabled { color: var(--muted); }
 
-.list-head, .task-item { display: grid; grid-template-columns: var(--task-columns); gap: 14px; align-items: center; }
-.list-head { min-height: 36px; border-block: 1px solid var(--line); color: var(--muted); padding: 0 13px; font-size: 12px; font-weight: 650; }
+/* TEST-V10-025：表头与任务行共用同一套列模板与弹性列间距。
+   列间距走 column-gap（gap 里的 14px 作为不支持百分比间隙时的回退），
+   因此调宽任务条目时，标题与右侧「优先级 / 截止日期 / 操作」之间的留白会一起收放。 */
+.list-head, .task-item { display: grid; grid-template-columns: var(--task-columns); gap: 14px; column-gap: var(--task-gap, 14px); align-items: center; }
+/* TEST-V10-025：表头内容盒与任务行内容盒对齐（行有 4px 左边框 + 10px 内边距、右侧 10px 内边距），
+   否则表头的右侧三列比行整体偏左 3px，弹性列间距也会随之算错。 */
+.list-head { min-height: 36px; border-block: 1px solid var(--line); color: var(--muted); padding: 0 10px 0 14px; font-size: 12px; font-weight: 650; }
 .task-list { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 6px 0 20px; }
 .task-item { position: relative; min-width: 0; min-height: 66px; margin: 3px 0; border: 1px solid var(--line); border-left: 4px solid transparent; border-radius: 7px; background: var(--surface); padding: 5px 10px; transition: border-color 120ms ease, background 120ms ease, opacity 120ms ease; }
 .task-main { min-width: 0; overflow: hidden; }

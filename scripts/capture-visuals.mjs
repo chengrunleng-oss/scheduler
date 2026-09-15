@@ -102,6 +102,39 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
       height: button.getBoundingClientRect().height,
     })),
     storageTextVisible: Array.from(document.querySelectorAll(".workspace-storage-status, .workspace-storage-actions .button span"), (node) => getComputedStyle(node).display !== "none"),
+    // TEST-V10-025：任务行右侧三列按内容收敛 + 列间距随条目宽度弹性伸缩（表头与首行共用同一套列模板）。
+    taskRow: (() => {
+      const row = document.querySelector(".task-item");
+      const head = document.querySelector(".list-head");
+      if (!row || !head || getComputedStyle(head).display === "none") return null;
+      const round = (value) => Math.round(value * 100) / 100;
+      const rect = (element) => element.getBoundingClientRect();
+      const main = row.querySelector(".task-main");
+      const priority = row.querySelector(".priority");
+      const time = row.querySelector("time");
+      const actions = row.querySelector(".task-actions");
+      const headLabels = Array.from(head.querySelectorAll("span"), rect);
+      const headStyle = getComputedStyle(head);
+      const rowStyle = getComputedStyle(row);
+      return {
+        gutter: round(rect(priority).left - rect(main).right),
+        priorityWidth: round(rect(priority).width),
+        dateWidth: round(rect(time).width),
+        actionsWidth: round(rect(actions).width),
+        rightColumnsWidth: round(rect(priority).width + rect(time).width + rect(actions).width),
+        headRowOffset: round(Math.max(
+          Math.abs(headLabels[1].left - rect(priority).left),
+          Math.abs(headLabels[2].left - rect(time).left),
+          Math.abs(headLabels[3].right - rect(actions).right),
+        )),
+        contentBoxOffset: round(Math.max(
+          Math.abs((rect(head).left + Number.parseFloat(headStyle.paddingLeft)) - (rect(row).left + Number.parseFloat(rowStyle.borderLeftWidth) + Number.parseFloat(rowStyle.paddingLeft))),
+          Math.abs((rect(head).right - Number.parseFloat(headStyle.paddingRight)) - (rect(row).right - Number.parseFloat(rowStyle.paddingRight))),
+        )),
+        // 只有顶层行（未被文件夹缩进）才和表头是同一套横向基线，缩进行只校验列宽与间隙。
+        flush: row.parentElement === document.querySelector("#taskList"),
+      };
+    })(),
   });
   });
   if (geometry.documentOverflow > 1 || geometry.bodyOverflow > 1 || geometry.rowOverflow > 1) {
@@ -127,6 +160,18 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
     if (geometry.storageButtonSizes.some(({ width, height }) => Math.abs(width - 40) > 1 || Math.abs(height - 40) > 1)) {
       throw new Error(`${name} workspace storage buttons are not 40x40: ${JSON.stringify(geometry.storageButtonSizes)}`);
     }
+  }
+  // TEST-V10-025：表头与任务行共用列模板——右侧三列按内容收敛（40 + 64/104 + 175 ≤ 340，旧固定值 374），
+  // 列间距随条目宽度弹性伸缩（8–22px），表头内容盒与表头标签和行内控件对齐。
+  if (geometry.taskRow) {
+    const row = geometry.taskRow;
+    if (row.gutter < 8 || row.gutter > 22) throw new Error(`${name} task row gutter is out of range: ${JSON.stringify(row)}`);
+    if (row.priorityWidth !== 40) throw new Error(`${name} priority column is not content-tight: ${JSON.stringify(row)}`);
+    if (row.actionsWidth !== 175) throw new Error(`${name} actions column is not four 40px buttons wide: ${JSON.stringify(row)}`);
+    if (row.dateWidth < 64 || row.dateWidth > 112) throw new Error(`${name} date column is out of range: ${JSON.stringify(row)}`);
+    if (row.rightColumnsWidth > 340) throw new Error(`${name} right-hand columns still waste width: ${JSON.stringify(row)}`);
+    if (row.flush && row.headRowOffset > 1.5) throw new Error(`${name} list header does not line up with the row columns: ${JSON.stringify(row)}`);
+    if (row.flush && row.contentBoxOffset > 1) throw new Error(`${name} list header content box is offset from the row content box: ${JSON.stringify(row)}`);
   }
   await page.screenshot({ path: `${output}${name}.png`, fullPage: true });
   await page.close();

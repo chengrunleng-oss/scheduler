@@ -6,13 +6,17 @@
   .app-shell.workspace-open { grid-template-columns: var(--sidebar-width) minmax(var(--board-min, 420px), 1fr) clamp(var(--workspace-min, 360px), var(--workspace-width, 620px), var(--workspace-max, 680px)); }
   .app-shell.workspace-open .sidebar { width: var(--sidebar-width); }
   .app-shell.workspace-open .detail-panel { position: relative; z-index: auto; grid-column: 3; width: 100%; height: 100dvh; border-top: 0; inset: auto; box-shadow: none; transform: none; transition: none; overflow: hidden; animation: workspace-panel-in 190ms ease; }
-  /* TEST-V08-012：工作区打开后保留单行表头标题行（不换行，避免「操作/优先级/截止日期」折行）。 */
-  .app-shell.workspace-open .list-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 5px 8px; align-items: center; min-height: 36px; padding: 0 10px; }
+  /* TEST-V08-012：工作区打开后保留单行表头标题行（不换行，避免「操作/优先级/截止日期」折行）。
+     TEST-V10-025：表头与任务行共用同一套列模板与弹性列间距——原来表头是 minmax(0,1fr) auto auto auto、
+     行也是 auto auto auto，但两侧内容不同（表头是 24/36/48px 文字，行是 40/104/175px 控件），
+     于是同一行里表头「优先级/截止日期」和药丸、日期各在各的位置，行与行之间也会左右跳。 */
+  .app-shell.workspace-open .list-head,
+  .app-shell.workspace-open .task-item { grid-template-columns: var(--task-columns); gap: 5px var(--task-gap, 14px); }
+  .app-shell.workspace-open .list-head { min-height: 36px; }
   .app-shell.workspace-open .list-head > span:nth-child(4) { justify-self: end; }
   .app-shell.workspace-open .list-head > span { white-space: nowrap; }
-  /* TEST-V10-010：工作区展开后任务项保持单行（不再拆分「操作」到第二行）。
-     列宽改为 auto 并与表头 list-head 的 minmax(0,1fr) auto auto auto 对齐。 */
-  .app-shell.workspace-open .task-item { grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 5px 8px; padding-block: 6px; }
+  /* TEST-V10-010：工作区展开后任务项保持单行（不再拆分「操作」到第二行）。 */
+  .app-shell.workspace-open .task-item { padding-block: 6px; }
   .app-shell.workspace-open .task-title-line strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-shell.workspace-open .task-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-shell.workspace-open .task-item.is-draggable .task-title-line { cursor: grab; touch-action: pan-y; }
@@ -196,7 +200,10 @@
 }
 
 @media (max-width: 1339px) {
-  :root { --sidebar-width: 72px; --task-columns: minmax(0, 1fr) 64px 112px minmax(176px, max-content); }
+  /* TEST-V10-025：不再按断点硬改列宽——原来的 64/112/176 与 56/92/136 里，
+     操作列的下限小于四个按钮的实际宽度（175），截止日期列的下限又大于短文案，
+     窄屏和宽屏都被列内死白吃掉标题宽度。现在统一用内容真实宽度 + 随条目宽度弹性伸缩的列间距。 */
+  :root { --sidebar-width: 72px; }
   .app-shell { grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
   .sidebar { width: var(--sidebar-width); overflow-x: hidden; }
   .brand { grid-template-columns: 40px; justify-content: center; padding-inline: 16px; }
@@ -210,7 +217,7 @@
 }
 
 @media (max-width: 880px) {
-  :root { --sidebar-width: 232px; --task-columns: minmax(0, 1fr) 56px 92px minmax(136px, max-content); }
+  :root { --sidebar-width: 232px; }
   .app-shell { display: block; }
   .app-shell.workspace-open .workspace { visibility: hidden; }
   .sidebar { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(320px, 88vw); overflow-y: auto; box-shadow: var(--shadow); transform: translateX(-102%); transition-property: transform; }

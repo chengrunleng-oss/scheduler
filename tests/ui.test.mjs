@@ -54,6 +54,15 @@ test("task header and rows share a stable four-column layout contract", () => {
   assert.match(css, /\.list-head,\s*\.task-item\s*\{[^}]*grid-template-columns:\s*var\(--task-columns\)/s);
   assert.match(css, /\.task-title-line strong\s*\{[^}]*overflow-wrap:\s*break-word[^}]*word-break:\s*normal/s);
   assert.match(uiMarkup, /<div class="list-head"[^>]*><span>任务<\/span><span>优先级<\/span><span>截止日期<\/span><span>操作<\/span>/);
+  // TEST-V10-025：右侧三列按内容真实宽度收敛（优先级 40 = 药丸宽、截止日期下限 64 起随文案自增、操作 175 = 四个 40px 按钮），
+  // 列内不再留死白；列间距改为随任务条目宽度弹性伸缩的 --task-gap（8–22px），与标题一起参与排版。
+  assert.match(tokensCss, /--task-columns:\s*minmax\(0,\s*1fr\)\s*40px\s*minmax\(64px,\s*max-content\)\s*minmax\(175px,\s*max-content\)/);
+  assert.match(tokensCss, /--task-gap:\s*clamp\(8px,\s*1\.5%,\s*22px\)/);
+  assert.match(layoutCss, /\.list-head,\s*\.task-item\s*\{[^}]*column-gap:\s*var\(--task-gap/s);
+  // 表头内容盒与任务行内容盒对齐：行是 4px 左边框 + 10px 内边距，表头必须是 padding: 0 10px 0 14px。
+  assert.match(layoutCss, /\.list-head\s*\{[^}]*padding:\s*0 10px 0 14px/s);
+  // 断点里不再硬改宽高：旧的 64/112/176、56/92/136 会把操作列压到小于四个按钮。
+  assert.doesNotMatch(responsiveCss, /--task-columns:/);
 });
 
 test("schema v5 exposes only high and low priority with four exclusive views", () => {
@@ -187,7 +196,9 @@ test("folder headings toggle on the whole row while inner actions stay independe
 test("workspace-open keeps a mirrored header and animates the wide layout in", () => {
   assert.match(css, /\.app-shell\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(0,\s*1fr\) 0px;\s*transition:\s*grid-template-columns/s);
   assert.match(css, /\.app-shell\.workspace-open\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(var\(--board-min, 420px\),\s*1fr\) clamp\(var\(--workspace-min, 360px\),\s*var\(--workspace-width, 620px\),\s*var\(--workspace-max, 680px\)\)/s);
-  assert.match(css, /\.app-shell\.workspace-open \.list-head\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*auto\s*auto\s*auto/s);
+  // TEST-V10-025：工作区打开时表头与任务行共用同一套列模板与弹性列间距（此前表头 auto auto auto 与行的 auto 各自按内容算，
+  // 表头文字 24/36/48px 与行控件 40/104/175px 不同宽，行内两侧与行与行之间都会左右跳）。
+  assert.match(css, /\.app-shell\.workspace-open \.list-head,\s*\.app-shell\.workspace-open \.task-item\s*\{[^}]*grid-template-columns:\s*var\(--task-columns\)[^}]*gap:\s*5px var\(--task-gap/s);
   assert.match(css, /\.app-shell\.workspace-open \.detail-panel\s*\{[^}]*animation:\s*workspace-panel-in/s);
   assert.doesNotMatch(css, /\.app-shell\.workspace-open \.list-head\s*\{\s*display:\s*none/);
 });
