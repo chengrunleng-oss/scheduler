@@ -54,15 +54,23 @@ test("task header and rows share a stable four-column layout contract", () => {
   assert.match(css, /\.list-head,\s*\.task-item\s*\{[^}]*grid-template-columns:\s*var\(--task-columns\)/s);
   assert.match(css, /\.task-title-line strong\s*\{[^}]*overflow-wrap:\s*break-word[^}]*word-break:\s*normal/s);
   assert.match(uiMarkup, /<div class="list-head"[^>]*><span>任务<\/span><span>优先级<\/span><span>截止日期<\/span><span>操作<\/span>/);
-  // TEST-V10-025：右侧三列按内容真实宽度收敛（优先级 40 = 药丸宽、截止日期下限 64 起随文案自增、操作 175 = 四个 40px 按钮），
+  // TEST-V10-025：右侧三列按内容真实宽度收敛（优先级 40 = 药丸宽、截止日期下限 64 起随文案自增，
+  // TEST-V10-026：操作列下限收成三个按钮的 130px，只有逾期行才会撑到四个按钮的 175px），
   // 列内不再留死白；列间距改为随任务条目宽度弹性伸缩的 --task-gap（8–22px），与标题一起参与排版。
-  assert.match(tokensCss, /--task-columns:\s*minmax\(0,\s*1fr\)\s*40px\s*minmax\(64px,\s*max-content\)\s*minmax\(175px,\s*max-content\)/);
+  assert.match(tokensCss, /--task-columns:\s*minmax\(0,\s*1fr\)\s*40px\s*minmax\(64px,\s*max-content\)\s*minmax\(130px,\s*max-content\)/);
   assert.match(tokensCss, /--task-gap:\s*clamp\(8px,\s*1\.5%,\s*22px\)/);
   assert.match(layoutCss, /\.list-head,\s*\.task-item\s*\{[^}]*column-gap:\s*var\(--task-gap/s);
   // 表头内容盒与任务行内容盒对齐：行是 4px 左边框 + 10px 内边距，表头必须是 padding: 0 10px 0 14px。
   assert.match(layoutCss, /\.list-head\s*\{[^}]*padding:\s*0 10px 0 14px/s);
   // 断点里不再硬改宽高：旧的 64/112/176、56/92/136 会把操作列压到小于四个按钮。
   assert.doesNotMatch(responsiveCss, /--task-columns:/);
+  // TEST-V10-026：任务区自身是容器，四列放不下时（内容宽度 < 470px）任务行换成两行排版：
+  // 标题独占第一行，第二行「优先级 + 截止日期 + 操作按钮」。
+  assert.match(layoutCss, /\.board\s*\{[^}]*container-type:\s*inline-size[^}]*container-name:\s*task-board/s);
+  assert.match(responsiveCss, /@container task-board \(max-width: 470px\)\s*\{\s*\.list-head\s*\{\s*display:\s*none;\s*\}\s*\.task-item\s*\{[^}]*grid-template-areas:\s*"main main main"\s*"priority date actions"/s);
+  // 手机端 ≤560px 保留同一套两行排版（容器查询不可用时的兜底），两处数值必须一致。
+  const stackedBlocks = [...css.matchAll(/grid-template-columns:\s*40px minmax\(0, 1fr\) auto;\s*grid-template-areas:\s*"main main main"\s*"priority date actions";\s*gap:\s*8px 10px;/g)];
+  assert.equal(stackedBlocks.length, 2);
 });
 
 test("schema v5 exposes only high and low priority with four exclusive views", () => {
@@ -196,9 +204,13 @@ test("folder headings toggle on the whole row while inner actions stay independe
 test("workspace-open keeps a mirrored header and animates the wide layout in", () => {
   assert.match(css, /\.app-shell\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(0,\s*1fr\) 0px;\s*transition:\s*grid-template-columns/s);
   assert.match(css, /\.app-shell\.workspace-open\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(var\(--board-min, 420px\),\s*1fr\) clamp\(var\(--workspace-min, 360px\),\s*var\(--workspace-width, 620px\),\s*var\(--workspace-max, 680px\)\)/s);
-  // TEST-V10-025：工作区打开时表头与任务行共用同一套列模板与弹性列间距（此前表头 auto auto auto 与行的 auto 各自按内容算，
-  // 表头文字 24/36/48px 与行控件 40/104/175px 不同宽，行内两侧与行与行之间都会左右跳）。
-  assert.match(css, /\.app-shell\.workspace-open \.list-head,\s*\.app-shell\.workspace-open \.task-item\s*\{[^}]*grid-template-columns:\s*var\(--task-columns\)[^}]*gap:\s*5px var\(--task-gap/s);
+  // TEST-V10-025：工作区打开时表头与任务行共用同一套列模板与弹性列间距——原来表头是
+  // minmax(0,1fr) auto auto auto、行也是 auto auto auto，两侧内容不同（表头文字 24/36/48px、
+  // 行控件 40/104/175px）就会各自算列宽，行内两侧与行与行之间都会左右跳；现在两者都用基础规则的
+  // var(--task-columns)，打开态只收紧行距与弹性列间距。
+  assert.doesNotMatch(css, /\.app-shell\.workspace-open \.task-item\s*\{[^}]*grid-template-columns/s);
+  assert.match(css, /\.app-shell\.workspace-open \.list-head,\s*\.app-shell\.workspace-open \.task-item\s*\{\s*gap:\s*5px var\(--task-gap/);
+  assert.match(css, /\.list-head,\s*\.task-item\s*\{[^}]*grid-template-columns:\s*var\(--task-columns\)[^}]*column-gap:\s*var\(--task-gap/s);
   assert.match(css, /\.app-shell\.workspace-open \.detail-panel\s*\{[^}]*animation:\s*workspace-panel-in/s);
   assert.doesNotMatch(css, /\.app-shell\.workspace-open \.list-head\s*\{\s*display:\s*none/);
 });

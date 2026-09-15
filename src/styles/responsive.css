@@ -7,11 +7,12 @@
   .app-shell.workspace-open .sidebar { width: var(--sidebar-width); }
   .app-shell.workspace-open .detail-panel { position: relative; z-index: auto; grid-column: 3; width: 100%; height: 100dvh; border-top: 0; inset: auto; box-shadow: none; transform: none; transition: none; overflow: hidden; animation: workspace-panel-in 190ms ease; }
   /* TEST-V08-012：工作区打开后保留单行表头标题行（不换行，避免「操作/优先级/截止日期」折行）。
-     TEST-V10-025：表头与任务行共用同一套列模板与弹性列间距——原来表头是 minmax(0,1fr) auto auto auto、
-     行也是 auto auto auto，但两侧内容不同（表头是 24/36/48px 文字，行是 40/104/175px 控件），
-     于是同一行里表头「优先级/截止日期」和药丸、日期各在各的位置，行与行之间也会左右跳。 */
+     TEST-V10-025：表头与任务行共用同一套列模板（基础规则已是 var(--task-columns)）与弹性列间距——
+     原来表头是 minmax(0,1fr) auto auto auto、行也是 auto auto auto，但两侧内容不同
+     （表头是 24/36/48px 文字，行是 40/104/175px 控件），于是同一行里表头「优先级/截止日期」
+     和药丸、日期各在各的位置，行与行之间也会左右跳。 */
   .app-shell.workspace-open .list-head,
-  .app-shell.workspace-open .task-item { grid-template-columns: var(--task-columns); gap: 5px var(--task-gap, 14px); }
+  .app-shell.workspace-open .task-item { gap: 5px var(--task-gap, 14px); }
   .app-shell.workspace-open .list-head { min-height: 36px; }
   .app-shell.workspace-open .list-head > span:nth-child(4) { justify-self: end; }
   .app-shell.workspace-open .list-head > span { white-space: nowrap; }
@@ -26,6 +27,23 @@
 @keyframes workspace-panel-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+/* TEST-V10-026：任务区被压窄后（拖宽工作区面板，或窗口本身就窄），
+   四列单行会把标题列挤到只剩几十像素——用户实测 366px 的任务行里标题只剩约 39px，
+   而右侧仍是 优先级 40 + 截止日期 64 + 操作 130 + 间隙 ≈ 258px。
+   标题是主要信息，因此任务区内容宽度不足 470px 时换成两行排版：
+   第一行标题独占整行（只剩拖拽手柄的 40px），第二行「优先级 + 截止日期 + 操作按钮」。
+   阈值 470px 的来历：单行需要 右侧三列(3 按钮 234 / 逾期 319) + 三个弹性间隙(≥24)，
+   留出 180px 以上标题宽度即需 ≥470px；工作区打开到 620/680 面板（任务区内容 508/488）仍是单行，
+   不会退回 TEST-V10-010 修掉的「打开工作区就折两行」。 */
+@container task-board (max-width: 470px) {
+  .list-head { display: none; }
+  .task-item { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "main main main" "priority date actions"; gap: 8px 10px; }
+  .task-main { grid-area: main; }
+  .priority { grid-area: priority; }
+  .task-item time { grid-area: date; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task-actions { grid-area: actions; justify-content: flex-end; margin-left: 0; flex-wrap: nowrap; }
 }
 
 /* TEST-V08-022：组件级放大。长期描述/每日记录/历史记录各自的全屏阅读层。 */
@@ -250,11 +268,14 @@
   .tree-container .tree-container { margin-left: 7px; }
   .priority-divider { margin-left: -4px; }
   .task-item { padding: 10px 8px; }
+  /* TEST-V10-026：下面这段两行排版与上面的 @container task-board (max-width: 470px) 相同，
+     手机端保留一份是为了在浏览器不支持容器查询时（虽然 color-mix/100dvh 已经把门槛提到更高）
+     仍然拿到正确排版；两处数值必须保持一致。 */
   .list-head { display: none; }
-  .task-item { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main priority" "date actions"; gap: 8px 10px; }
+  .task-item { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "main main main" "priority date actions"; gap: 8px 10px; }
   .task-main { grid-area: main; }
   .priority { grid-area: priority; }
-  .task-item time { grid-area: date; margin-left: 40px; align-self: center; }
+  .task-item time { grid-area: date; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .task-actions { grid-area: actions; justify-content: flex-end; margin-left: 0; flex-wrap: nowrap; }
   .task-actions .icon-button { flex-basis: 44px; }
   .detail-close { width: var(--hit-target); min-width: var(--hit-target); flex-basis: var(--hit-target); }

@@ -2715,11 +2715,13 @@ test("task row right-hand columns stay content-tight and the gutter scales with 
     const timeRect = rect(time);
     const actionsRect = rect(actions);
     const list = document.querySelector("#taskList");
+    const actionButtons = Array.from(actions.querySelectorAll("button"), rect);
     return {
       columns: getComputedStyle(node).gridTemplateColumns,
       headColumns: getComputedStyle(head).gridTemplateColumns,
       listScrollbar: list.offsetWidth - list.clientWidth,
       listWidth: round(list.clientWidth),
+      actionTightWidth: round(actionButtons.reduce((total, button) => total + button.width, 0) + Math.max(0, actionButtons.length - 1) * 5),
       mainWidth: round(mainRect.width),
       priorityWidth: round(priorityRect.width),
       dateWidth: round(timeRect.width),
@@ -2756,9 +2758,10 @@ test("task row right-hand columns stay content-tight and the gutter scales with 
     // 表头与任务行共用同一套列模板：右侧三列完全一致，标题列只差亚像素取整。
     expect(rightColumns(metrics.columns)).toEqual(rightColumns(metrics.headColumns));
     expect(Math.abs(mainColumn(metrics.columns) - mainColumn(metrics.headColumns))).toBeLessThanOrEqual(1.5);
-    // 右侧三列按内容收敛：40（优先级） + 日期（64 起随文案） + 175（四个操作按钮），合计远小于旧的 374。
+    // 右侧三列按内容收敛：40（优先级） + 日期（64 起随文案） + 操作列下限三个按钮 130（TEST-V10-026 起不再预留四个按钮）。
     expect(metrics.priorityWidth).toBe(40);
-    expect(metrics.actionsWidth).toBe(175);
+    expect(metrics.actionsWidth).toBe(Math.max(130, metrics.actionTightWidth));
+    expect(metrics.actionsWidth).toBeLessThanOrEqual(175);
     expect(metrics.dateWidth).toBeGreaterThanOrEqual(64);
     expect(metrics.dateWidth).toBeLessThanOrEqual(112);
     expect(metrics.priorityWidth + metrics.dateWidth + metrics.actionsWidth).toBeLessThanOrEqual(340);
@@ -2782,6 +2785,79 @@ test("task row right-hand columns stay content-tight and the gutter scales with 
   expect(wide.mainWidth).toBeGreaterThan(narrow.mainWidth);
   expect(narrow.mainWidth).toBeGreaterThan(170);
   expect(wide.mainWidth).toBeGreaterThan(760);
+});
+
+test("narrow task boards stack the row instead of crushing the title (TEST-V10-026)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await persistDefaultState(page);
+  // 用根任务度量：任务树里的行还会被文件夹容器缩进，根任务最接近任务区真实可用宽度。
+  const title = "窄任务区标题宽度检查";
+  await createRootTask(page, title);
+  const row = page.getByRole("listitem", { name: new RegExp(title) });
+  const measure = () => row.evaluate((node) => {
+    const round = (value) => Math.round(value * 100) / 100;
+    const rect = (element) => element.getBoundingClientRect();
+    const title = rect(node.querySelector(".task-title-line strong"));
+    const titleLine = rect(node.querySelector(".task-title-line"));
+    const priority = rect(node.querySelector(".priority"));
+    const time = rect(node.querySelector("time"));
+    const actions = rect(node.querySelector(".task-actions"));
+    const list = document.querySelector("#taskList");
+    const handle = node.querySelector(".drag-handle");
+    return {
+      headDisplay: getComputedStyle(document.querySelector(".list-head")).display,
+      rowHeight: round(rect(node).height),
+      // 标题可用宽度 = 标题行减去拖拽手柄（40px）与它的 8px 间距。
+      titleSpace: round(titleLine.width - (handle ? 48 : 0)),
+      titleText: round(title.width),
+      titleClipped: node.querySelector(".task-title-line strong").scrollWidth - node.querySelector(".task-title-line strong").clientWidth,
+      titleRight: round(title.right),
+      titleLineRight: round(titleLine.right),
+      titleLeft: round(title.left),
+      titleBottom: round(title.bottom),
+      priorityTop: round(priority.top),
+      dateTop: round(time.top),
+      actionsTop: round(actions.top),
+      dateLeft: round(time.left),
+      overflow: node.scrollWidth - node.clientWidth,
+      listWidth: round(list.clientWidth),
+    };
+  });
+
+  // 默认 620px 面板：任务区还放得下四列，保持单行（不能退回 TEST-V10-010 修掉的折行）。
+  await row.locator(".task-main").click();
+  await expect(page.locator("#taskDetail.is-open")).toBeVisible();
+  await page.waitForTimeout(260);
+  const roomy = await measure();
+  expect(roomy.headDisplay).not.toBe("none");
+  expect(roomy.dateTop).toBeLessThan(roomy.titleBottom);
+  expect(roomy.actionsTop).toBeLessThan(roomy.titleBottom);
+
+  // 把分隔条往左拖到底：面板变宽、任务区压到最小宽度（420px），四列已经放不下。
+  const resizer = page.locator("#detailResizer");
+  const box = await resizer.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 420, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(320);
+  const tight = await measure();
+  expect(tight.listWidth).toBeLessThan(470);
+  // 标题独占第一行：可用宽度不再是几十像素（修复前同类面板宽度下标题列只有约 39px），且文字不被裁掉。
+  expect(tight.titleSpace).toBeGreaterThan(240);
+  expect(tight.titleSpace).toBeGreaterThan(roomy.titleSpace);
+  expect(tight.titleClipped).toBeLessThanOrEqual(1);
+  expect(tight.titleRight).toBeLessThanOrEqual(tight.titleLineRight + 1);
+  // 优先级、截止日期与操作按钮全部落到第二行，且日期不再换行。
+  expect(tight.priorityTop).toBeGreaterThanOrEqual(tight.titleBottom - 1);
+  expect(tight.dateTop).toBeGreaterThanOrEqual(tight.titleBottom - 1);
+  expect(tight.actionsTop).toBeGreaterThanOrEqual(tight.titleBottom - 1);
+  // 表头在窄任务区里隐藏（四列已经不对应），两行行高受控（标题行 + 标签行 + 元数据行）、无横向溢出。
+  expect(tight.headDisplay).toBe("none");
+  expect(tight.rowHeight).toBeLessThanOrEqual(132);
+  expect(tight.overflow).toBeLessThanOrEqual(1);
+  // 第二行从任务区左侧开始（优先级在最左，与标题的拖拽手柄对齐）。
+  expect(Math.abs(tight.dateLeft - tight.titleLeft)).toBeLessThanOrEqual(60);
 });
 
 test("workspace and task list never overlap across target desktop and mobile viewports", async ({ page }) => {

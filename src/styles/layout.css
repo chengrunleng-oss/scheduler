@@ -71,7 +71,11 @@
 .attachment-more-popup { display: grid; gap: 6px; margin-top: 6px; }
 .attachment-more-popup .button { justify-content: flex-start; }
 
-.board { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; padding: 16px 20px 20px; overflow: hidden; }
+/* TEST-V10-026：任务区宽度本身作为容器尺寸——任务行是否需要从四列换成两行，
+   取决于任务区（而不是视口）有多宽，这样拖拽工作区分隔条把任务区压窄时也能触发。
+   注意 container-type 会带来 inline-size 与 layout 包含：面板内 position: fixed 的
+   拖拽改期横条（挂在 #taskList 里）改为相对任务区定位，任务区底部与视口底部一致，位置不受影响。 */
+.board { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; padding: 16px 20px 20px; overflow: hidden; container-type: inline-size; container-name: task-board; }
 .board-toolbar, .filterbar { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 14px; }
 .board-toolbar { padding-bottom: 12px; }
 .filterbar { padding-bottom: 10px; }

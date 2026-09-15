@@ -114,6 +114,7 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
       const time = row.querySelector("time");
       const actions = row.querySelector(".task-actions");
       const headLabels = Array.from(head.querySelectorAll("span"), rect);
+      const actionButtons = Array.from(actions.querySelectorAll("button"), rect);
       const headStyle = getComputedStyle(head);
       const rowStyle = getComputedStyle(row);
       return {
@@ -121,6 +122,8 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
         priorityWidth: round(rect(priority).width),
         dateWidth: round(rect(time).width),
         actionsWidth: round(rect(actions).width),
+        // TEST-V10-026：操作列不再预留四个按钮——三个按钮的行应是 130px，只有逾期行才到 175px。
+        actionButtonsWidth: round(actionButtons.reduce((total, button) => total + button.width, 0) + Math.max(0, actionButtons.length - 1) * 5),
         rightColumnsWidth: round(rect(priority).width + rect(time).width + rect(actions).width),
         headRowOffset: round(Math.max(
           Math.abs(headLabels[1].left - rect(priority).left),
@@ -161,13 +164,14 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
       throw new Error(`${name} workspace storage buttons are not 40x40: ${JSON.stringify(geometry.storageButtonSizes)}`);
     }
   }
-  // TEST-V10-025：表头与任务行共用列模板——右侧三列按内容收敛（40 + 64/104 + 175 ≤ 340，旧固定值 374），
-  // 列间距随条目宽度弹性伸缩（8–22px），表头内容盒与表头标签和行内控件对齐。
+  // TEST-V10-025/026：表头与任务行共用列模板——右侧三列按内容收敛（40 + 64/104 + 130/175 ≤ 340，旧固定值 374），
+  // 操作列下限只到三个按钮；列间距随条目宽度弹性伸缩（8–22px）；表头内容盒、标签与行内控件对齐。
   if (geometry.taskRow) {
     const row = geometry.taskRow;
     if (row.gutter < 8 || row.gutter > 22) throw new Error(`${name} task row gutter is out of range: ${JSON.stringify(row)}`);
     if (row.priorityWidth !== 40) throw new Error(`${name} priority column is not content-tight: ${JSON.stringify(row)}`);
-    if (row.actionsWidth !== 175) throw new Error(`${name} actions column is not four 40px buttons wide: ${JSON.stringify(row)}`);
+    if (row.actionsWidth !== Math.max(130, row.actionButtonsWidth)) throw new Error(`${name} actions column does not match its buttons: ${JSON.stringify(row)}`);
+    if (row.actionsWidth > 175) throw new Error(`${name} actions column still reserves four buttons: ${JSON.stringify(row)}`);
     if (row.dateWidth < 64 || row.dateWidth > 112) throw new Error(`${name} date column is out of range: ${JSON.stringify(row)}`);
     if (row.rightColumnsWidth > 340) throw new Error(`${name} right-hand columns still waste width: ${JSON.stringify(row)}`);
     if (row.flush && row.headRowOffset > 1.5) throw new Error(`${name} list header does not line up with the row columns: ${JSON.stringify(row)}`);
