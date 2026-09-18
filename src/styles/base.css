@@ -13,6 +13,8 @@ button:disabled { cursor: not-allowed; opacity: 0.42; }
 .field > span { color: var(--muted); font-size: 12px; font-weight: 650; }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 input, select, textarea { width: 100%; min-width: 0; min-height: 38px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface-raised); padding: 8px 10px; }
+/* 勾选框不是文本输入框：不被上面的整列宽与 38px 最小高度撑大，尺寸与主题色沿用 .attachment-select 的既有约定。 */
+input[type="checkbox"], input[type="radio"] { width: 16px; min-width: 16px; height: 16px; min-height: 16px; border-radius: 4px; padding: 0; accent-color: var(--teal); justify-self: start; }
 textarea { resize: vertical; line-height: 1.5; }
 input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--muted) 78%, transparent); }
 
