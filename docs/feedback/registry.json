@@ -582,6 +582,16 @@
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-028 登记并修复：用户贴出竖屏截图——881–1339px 的 72px 图标栏把「显示」「AI 助手」整块内容挤进 72px（文字折行/溢出），并且该区间 .folder-section 被 display:none、导航按钮又只在 ≤880px 出现，文件夹树完全打不开。按用户决策重构：① 侧栏只承担设置，在所有宽度都是覆盖式抽屉（fixed + translateX(-102%)，#navToggle 常显，打开时覆盖主面板、主面板不重排，Esc 优先收起它）；② 文件夹树与新建根文件夹入口搬进主面板左列 #folderPanel（≥881px 常驻 236px 列，≤880px 从左侧滑出的覆盖层，顶栏 #folderPanelToggle 折叠）；③ 删除 72px 图标栏与 --sidebar-width，app-shell 退回两轨，顺带修掉 .detail-panel 被 grid-column:3 放进隐式 auto 轨（工作区面板只有 449px、任务区 615px）的问题；④ 文件夹列与任务列表同属第一轨，新增 FOLDER_PANEL_WIDTH/folderPanelReservation 一起预留，任务列表仍保有 420px；⑤ 侧栏拖拽改宽改为拖抽屉右缘（fixed 热区挂在抽屉外，避开 transform 包含块），并修掉「拖分隔条被误判为点击外部而收起抽屉」。单测 155 → 157 项、e2e 120 项全绿；视觉基线 7 张重采，新增「抽屉默认关闭」「≥881px 文件夹列可见」断言；capture-visuals 移除图标栏时代的存储文案断言。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "6733ada",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-029 登记并修复：用户指出文件夹面板与主面板任务树的内容重复，选择「面板只做导航」。改动：文件夹行只保留「折叠 + 图标/名称/计数」（renderFolderTree 的 row.append(toggle, name)），行内的 新建任务/新建子文件夹/编辑/删除 四个按钮收回主面板任务树标题（group-action 里本来就有），面板头部的「新建根文件夹」也一并移除（树尾根级「新建文件夹」已覆盖），#newFolder 从 TaskBoard/selectors/main/events 下线；同时清掉 .folder-actions / .folder-row:hover .folder-actions / .folder-action 与 ≤880px 触屏常显规则。单测 157 项、e2e 120 项全绿，7 张基线重采。TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2326,6 +2336,30 @@
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴竖屏截图反馈「在竖屏模式下显示有问题」并提出把左侧工作台做成可折叠覆盖层、只留设置、文件夹树移进主面板，且 Esc 优先收起侧栏。" },
         { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 103d1d0：侧栏改覆盖式抽屉（Esc 优先收起）、文件夹树移入主面板左列（≥881 常驻 / ≤880 覆盖层）、删除 72px 图标栏与三轨布局、文件夹列参与预留保证任务列表 420px、新增 e2e/sidebar-helpers 处理设置控件需先开抽屉；单测 155 → 157 项、e2e 120 项全绿，7 张基线重采。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-029",
+      "severity": "P2",
+      "category": "folder-panel-navigation-only",
+      "kind": "enhancement",
+      "title": "文件夹面板与主面板任务树重复：面板只做导航，行内管理动作收回主面板",
+      "status": "fixed",
+      "fix_commit": "6733ada",
+      "verified_by": [
+        "tests/ui.test.mjs（TEST-V10-028 用例内）：renderer 只会 row.append(toggle, name) 且不再出现 folder-actions；主面板模板不再有 #newFolder；文件夹面板与主面板两列布局断言保持。",
+        "tests/ui.test.mjs：icon-button 尺寸组的断言同步去掉 .folder-action（该样式类随之删除）。",
+        "e2e/indexed-db-backend.spec.mjs 与 e2e/local-directory-backend.spec.mjs：createControls 选择器改为只匹配任务树里的 .create-task-action/.create-folder-action（面板里的 #newFolder 与行内动作已下线），无工作区时仍逐个断言 disabled/aria-disabled/title。",
+        "2026-09-18 全量门禁：validate:feedback、vue-tsc --noEmit、node --test 157 项、check:dist、Playwright e2e 120 项全部通过；npm run visual:baseline 7 张基线重采，各视口 overflow 均为 0。"
+      ],
+      "evidence": [
+        "用户反馈：「文件夹面板这个功能有点多余」——主面板任务树视图的文件夹标题本来就带层级/名称/计数/折叠/拖动/新建任务/新建子文件夹/文件夹菜单，面板等于第二套同样的 UI。",
+        "用户决策：文件夹面板只做导航（行内只留图标＋名称＋计数＋折叠），把 新建任务/新建子文件夹/编辑/删除 四个按钮收回主面板。"
+      ],
+      "resolution": "① renderFolderTree 的文件夹行去掉 .folder-actions 容器与四个 iconButton（create-task-action / create-folder-action / edit-folder / delete-folder），只 row.append(toggle, name)，名称按钮本身已含图标 + 名称 + 计数（含子文件夹计数）。② 面板头部的 #newFolder（新建根文件夹）一并移除：任务树尾部的根级新建行已有「新建文件夹」，且它会随任务树视图一起出现在 全部任务/未分类 作用域下；#newFolder 从 TaskBoard.vue、selectors.ts、main.ts 的工作区禁用列表与 events.ts 的点击处理器中删除。③ 清理失效样式：layout.css 的 .folder-actions / .folder-row:hover .folder-actions / .folder-action，base.css 图标按钮组里的 .folder-action，responsive.css 里 ≤880px 的「触屏常显行内动作」规则。④ 作用域切换、导航折叠、计数这些导航能力与主面板的文件夹管理（含拖拽嵌套）都保持不变。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户指出文件夹面板与主面板任务树重复，要求面板只做导航、行内只留图标＋名称＋计数＋折叠。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 6733ada：面板行与头部只留导航元素，四个管理动作与新建根文件夹收回主面板任务树，清理 .folder-actions/.folder-action 样式与 #newFolder 接线；单测 157 项、e2e 120 项全绿，7 张基线重采。" }
       ]
     }
   ]
