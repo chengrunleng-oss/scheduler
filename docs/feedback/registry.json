@@ -1,7 +1,7 @@
 {
   "document_type": "scheduler_findings_registry",
   "format_version": 1,
-  "updated": "2026-09-15",
+  "updated": "2026-09-18",
   "release_gate": {
     "target_release": "v0.8-merge-import",
     "status": "blocked",
@@ -562,6 +562,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-026 登记并修复：TEST-V10-025 之后用户贴图反馈「压得很窄还是排版不好」——366px 任务行里标题列只剩约 39px（标题不可见），操作列还按四个按钮预留 175px（常见行只有三个按钮 130px，白留 45px）。修复：操作列下限 175 → 130（逾期行仍会撑到 175）；任务区声明为 inline-size 容器，内容宽度 < 470px 时任务行换成两行排版（第一行标题独占整行，第二行 优先级 + 截止日期 + 操作），620/680 面板仍单行；窄任务区隐藏表头。修复后同一 366px 行标题可用宽度 39 → 341px（标题完整可读），宽行上「截止日期 → 操作按钮」的 45px 空白消除。新增 e2e 1 项（共 116 项），同步更新 TEST-V10-025 用例的操作列断言与 5 张视觉基线（workspace-empty/overview/standard/tablet/mobile）。npm run verify 全绿（validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 116 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "3cab10f",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-027 登记并修复：用户提问「左侧任务工作台的宽度可以通过拖拽边界来更改吗」。此前侧栏宽度写死在断点里（tokens.css 232px；≤1339px 收成 72px 图标栏；≤880px 为抽屉），全应用只有任务工作区的 #detailResizer 可拖拽。修复后 ≥1340px 的桌面侧栏可拖拽右缘（200–360px，上限自动为任务列表 420 与工作区 360 让位），双击复位、←/→ 微调（Shift 64px），宽度存入工作区偏好并随备份迁移（旧备份缺该字段仍有效）；≤1339px 的图标栏与抽屉不受用户宽度影响。来源分支 feature/ai-assistant-deepseek 已含 deepseek/test-feedback-fixes 全量内容（合并提交 32cb38e）。单测 151 → 155 项、e2e 119 → 120 项；validate:feedback、vue-tsc --noEmit、check:dist 全绿，npm run visual:baseline 7 张基线各视口 overflow 均为 0。注：视觉采集脚本自身注入了随机 id 与当次时间（导入源 uuid、导出时间、工作日志时间），基线 PNG 每次重采在这些文字上都会有像素差异，与本次改动无关（已用像素 diff 复核差异区仅为时间文本，渲染尺寸与布局完全一致）。TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2254,6 +2264,31 @@
       "history": [
         { "date": "2026-09-15", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户贴图反馈：任务条目压得很窄时排版仍然不好（标题看不见）。" },
         { "date": "2026-09-15", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 97422c8：操作列下限收到三个按钮的 130px + 任务区容器查询在 < 470px 时换两行（标题独占第一行）+ 窄任务区隐藏表头，并新增 e2e 与视觉基线断言。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-027",
+      "severity": "P2",
+      "category": "sidebar-width-fixed",
+      "kind": "enhancement",
+      "title": "左侧导航栏宽度固定 232px，长文件夹名 / 深层级时无法自行调节",
+      "status": "fixed",
+      "fix_commit": "3cab10f",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「sidebar width drags, clamps, resets and persists on desktop (TEST-V10-027)」：1440px 下分隔条可见且热区贴住导航栏右缘（|box.x − 导航栏右缘| ≤ 2、热区宽度 ≥ 12）；向右拖动变宽，继续拖到 720px 钳在 360px；← 键微调 16px 到 344px 并落盘（html[data-workspace-save-state=saved]），刷新后从工作区偏好读回 344px；双击复位 232px；1280px 下分隔条隐藏且导航栏回到 72px 图标栏。",
+        "tests/workspace-size.test.mjs：sidebarSizeBounds / clampSidebarWidth 的区间与钳制（1440/1340/900 视口、NaN 回默认值、取整）。",
+        "tests/domain.test.mjs「sidebar width defaults, migrates and validates (TEST-V10-027)」：默认 232；缺字段的旧数据仍有效并在 hydrate 时补默认值；900 / 40 越界值被判无效但 hydrate 时钳回 360 / 200。",
+        "tests/ui.test.mjs：分隔条标记、事件接线（set-sidebar-width / applySidebarWidth / clampSidebarWidth）、变量间接层 --sidebar-width: var(--sidebar-user-width, 232px)、.workspace 相对定位、≤1339px 隐藏。",
+        "2026-09-18 全量门禁：validate:feedback、vue-tsc --noEmit、node --test 155 项、check:dist、Playwright e2e 120 项全部通过；npm run visual:baseline 7 张基线各视口 overflow 均为 0；侧栏 200px 与 360px 两端均无横向溢出与行内裁切。"
+      ],
+      "evidence": [
+        "用户提问：「左侧任务工作台的宽度可以通过拖拽边界来更改吗」——当时侧栏宽度只在断点里写死（tokens.css 232px；≤1339px 收成 72px 图标栏；≤880px 为抽屉），全应用只有任务工作区的 #detailResizer 可拖拽。",
+        "侧栏内容较长（品牌 + 新建任务 + 文件夹树 + 新任务默认值 + 显示 + AI 助手 + 工作区 + 任务概览），232px 下深层级文件夹名与设置项偏挤，用户希望自行加宽。"
+      ],
+      "resolution": "① workspace-size.ts 新增 SIDEBAR_WIDTH_DEFAULT=232 / MIN=200 / MAX=360，sidebarSizeBounds(viewport) 先为任务列表(420)与工作区(360)留位（1440/1340 视口上限即 360，窄视口回落到 200，区间不会反向）。② Preferences 增加可选字段 sidebarWidth：isValidV5Preferences 对缺字段放行、越界判无效，hydrate 用 coerceSidebarWidth 补默认值或钳回区间；store 新增 set-sidebar-width 做绝对区间兜底。③ 分隔条 #sidebarResizer 挂在主面板（.workspace）左缘——导航栏是 overflow-y:auto，放在它内部会压住滚动条；只在 ≥1340px 的真侧栏布局显示与生效，拖拽以指针 clientX 为宽度、双击复位、←/→ 微调（Shift 64px），落盘走 preferences。④ --sidebar-width 改为 var(--sidebar-user-width, 232px)：图标栏与抽屉在 responsive.css 里直接改写 --sidebar-width，因此不受用户宽度影响。⑤ renderer 先写 --sidebar-user-width 再读回真实宽度，保证同一帧里工作区可用宽度与新侧栏宽度一致。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户提问：左侧栏宽度能否拖拽调节（当前仅在断点上写死）。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 3cab10f：新增侧栏宽度约束与 sidebarWidth 偏好、主面板左缘的分隔条（拖动 / 双击 / 方向键）、--sidebar-user-width 变量间接层；单测 151 → 155 项、e2e 119 → 120 项，重建 dist。" }
       ]
     }
   ]
