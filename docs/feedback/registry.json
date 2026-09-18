@@ -572,6 +572,16 @@
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-027 登记并修复：用户提问「左侧任务工作台的宽度可以通过拖拽边界来更改吗」。此前侧栏宽度写死在断点里（tokens.css 232px；≤1339px 收成 72px 图标栏；≤880px 为抽屉），全应用只有任务工作区的 #detailResizer 可拖拽。修复后 ≥1340px 的桌面侧栏可拖拽右缘（200–360px，上限自动为任务列表 420 与工作区 360 让位），双击复位、←/→ 微调（Shift 64px），宽度存入工作区偏好并随备份迁移（旧备份缺该字段仍有效）；≤1339px 的图标栏与抽屉不受用户宽度影响。来源分支 feature/ai-assistant-deepseek 已含 deepseek/test-feedback-fixes 全量内容（合并提交 32cb38e）。单测 151 → 155 项、e2e 119 → 120 项；validate:feedback、vue-tsc --noEmit、check:dist 全绿，npm run visual:baseline 7 张基线各视口 overflow 均为 0。注：视觉采集脚本自身注入了随机 id 与当次时间（导入源 uuid、导出时间、工作日志时间），基线 PNG 每次重采在这些文字上都会有像素差异，与本次改动无关（已用像素 diff 复核差异区仅为时间文本，渲染尺寸与布局完全一致）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "103d1d0",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-028 登记并修复：用户贴出竖屏截图——881–1339px 的 72px 图标栏把「显示」「AI 助手」整块内容挤进 72px（文字折行/溢出），并且该区间 .folder-section 被 display:none、导航按钮又只在 ≤880px 出现，文件夹树完全打不开。按用户决策重构：① 侧栏只承担设置，在所有宽度都是覆盖式抽屉（fixed + translateX(-102%)，#navToggle 常显，打开时覆盖主面板、主面板不重排，Esc 优先收起它）；② 文件夹树与新建根文件夹入口搬进主面板左列 #folderPanel（≥881px 常驻 236px 列，≤880px 从左侧滑出的覆盖层，顶栏 #folderPanelToggle 折叠）；③ 删除 72px 图标栏与 --sidebar-width，app-shell 退回两轨，顺带修掉 .detail-panel 被 grid-column:3 放进隐式 auto 轨（工作区面板只有 449px、任务区 615px）的问题；④ 文件夹列与任务列表同属第一轨，新增 FOLDER_PANEL_WIDTH/folderPanelReservation 一起预留，任务列表仍保有 420px；⑤ 侧栏拖拽改宽改为拖抽屉右缘（fixed 热区挂在抽屉外，避开 transform 包含块），并修掉「拖分隔条被误判为点击外部而收起抽屉」。单测 155 → 157 项、e2e 120 项全绿；视觉基线 7 张重采，新增「抽屉默认关闭」「≥881px 文件夹列可见」断言；capture-visuals 移除图标栏时代的存储文案断言。TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2289,6 +2299,33 @@
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户提问：左侧栏宽度能否拖拽调节（当前仅在断点上写死）。" },
         { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 3cab10f：新增侧栏宽度约束与 sidebarWidth 偏好、主面板左缘的分隔条（拖动 / 双击 / 方向键）、--sidebar-user-width 变量间接层；单测 151 → 155 项、e2e 119 → 120 项，重建 dist。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-028",
+      "severity": "P1",
+      "category": "sidebar-drawer-and-folder-panel",
+      "kind": "enhancement",
+      "title": "窄屏图标栏把设置区块挤坏、文件夹树在该区间无法打开；侧栏改为纯设置抽屉，文件夹树移入主面板",
+      "status": "fixed",
+      "fix_commit": "103d1d0",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「窄桌面用覆盖式抽屉承载设置，文件夹树留在主面板（TEST-V10-028）」：1024px 下抽屉默认在视口外、打开后 x=0 覆盖主面板且主面板宽度不变（1024）、Esc 优先收起抽屉且宽度不变；文件夹树主面板左列宽 > 150px、折叠后 display:none；390px 下文件夹树改为覆盖层，Esc 收起。",
+        "e2e/workbench.spec.mjs「sidebar drawer width drags, clamps, resets and persists (TEST-V10-027)」：抽屉关闭时分隔条不可见（不残留热区），打开后热区左缘 = 抽屉宽度 − 6、宽度 ≥ 12；拖到 360 上限、← 微调到 344 并落盘、刷新后保持、双击复位 232。",
+        "e2e/workbench.spec.mjs 既有几何用例（TEST-V08-017d / TEST-V10-025 / TEST-V10-026 / 手机视口）同步按「覆盖式抽屉 + 常驻文件夹列」重测：工作区上限与任务列表 420px 最小值仍有保证。",
+        "tests/workspace-size.test.mjs：FOLDER_PANEL_WIDTH/FOLDER_OVERLAY_MAX_VIEWPORT/folderPanelReservation 与预留后的 workspaceSizeBounds/clampWorkspaceWidth（1280px 预留 236 后上限 624，折叠后 860）。",
+        "tests/ui.test.mjs / tests/ux.test.mjs：抽屉 CSS（fixed + min(var(--sidebar-user-width,232px), 88vw) + translateX(-102%)）、分隔条 fixed 定位与仅打开时显示、主面板两列与 folder-panel-collapsed、renderer 的 --board-min/预留、Esc 顺序（先抽屉、再文件夹覆盖层、后弹窗）。",
+        "2026-09-18 全量门禁：validate:feedback、vue-tsc --noEmit、node --test 157 项、check:dist、Playwright e2e 120 项全部通过；npm run visual:baseline 7 张基线各视口 overflow 均为 0，且新增断言确认「截图时抽屉关闭」「≥881px 文件夹列可见」。"
+      ],
+      "evidence": [
+        "用户贴出竖屏（≤1339px）截图：72px 图标栏里「显示」「AI 助手」区块仍渲染完整内容（折叠箭头 + 文字 + 表单），文字折成两行并溢出。根因：≤1339px 的隐藏名单只覆盖 .brand-copy/.sidebar-create span/.folder-section/.defaults-section/.overview-section，两个分支各自新增的 .display-section 与 .ai-section 都没被加进去。",
+        "同一断点还有功能洞：.folder-section 被 display:none，而「打开导航」按钮只在 ≤880px 出现（layout.css:8 基础规则 display:none）——881–1339px 既没有侧栏也没有抽屉，文件夹树/设置/工作区都打不开。",
+        "用户决策：把左侧工作台做成可向左边折叠、展开后覆盖主面板（主面板不参与动态调节），并且只承担基础设置，文件夹树永久移进主面板；另外要求打开侧栏后 Esc 优先收起它。"
+      ],
+      "resolution": "① 侧栏只保留设置（新任务默认值 / 显示 / AI 助手 / 工作区 / 任务概览，去掉「新建任务」），在所有宽度都是覆盖式抽屉：.sidebar { position: fixed; width: min(var(--sidebar-user-width, 232px), 88vw); transform: translateX(-102%) }，.is-open 滑入；#navToggle/#sidebarClose 常显，点抽屉外部收起（拖动分隔条不算点外部）。② 文件夹树 + 新建根文件夹搬进主面板左列 #folderPanel，顶栏新增 #folderPanelToggle：≥881px 折叠主面板内的 236px 常驻列（.workspace 两列网格 + grid-template-areas），≤880px 改为从左侧滑出的覆盖层（.folder-panel.is-open；并用同等特异性的复合选择器覆盖折叠态，避免从桌面折叠后切到手机打不开）。③ 删除 72px 图标栏与 --sidebar-width，.app-shell 退回「主面板 + 工作区」两轨，.detail-panel 的 grid-column 由 3 改为 2（原值会让面板落进隐式 auto 轨：1920px 下工作区只有 449px、任务区 615px）。④ 文件夹列与任务列表同属第一轨：新增 FOLDER_PANEL_WIDTH=236 与 folderPanelReservation(viewport, collapsed)，renderer 同时写 --folder-panel-width 与 --board-min(420 + 预留)，工作区上限与拖拽钳制都按预留计算，任务列表仍保有 420px。⑤ 侧栏拖拽改宽保留：热区 fixed 挂在抽屉外（transform 会成为 fixed 后代的包含块），左缘 = 抽屉宽度 − 6；拖拽时直接写 --sidebar-user-width，抬手落盘到 preferences.sidebarWidth。⑥ Esc 分层退出顺序改为：设置抽屉 → 文件夹覆盖层 → 弹窗/灯箱/区块放大 → 任务工作区。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴竖屏截图反馈「在竖屏模式下显示有问题」并提出把左侧工作台做成可折叠覆盖层、只留设置、文件夹树移进主面板，且 Esc 优先收起侧栏。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 103d1d0：侧栏改覆盖式抽屉（Esc 优先收起）、文件夹树移入主面板左列（≥881 常驻 / ≤880 覆盖层）、删除 72px 图标栏与三轨布局、文件夹列参与预留保证任务列表 420px、新增 e2e/sidebar-helpers 处理设置控件需先开抽屉；单测 155 → 157 项、e2e 120 项全绿，7 张基线重采。" }
       ]
     }
   ]
