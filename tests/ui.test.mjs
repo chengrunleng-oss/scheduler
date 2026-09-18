@@ -193,6 +193,23 @@ test("task workspace has tabs, resizable desktop width, and full-screen mobile l
   assert.match(css, /@media \(min-width:\s*1180px\) and \(max-width:\s*1339px\)[^]*minmax\(var\(--board-min, 420px\),\s*1fr\)[^]*clamp\(var\(--workspace-min, 360px\),\s*var\(--workspace-width, 620px\),\s*var\(--workspace-max, 680px\)\)/s);
 });
 
+test("侧栏宽度可拖拽：分隔条落在主面板左缘，仅 ≥1340px 真侧栏生效（TEST-V10-027）", () => {
+  assert.match(uiMarkup, /id="sidebarResizer"[^>]*role="separator"[^>]*aria-orientation="vertical"/);
+  // 拖拽与持久化接线。
+  assert.match(events, /set-sidebar-width/);
+  assert.match(events, /applySidebarWidth\(event\.clientX\)/);
+  assert.match(events, /clampSidebarWidth\(width, window\.innerWidth\)/);
+  assert.match(events, /window\.innerWidth < 1340/);
+  assert.match(events, /clampSidebarWidth\(width, window\.innerWidth\)/);
+  assert.match(renderer, /clampSidebarWidth\(preferredSidebarWidth/);
+  assert.match(types, /sidebarWidth: number/);
+  // CSS：变量间接层 + 主面板相对定位 + 热区贴左缘 + 窄断点隐藏。
+  assert.match(tokensCss, /--sidebar-width:\s*var\(--sidebar-user-width,\s*232px\)/);
+  assert.match(layoutCss, /\.workspace\s*\{[^}]*position:\s*relative/s);
+  assert.match(layoutCss, /\.sidebar-resizer\s*\{[^}]*left:\s*0[^}]*cursor:\s*col-resize/s);
+  assert.match(responsiveCss, /@media \(max-width:\s*1339px\)[^]*?\.sidebar-resizer\s*\{\s*display:\s*none/s);
+});
+
 test("folder headings toggle on the whole row while inner actions stay independent", () => {
   assert.match(renderer, /heading\.dataset\.toggleFolderId = folder\.id/);
   assert.match(events, /\.tree-group-heading\[data-toggle-folder-id\]/);

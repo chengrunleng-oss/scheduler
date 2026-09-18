@@ -90,6 +90,8 @@ export interface Preferences {
   expandedHandledContainers: string[];
   navigationCollapsedFolders: string[];
   workspaceWidth: number;
+  // TEST-V10-027：左侧导航栏宽度（仅 ≥1340px 桌面布局可拖拽调节）。
+  sidebarWidth: number;
   // TEST-V08-023：近期活跃标记的时间窗口（天），0 表示关闭标记。
   recentWorklogDays: number;
   // TEST-V09-005：任务列表中是否显示说明（默认关）。
@@ -162,6 +164,7 @@ export type StateAction =
   | { type: "move-handled-task"; id: string; folderId: string | null; now?: number }
   | { type: "move-overdue-task"; id: string; folderId: string | null; now?: number }
   | { type: "set-workspace-width"; width: number }
+  | { type: "set-sidebar-width"; width: number }
   | { type: "toggle-handled-section"; containerId: string }
   | { type: "toggle-navigation-folder"; id: string }
   | { type: "add-folder"; draft: FolderDraft; now?: number }

@@ -2651,6 +2651,56 @@ test("workspace width persists on wide desktop and becomes full-screen on mobile
   expect(Math.round(box.height)).toBe(844);
 });
 
+test("sidebar width drags, clamps, resets and persists on desktop (TEST-V10-027)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await persistDefaultState(page);
+  const sidebar = page.locator("#sidebar");
+  await expect(sidebar).toHaveCSS("width", "232px");
+
+  // 分隔条热区必须贴住导航栏右缘（它挂在主面板左缘，避免压住导航栏滚动条）。
+  const resizer = page.locator("#sidebarResizer");
+  await expect(resizer).toBeVisible();
+  const sidebarBox = await sidebar.boundingBox();
+  const box = await resizer.boundingBox();
+  expect(Math.abs(box.x - (sidebarBox.x + sidebarBox.width))).toBeLessThanOrEqual(2);
+  expect(box.width).toBeGreaterThanOrEqual(12);
+
+  // 向右拖 → 变宽（用 hover 等布局稳定后再按下，避开 app-shell 的 grid 过渡中间帧）。
+  await resizer.hover();
+  const start = await resizer.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2 + 60, start.y + start.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await sidebar.boundingBox()).width)).toBeGreaterThan(240);
+
+  // 一直往右拖 → 钳在 360px 上限（1440 视口下为任务列表与工作区留够位置）。
+  await resizer.hover();
+  const wideBox = await resizer.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(720, wideBox.y + wideBox.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(sidebar).toHaveCSS("width", "360px");
+
+  // 键盘微调（ArrowLeft 变窄 16px）并落盘到工作区偏好。
+  await resizer.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(sidebar).toHaveCSS("width", "344px");
+  await expect(page.locator("html")).toHaveAttribute("data-workspace-save-state", "saved");
+  await page.reload();
+  await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
+  expect(await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.preferences.sidebarWidth)).toBe(344);
+  await expect(page.locator("#sidebar")).toHaveCSS("width", "344px");
+
+  // 双击复位到默认 232px。
+  await page.locator("#sidebarResizer").dblclick();
+  await expect(page.locator("#sidebar")).toHaveCSS("width", "232px");
+
+  // ≤1339px 是 72px 图标栏，分隔条不参与（用户宽度由 responsive.css 覆盖）。
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator("#sidebarResizer")).toBeHidden();
+  await expect(page.locator("#sidebar")).toHaveCSS("width", "72px");
+});
+
 test("workspace-open task rows stay compact at all supported panel widths", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await persistDefaultState(page);

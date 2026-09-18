@@ -15,7 +15,7 @@ import {
   toISODate,
 } from "../domain.js";
 import type { AppState, Folder, Priority, Task, ThemeMode, WorkspaceTab } from "../types.js";
-import { WORKSPACE_WIDTH_DEFAULT, clampWorkspaceWidth, clampZoomDocWidth, workspaceSizeBounds } from "../workspace-size.js";
+import { SIDEBAR_WIDTH_DEFAULT, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth, clampZoomDocWidth, workspaceSizeBounds } from "../workspace-size.js";
 import { createElement, setHidden } from "./dom.js";
 import { icon, type IconName } from "./icons.js";
 import { computeRecentActivitySets, setRecentWorklogDays } from "./recent-activity.js";
@@ -78,7 +78,11 @@ export function createRenderer(els: Elements): Renderer {
   els.showTaskNotesInList.checked = state.preferences.showTaskNotesInList;
     // TEST-V10-013：宽度区间由 workspaceSizeBounds 统一计算，并写入 CSS 变量供 clamp() 使用。
     // 视口变化时 renderer 会重新钳制显示宽度；用户偏好本身保留，窗口变大后自动恢复。
-    const sidebarWidth = els.sidebar.getBoundingClientRect().width || 232;
+    // TEST-V10-027：侧栏宽度先写进 --sidebar-user-width（只在 ≥1340px 生效），再读回真实宽度，
+    // 保证同一帧里「工作区可用宽度」与「新侧栏宽度」是一致的。
+    const preferredSidebarWidth = Number.isFinite(state.preferences.sidebarWidth) ? state.preferences.sidebarWidth : SIDEBAR_WIDTH_DEFAULT;
+    document.documentElement.style.setProperty("--sidebar-user-width", `${clampSidebarWidth(preferredSidebarWidth, window.innerWidth)}px`);
+    const sidebarWidth = els.sidebar.getBoundingClientRect().width || SIDEBAR_WIDTH_DEFAULT;
     const bounds = workspaceSizeBounds(window.innerWidth, sidebarWidth);
     document.documentElement.style.setProperty("--workspace-min", `${bounds.min}px`);
     document.documentElement.style.setProperty("--workspace-max", `${bounds.max}px`);

@@ -1,5 +1,7 @@
 <template>
   <main class="workspace">
+    <!-- TEST-V10-027：左侧导航栏分隔条。热区落在主面板左缘（而不是导航栏右缘），避免压住导航栏的滚动条。 -->
+    <div id="sidebarResizer" class="sidebar-resizer" role="separator" aria-label="调整导航栏宽度" aria-orientation="vertical" tabindex="0"></div>
     <header class="topbar">
       <div class="workspace-title">
         <button class="icon-button nav-toggle" id="navToggle" type="button" title="打开导航" aria-label="打开导航"><i data-lucide="panel-left"></i></button>

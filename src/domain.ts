@@ -18,7 +18,7 @@ import type {
   ThemeMode,
   ViewMode,
 } from "./types.js";
-import { WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN, ZOOM_DOC_WIDTH_DEFAULT, ZOOM_DOC_WIDTH_MAX, ZOOM_DOC_WIDTH_MIN, clampZoomDocWidth } from "./workspace-size.js";
+import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN, ZOOM_DOC_WIDTH_DEFAULT, ZOOM_DOC_WIDTH_MAX, ZOOM_DOC_WIDTH_MIN, clampZoomDocWidth } from "./workspace-size.js";
 
 export const SCHEMA_VERSION = 5;
 export const DEFAULT_WORKSPACE_WIDTH = 620;
@@ -61,6 +61,7 @@ export function createDefaultState(now = Date.now()): AppState {
       defaultTaskPriority: "low",
       expandedHandledContainers: [],
       navigationCollapsedFolders: [],
+      sidebarWidth: SIDEBAR_WIDTH_DEFAULT,
       workspaceWidth: DEFAULT_WORKSPACE_WIDTH,
       recentWorklogDays: 7,
       showTaskNotesInList: false,
@@ -113,6 +114,7 @@ export function createEmptyState(): AppState {
       defaultTaskPriority: "low",
       expandedHandledContainers: [],
       navigationCollapsedFolders: [],
+      sidebarWidth: SIDEBAR_WIDTH_DEFAULT,
       workspaceWidth: DEFAULT_WORKSPACE_WIDTH,
       recentWorklogDays: 7,
       showTaskNotesInList: false,
@@ -487,6 +489,7 @@ function migrateLegacyState(source: UnknownRecord, now: number): AppState {
       defaultTaskPriority: "low",
       expandedHandledContainers: [],
       navigationCollapsedFolders: [],
+      sidebarWidth: SIDEBAR_WIDTH_DEFAULT,
       workspaceWidth: DEFAULT_WORKSPACE_WIDTH,
       recentWorklogDays: 7,
       showTaskNotesInList: false,
@@ -512,6 +515,7 @@ function hydratePreferences(value: unknown, legacyRoot: UnknownRecord, folderIds
     expandedHandledContainers: stringArray(source.expandedHandledContainers).filter((id) => id === "root" || folderIds.has(id)),
     navigationCollapsedFolders: stringArray(source.navigationCollapsedFolders).filter((id) => folderIds.has(id)),
     workspaceWidth: coerceWorkspaceWidth(source.workspaceWidth),
+    sidebarWidth: coerceSidebarWidth(source.sidebarWidth),
     recentWorklogDays: coerceRecentWorklogDays(source.recentWorklogDays),
     showTaskNotesInList: source.showTaskNotesInList === true,
     markdownSplitRatio: coerceMarkdownSplitRatio(source.markdownSplitRatio),
@@ -772,7 +776,10 @@ function isValidV5Preferences(value: UnknownRecord): boolean {
         value.markdownSplitRatio <= MARKDOWN_SPLIT_RATIO_MAX)) &&
     // TEST-V10-017：同上，放大视图文档宽度也是可选字段。
     (value.zoomDocWidth === undefined ||
-      (typeof value.zoomDocWidth === "number" && value.zoomDocWidth >= ZOOM_DOC_WIDTH_MIN && value.zoomDocWidth <= ZOOM_DOC_WIDTH_MAX))
+      (typeof value.zoomDocWidth === "number" && value.zoomDocWidth >= ZOOM_DOC_WIDTH_MIN && value.zoomDocWidth <= ZOOM_DOC_WIDTH_MAX)) &&
+    // TEST-V10-027：侧栏宽度同样可选，缺省时由 hydrate 补默认值。
+    (value.sidebarWidth === undefined ||
+      (typeof value.sidebarWidth === "number" && value.sidebarWidth >= SIDEBAR_WIDTH_MIN && value.sidebarWidth <= SIDEBAR_WIDTH_MAX))
   );
 }
 
@@ -780,6 +787,13 @@ function coerceWorkspaceWidth(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.max(WORKSPACE_WIDTH_MIN, Math.min(WORKSPACE_WIDTH_MAX, Math.round(value)))
     : DEFAULT_WORKSPACE_WIDTH;
+}
+
+// TEST-V10-027：侧栏宽度缺省/越界时钳回绝对区间，而不是让整份数据失效。
+function coerceSidebarWidth(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(SIDEBAR_WIDTH_MIN, Math.min(SIDEBAR_WIDTH_MAX, Math.round(value)))
+    : SIDEBAR_WIDTH_DEFAULT;
 }
 
 // TEST-V08-023：近期活跃窗口天数，0 关闭，上限 90 天，缺省或非法值回退为 7。

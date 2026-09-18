@@ -14,7 +14,7 @@ import {
   updateTask,
 } from "./domain.js";
 import type { AppState, Folder, Priority, RescheduleRecord, StateAction, StatusEvent, StatusEventSource, Task, TaskStatus } from "./types.js";
-import { WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN, clampZoomDocWidth } from "./workspace-size.js";
+import { SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN, clampZoomDocWidth } from "./workspace-size.js";
 
 type Listener = (state: AppState, previous: AppState | null) => void;
 
@@ -325,6 +325,12 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       // TEST-V10-013：store 只做绝对区间兜底，具体视口上限由 renderer / 拖拽处理器计算。
       const width = Math.max(WORKSPACE_WIDTH_MIN, Math.min(WORKSPACE_WIDTH_MAX, Math.round(action.width)));
       return state.preferences.workspaceWidth === width ? state : { ...state, preferences: { ...state.preferences, workspaceWidth: width } };
+    }
+
+    case "set-sidebar-width": {
+      // TEST-V10-027：store 只做绝对区间兜底，视口上限由 renderer / 拖拽处理器计算。
+      const width = Math.max(SIDEBAR_WIDTH_MIN, Math.min(SIDEBAR_WIDTH_MAX, Math.round(action.width)));
+      return state.preferences.sidebarWidth === width ? state : { ...state, preferences: { ...state.preferences, sidebarWidth: width } };
     }
 
     case "toggle-handled-section":

@@ -22,7 +22,7 @@ import { isLightboxOpen } from "./lightbox.js";
 import { fillFolderSelect, type InlineCreateState, type ViewState } from "./renderer.js";
 import type { Elements } from "./selectors.js";
 import type { WorkspaceController } from "./workspace.js";
-import { WORKSPACE_WIDTH_DEFAULT, clampWorkspaceWidth } from "../workspace-size.js";
+import { SIDEBAR_WIDTH_DEFAULT, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth } from "../workspace-size.js";
 
 export interface EventBindings {
   getViewState(): ViewState;
@@ -617,7 +617,7 @@ export function bindEvents(
     els.detailResizer.setPointerCapture(event.pointerId);
     els.detailResizer.classList.add("is-dragging");
     const applyWidth = (width: number): number => {
-      const sidebarWidth = els.sidebar.getBoundingClientRect().width || 232;
+      const sidebarWidth = els.sidebar.getBoundingClientRect().width || SIDEBAR_WIDTH_DEFAULT;
       const clamped = clampWorkspaceWidth(width, window.innerWidth, sidebarWidth);
       document.documentElement.style.setProperty("--workspace-width", `${clamped}px`);
       els.detailResizer.dataset.width = `${clamped}px`;
@@ -651,6 +651,47 @@ export function bindEvents(
     const step = event.shiftKey ? 64 : 16;
     const delta = event.key === "ArrowLeft" ? step : -step;
     store.dispatch({ type: "set-workspace-width", width: store.getState().preferences.workspaceWidth + delta });
+  });
+  // TEST-V10-027：拖动左侧导航栏右缘调整宽度；双击复位，方向键微调（Shift 加速 64px）。
+  // 只有 ≥1340px 的真侧栏布局参与；更窄断点是 72px 图标栏与移动抽屉，宽度由 responsive.css 决定。
+  const applySidebarWidth = (width: number): number => {
+    const clamped = clampSidebarWidth(width, window.innerWidth);
+    document.documentElement.style.setProperty("--sidebar-user-width", `${clamped}px`);
+    els.sidebarResizer.dataset.width = `${clamped}px`;
+    return clamped;
+  };
+  els.sidebarResizer.addEventListener("pointerdown", (event) => {
+    if (window.innerWidth < 1340) return;
+    event.preventDefault();
+    els.sidebarResizer.setPointerCapture(event.pointerId);
+    els.sidebarResizer.classList.add("is-dragging");
+    // 导航栏贴视口左缘，指针 clientX 就是目标宽度。
+    applySidebarWidth(event.clientX);
+    const move = (moveEvent: PointerEvent) => { applySidebarWidth(moveEvent.clientX); };
+    const end = (endEvent: PointerEvent) => {
+      els.sidebarResizer.releasePointerCapture(endEvent.pointerId);
+      els.sidebarResizer.removeEventListener("pointermove", move);
+      els.sidebarResizer.removeEventListener("pointerup", end);
+      els.sidebarResizer.classList.remove("is-dragging");
+      delete els.sidebarResizer.dataset.width;
+      const width = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sidebar-user-width"), 10);
+      store.dispatch({ type: "set-sidebar-width", width });
+    };
+    els.sidebarResizer.addEventListener("pointermove", move);
+    els.sidebarResizer.addEventListener("pointerup", end);
+  });
+  els.sidebarResizer.addEventListener("dblclick", () => {
+    if (window.innerWidth < 1340) return;
+    store.dispatch({ type: "set-sidebar-width", width: SIDEBAR_WIDTH_DEFAULT });
+  });
+  els.sidebarResizer.addEventListener("keydown", (event) => {
+    if (window.innerWidth < 1340) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const step = event.shiftKey ? 64 : 16;
+    // 分隔条在侧栏右缘：向右变宽，向左变窄。
+    const delta = event.key === "ArrowRight" ? step : -step;
+    store.dispatch({ type: "set-sidebar-width", width: store.getState().preferences.sidebarWidth + delta });
   });
   els.exportData.addEventListener("click", async () => {
     if (!(await flushWorkspace())) { dialogs.toast("仍有内容未保存，备份已取消。"); return; }

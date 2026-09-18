@@ -222,6 +222,8 @@
      操作列的下限小于四个按钮的实际宽度（175），截止日期列的下限又大于短文案，
      窄屏和宽屏都被列内死白吃掉标题宽度。现在统一用内容真实宽度 + 随条目宽度弹性伸缩的列间距。 */
   :root { --sidebar-width: 72px; }
+  /* TEST-V10-027：≤1339px 是 72px 图标栏（≤880px 是抽屉），侧栏宽度不可拖拽。 */
+  .sidebar-resizer { display: none; }
   .app-shell { grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
   .sidebar { width: var(--sidebar-width); overflow-x: hidden; }
   .brand { grid-template-columns: 40px; justify-content: center; padding-inline: 16px; }

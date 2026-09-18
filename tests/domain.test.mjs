@@ -94,6 +94,29 @@ test("workspace width accepts the widened range and round-trips (TEST-V10-013)",
   assert.equal(hydrateState(structuredClone(tooNarrow), now).preferences.workspaceWidth, 360);
 });
 
+test("sidebar width defaults, migrates and validates (TEST-V10-027)", () => {
+  const state = createDefaultState(now);
+  assert.equal(state.preferences.sidebarWidth, 232);
+  assert.equal(validateBackupPayload(state).valid, true);
+
+  // 旧 v5 / v6 数据没有该字段时仍然有效，hydrate 补默认值。
+  const legacy = createDefaultState(now);
+  delete legacy.preferences.sidebarWidth;
+  assert.equal(validateBackupPayload(legacy).valid, true);
+  assert.equal(hydrateState(structuredClone(legacy), now).preferences.sidebarWidth, 232);
+
+  // 越界值在迁移时钳回区间而不是让整份数据失效。
+  const tooWide = createDefaultState(now);
+  tooWide.preferences.sidebarWidth = 900;
+  assert.equal(validateBackupPayload(tooWide).valid, false);
+  assert.equal(hydrateState(structuredClone(tooWide), now).preferences.sidebarWidth, 360);
+
+  const tooNarrow = createDefaultState(now);
+  tooNarrow.preferences.sidebarWidth = 40;
+  assert.equal(validateBackupPayload(tooNarrow).valid, false);
+  assert.equal(hydrateState(structuredClone(tooNarrow), now).preferences.sidebarWidth, 200);
+});
+
 test("markdown split ratio defaults, migrates and validates (TEST-V10-015)", () => {
   const state = createDefaultState(now);
   assert.equal(state.preferences.markdownSplitRatio, 0.5);
