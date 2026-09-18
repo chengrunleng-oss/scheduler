@@ -24,11 +24,11 @@
       </div>
     </header>
 
-    <!-- TEST-V10-028：文件夹树从侧栏搬到主面板（侧栏只承担设置）。 -->
+    <!-- TEST-V10-028：文件夹树从侧栏搬到主面板（侧栏只承担设置）。
+         TEST-V10-029：面板只做导航——新建文件夹走任务树尾部的根级动作。 -->
     <aside id="folderPanel" class="folder-panel" aria-label="文件夹">
       <div class="section-heading">
         <h2>文件夹</h2>
-        <button class="icon-button subtle" id="newFolder" type="button" title="新建根文件夹" aria-label="新建根文件夹"><i data-lucide="folder-plus"></i></button>
       </div>
       <nav id="folderTree" class="folder-tree" aria-label="文件夹树"></nav>
     </aside>

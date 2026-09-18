@@ -8,7 +8,7 @@ test("browser business data is not loaded as the runtime workspace", async ({ pa
   await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests));
   expect(await page.evaluate(() => globalThis.__workspaceBackendForTests.available)).toBe(false);
   await expect(page.getByText("Legacy browser task")).toHaveCount(0);
-  const createControls = page.locator("#newFolder, .create-task-action, .create-folder-action");
+  const createControls = page.locator(".create-task-action, .create-folder-action");
   await expect(createControls).not.toHaveCount(0);
   for (const control of await createControls.all()) {
     await expect(control).toBeDisabled();

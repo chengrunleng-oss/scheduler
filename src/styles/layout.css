@@ -27,9 +27,6 @@
 .folder-name svg { color: var(--teal); }
 .folder-name > :not(.folder-count, svg) { min-width: 0; }
 .folder-count, .group-count { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.folder-actions { position: absolute; z-index: 2; right: 2px; display: none; gap: 2px; padding-left: 4px; background: var(--surface-muted); }
-.folder-row:hover .folder-actions, .folder-row:focus-within .folder-actions { display: flex; }
-.folder-action { border-color: transparent; background: transparent; }
 .create-task-action { color: var(--teal); }
 .create-folder-action { color: var(--pending); }
 

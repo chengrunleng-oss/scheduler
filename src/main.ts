@@ -283,7 +283,7 @@ function updateWorkspaceStorageStatus(): void {
     control.disabled = !local;
     control.setAttribute("aria-disabled", String(!local));
   }
-  [els.newFolder, ...document.querySelectorAll<HTMLButtonElement>(".create-task-action, .create-folder-action")]
+  [...document.querySelectorAll<HTMLButtonElement>(".create-task-action, .create-folder-action")]
     .forEach((control) => updateWorkspaceRequiredControl(control, local));
 }
 

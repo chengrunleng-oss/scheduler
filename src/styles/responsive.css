@@ -275,7 +275,6 @@
   .detail-resizer { display: none; }
   .detail-actions, .modal-actions { align-items: stretch; flex-direction: column-reverse; }
   .detail-actions .button, .modal-actions .button { width: 100%; }
-  .folder-actions { display: flex; }
   .root-create-actions { align-items: stretch; flex-direction: column; }
   .root-create-button { width: 100%; }
   .worklog-panel, .attachments-panel { padding-inline: 12px; }

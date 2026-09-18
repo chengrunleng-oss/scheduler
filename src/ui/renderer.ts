@@ -192,20 +192,9 @@ function renderFolderTree(state: AppState, container: HTMLElement): void {
     name.dataset.action = "select-folder";
     name.dataset.folderId = folder.id;
     name.append(icon("Folder", 16), document.createTextNode(folder.name), createElement("span", { className: "folder-count", text: String(count) }));
-    const actions = createElement("span", { className: "folder-actions" });
-    const addTask = iconButton("start-inline-task", "ListPlus", "在此文件夹新建任务", "folder-action create-task-action");
-    disableWithoutWorkspace(addTask);
-    addTask.dataset.folderId = folder.id;
-    const addFolder = iconButton("start-inline-folder", "FolderPlus", "新建子文件夹", "folder-action create-folder-action");
-    addFolder.dataset.folderId = folder.id;
-    addFolder.disabled = getFolderDepth(state.folders, folder.id) >= MAX_FOLDER_DEPTH;
-    disableWithoutWorkspace(addFolder);
-    const edit = iconButton("edit-folder", "FolderPen", "编辑文件夹", "folder-action");
-    edit.dataset.folderId = folder.id;
-    const remove = iconButton("delete-folder", "Trash2", "删除文件夹", "folder-action danger");
-    remove.dataset.folderId = folder.id;
-    actions.append(addTask, addFolder, edit, remove);
-    row.append(toggle, name, actions);
+    // TEST-V10-029：文件夹面板只做导航——行内只保留「折叠 + 图标/名称/计数」，
+    // 新建任务 / 新建子文件夹 / 重命名 / 删除 一律回主面板的任务树标题（那里本来就有）。
+    row.append(toggle, name);
     container.append(row);
     if (!navCollapsed) for (const child of children) appendFolder(child, depth + 1);
   };

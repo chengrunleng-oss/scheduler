@@ -27,7 +27,7 @@ input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--mute
 .button.ghost { border-color: var(--line); background: transparent; }
 .button.danger-button { background: var(--danger); color: white; }
 .button.wide { width: 100%; }
-.icon-button, .folder-action, .group-action, .drag-handle, .folder-toggle { display: inline-grid; width: var(--hit-target); height: var(--hit-target); min-width: var(--hit-target); min-height: var(--hit-target); place-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--muted); padding: 0; }
-.icon-button:hover, .folder-action:hover, .group-action:hover, .drag-handle:hover, .folder-toggle:hover { border-color: var(--line-strong); background: var(--surface-muted); color: var(--text); }
+.icon-button, .group-action, .drag-handle, .folder-toggle { display: inline-grid; width: var(--hit-target); height: var(--hit-target); min-width: var(--hit-target); min-height: var(--hit-target); place-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--muted); padding: 0; }
+.icon-button:hover, .group-action:hover, .drag-handle:hover, .folder-toggle:hover { border-color: var(--line-strong); background: var(--surface-muted); color: var(--text); }
 .icon-button.subtle { border-color: transparent; background: transparent; }
-.icon-button.danger, .folder-action.danger { color: var(--danger); }
+.icon-button.danger { color: var(--danger); }

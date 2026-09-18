@@ -529,12 +529,6 @@ export function bindEvents(
     tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]?.click();
   });
 
-  els.newFolder.addEventListener("click", async () => {
-    if (!requireWritable()) return;
-    const draft = await dialogs.editFolder(null, store.getState().folders, null);
-    if (draft) store.dispatch({ type: "add-folder", draft });
-  });
-
   els.folderTree.addEventListener("click", async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-action]");
     const action = button?.dataset.action;

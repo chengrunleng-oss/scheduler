@@ -174,7 +174,7 @@ test("Lucide icons, tooltips, aria labels, live announcements, and touch targets
   assert.match(renderer, /setAttribute\("aria-label", label\)/);
   assert.match(uiMarkup, /id="liveRegion"[^>]*aria-live="assertive"/);
   assert.match(tokensCss, /--hit-target:\s*40px/);
-  assert.match(baseCss, /\.icon-button, \.folder-action, \.group-action, \.drag-handle, \.folder-toggle[^}]*min-height:\s*var\(--hit-target\)/s);
+  assert.match(baseCss, /\.icon-button, \.group-action, \.drag-handle, \.folder-toggle[^}]*min-height:\s*var\(--hit-target\)/s);
   assert.match(responsiveCss, /@media \(max-width:\s*560px\)[^]*--hit-target:\s*44px/s);
 });
 
@@ -217,8 +217,12 @@ test("文件夹树常驻主面板，Esc 优先收起抽屉（TEST-V10-028）", (
   // 文件夹树与新建文件夹入口从侧栏搬到主面板。
   assert.match(board, /id="folderPanel"/);
   assert.match(board, /id="folderTree"/);
-  assert.match(board, /id="newFolder"/);
   assert.match(board, /id="folderPanelToggle"[^>]*aria-expanded="true"/);
+  // TEST-V10-029：文件夹面板只做导航——行内只有折叠 + 名称/计数，管理动作（新建任务/新建子文件夹/
+  // 重命名/删除）与新建根文件夹都回主面板的任务树（那里本来就有）。
+  assert.match(renderer, /row\.append\(toggle, name\)/);
+  assert.doesNotMatch(renderer, /folder-actions/);
+  assert.doesNotMatch(board, /id="newFolder"/);
   assert.doesNotMatch(sidebar, /id="folderTree"/);
   assert.doesNotMatch(sidebar, /folder-section/);
   // 主面板两列：文件夹列 + 任务列，顶栏横跨两列；折叠态列宽归零。
