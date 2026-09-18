@@ -91,7 +91,8 @@ test("tree inline creation uses distinct folder and task icon actions", () => {
   assert.match(renderer, /root-create-actions/);
   assert.match(css, /\.create-task-action/);
   assert.match(css, /\.create-folder-action/);
-  assert.match(uiMarkup, /id="globalNewTask"/);
+  // TEST-V10-028：新建任务改由主面板的根级新建动作承担（见上方 root-create-actions 断言），侧栏不再有该按钮。
+  assert.doesNotMatch(uiMarkup, /id="globalNewTask"/);
   assert.doesNotMatch(uiMarkup, /id="taskForm"/);
 });
 
@@ -193,21 +194,48 @@ test("task workspace has tabs, resizable desktop width, and full-screen mobile l
   assert.match(css, /@media \(min-width:\s*1180px\) and \(max-width:\s*1339px\)[^]*minmax\(var\(--board-min, 420px\),\s*1fr\)[^]*clamp\(var\(--workspace-min, 360px\),\s*var\(--workspace-width, 620px\),\s*var\(--workspace-max, 680px\)\)/s);
 });
 
-test("侧栏宽度可拖拽：分隔条落在主面板左缘，仅 ≥1340px 真侧栏生效（TEST-V10-027）", () => {
+test("侧栏是覆盖式抽屉，宽度可拖拽并持久化（TEST-V10-027）", () => {
   assert.match(uiMarkup, /id="sidebarResizer"[^>]*role="separator"[^>]*aria-orientation="vertical"/);
-  // 拖拽与持久化接线。
+  // 所有宽度下都是覆盖式抽屉：fixed + 视口外初始位移，打开态由 .is-open 控制，宽度取偏好变量。
+  assert.match(layoutCss, /\.sidebar\s*\{[^}]*position:\s*fixed[^}]*width:\s*min\(var\(--sidebar-user-width, 232px\),\s*88vw\)[^}]*translateX\(-102%\)/s);
+  assert.match(layoutCss, /\.sidebar\.is-open\s*\{\s*transform:\s*translateX\(0\)/);
+  // 分隔条挂在抽屉之外（抽屉带 transform，会成为 fixed 后代的包含块），且只在打开时显示。
+  assert.match(layoutCss, /\.sidebar-resizer\s*\{[^}]*position:\s*fixed[^}]*left:\s*calc\(min\(var\(--sidebar-user-width, 232px\),\s*88vw\)\s*-\s*6px\)[^}]*display:\s*none/s);
+  assert.match(layoutCss, /\.app-shell\.sidebar-open \.sidebar-resizer\s*\{\s*display:\s*block/);
+  // 拖拽 / 键盘 / 双击与持久化接线。
   assert.match(events, /set-sidebar-width/);
-  assert.match(events, /applySidebarWidth\(event\.clientX\)/);
+  assert.match(events, /applySidebarWidth\(event\.clientX \+ SIDEBAR_RESIZER_INSET\)/);
   assert.match(events, /clampSidebarWidth\(width, window\.innerWidth\)/);
-  assert.match(events, /window\.innerWidth < 1340/);
-  assert.match(events, /clampSidebarWidth\(width, window\.innerWidth\)/);
+  assert.match(events, /set-sidebar-width", width: SIDEBAR_WIDTH_DEFAULT/);
   assert.match(renderer, /clampSidebarWidth\(preferredSidebarWidth/);
   assert.match(types, /sidebarWidth: number/);
-  // CSS：变量间接层 + 主面板相对定位 + 热区贴左缘 + 窄断点隐藏。
-  assert.match(tokensCss, /--sidebar-width:\s*var\(--sidebar-user-width,\s*232px\)/);
-  assert.match(layoutCss, /\.workspace\s*\{[^}]*position:\s*relative/s);
-  assert.match(layoutCss, /\.sidebar-resizer\s*\{[^}]*left:\s*0[^}]*cursor:\s*col-resize/s);
-  assert.match(responsiveCss, /@media \(max-width:\s*1339px\)[^]*?\.sidebar-resizer\s*\{\s*display:\s*none/s);
+  // 抽屉不占布局宽度：工作区可用宽度按 0 计算（文件夹列另按预留处理）。
+  assert.match(renderer, /workspaceSizeBounds\(window\.innerWidth, 0, folderReservation\)/);
+});
+
+test("文件夹树常驻主面板，Esc 优先收起抽屉（TEST-V10-028）", () => {
+  // 文件夹树与新建文件夹入口从侧栏搬到主面板。
+  assert.match(board, /id="folderPanel"/);
+  assert.match(board, /id="folderTree"/);
+  assert.match(board, /id="newFolder"/);
+  assert.match(board, /id="folderPanelToggle"[^>]*aria-expanded="true"/);
+  assert.doesNotMatch(sidebar, /id="folderTree"/);
+  assert.doesNotMatch(sidebar, /folder-section/);
+  // 主面板两列：文件夹列 + 任务列，顶栏横跨两列；折叠态列宽归零。
+  assert.match(layoutCss, /\.workspace\s*\{[^}]*grid-template-columns:\s*var\(--folder-panel-width, 236px\)\s*minmax\(0,\s*1fr\)[^}]*grid-template-areas:\s*"topbar topbar"\s*"folders board"/s);
+  assert.match(layoutCss, /\.workspace\.folder-panel-collapsed\s*\{\s*grid-template-columns:\s*0\s*minmax\(0,\s*1fr\)/);
+  // ≤880px 文件夹树改为从左侧滑出的覆盖层（折叠态在覆盖层模式下仍然可打开）。
+  assert.match(responsiveCss, /@media \(max-width:\s*880px\)[^]*?\.folder-panel, \.workspace\.folder-panel-collapsed \.folder-panel\s*\{[^}]*position:\s*fixed[^}]*translateX\(-102%\)/s);
+  // 接线：点击开关 + 覆盖层开关函数。
+  assert.match(events, /folderPanelToggle\.addEventListener\("click"/);
+  assert.match(events, /setFolderOverlayOpen\(/);
+  // Esc 分层退出顺序：先收起设置抽屉，再收文件夹覆盖层，最后才轮到弹窗 / 任务工作区。
+  const escFrom = events.indexOf('event.key !== "Escape"');
+  assert.ok(escFrom > 0, "Esc 分层退出处理器应存在");
+  const drawerAt = events.indexOf("setSidebarOpen(false)", escFrom);
+  const overlayAt = events.indexOf("setFolderOverlayOpen(false)", escFrom);
+  const dialogAt = events.indexOf('dialog[open]', escFrom);
+  assert.ok(drawerAt > 0 && overlayAt > drawerAt && dialogAt > overlayAt, "Esc 必须先收抽屉、再收文件夹覆盖层，之后才处理弹窗");
 });
 
 test("folder headings toggle on the whole row while inner actions stay independent", () => {
@@ -219,8 +247,9 @@ test("folder headings toggle on the whole row while inner actions stay independe
 });
 
 test("workspace-open keeps a mirrored header and animates the wide layout in", () => {
-  assert.match(css, /\.app-shell\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(0,\s*1fr\) 0px;\s*transition:\s*grid-template-columns/s);
-  assert.match(css, /\.app-shell\.workspace-open\s*\{\s*grid-template-columns:\s*var\(--sidebar-width\) minmax\(var\(--board-min, 420px\),\s*1fr\) clamp\(var\(--workspace-min, 360px\),\s*var\(--workspace-width, 620px\),\s*var\(--workspace-max, 680px\)\)/s);
+  // TEST-V10-028：侧栏是覆盖层，app-shell 只剩「主面板 + 工作区」两轨。
+  assert.match(css, /\.app-shell\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(css, /\.app-shell\.workspace-open\s*\{\s*grid-template-columns:\s*minmax\(var\(--board-min, 420px\),\s*1fr\)\s*clamp\(var\(--workspace-min, 360px\),\s*var\(--workspace-width, 620px\),\s*var\(--workspace-max, 680px\)\)/);
   // TEST-V10-025：工作区打开时表头与任务行共用同一套列模板与弹性列间距——原来表头是
   // minmax(0,1fr) auto auto auto、行也是 auto auto auto，两侧内容不同（表头文字 24/36/48px、
   // 行控件 40/104/175px）就会各自算列宽，行内两侧与行与行之间都会左右跳；现在两者都用基础规则的

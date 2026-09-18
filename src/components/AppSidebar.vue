@@ -3,20 +3,8 @@
     <header class="brand">
       <div class="brand-mark" aria-hidden="true">任</div>
       <div class="brand-copy"><h1>任务工作台</h1><p>清楚安排，专注完成</p></div>
-      <button class="icon-button sidebar-close" id="sidebarClose" type="button" title="关闭导航" aria-label="关闭导航"><i data-lucide="x"></i></button>
+      <button class="icon-button sidebar-close" id="sidebarClose" type="button" title="关闭设置" aria-label="关闭设置"><i data-lucide="x"></i></button>
     </header>
-
-    <section class="sidebar-section sidebar-create">
-      <button class="button primary wide" id="globalNewTask" type="button" title="新建任务" aria-label="新建任务"><i data-lucide="list-plus"></i><span>新建任务</span></button>
-    </section>
-
-    <section class="sidebar-section folder-section">
-      <div class="section-heading">
-        <h2>文件夹</h2>
-        <button class="icon-button subtle" id="newFolder" type="button" title="新建根文件夹" aria-label="新建根文件夹"><i data-lucide="folder-plus"></i></button>
-      </div>
-      <nav id="folderTree" class="folder-tree" aria-label="文件夹树"></nav>
-    </section>
 
     <details class="sidebar-section defaults-section">
       <summary><span><i data-lucide="settings-2"></i>新任务默认值</span></summary>

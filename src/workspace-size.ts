@@ -7,23 +7,33 @@ export const WORKSPACE_WIDTH_MIN = 360;
 export const WORKSPACE_WIDTH_MAX = 1600;
 /** 展开工作区时为任务列表保留的最小宽度（约等于任务行四列的最小内容宽度）。 */
 export const WORKSPACE_BOARD_MIN = 420;
+// TEST-V10-028：主面板里的文件夹树列宽度（≥881px 常驻；≤880px 是覆盖层，不占宽度）。
+export const FOLDER_PANEL_WIDTH = 236;
+/** 覆盖层的断点：≤880px 文件夹树与设置抽屉都是覆盖层。 */
+export const FOLDER_OVERLAY_MAX_VIEWPORT = 880;
 
 export interface WorkspaceSizeBounds {
   min: number;
   max: number;
 }
 
-/** 当前视口下允许的面板宽度区间。max 至少等于 min，避免极窄窗口出现反向区间。 */
-export function workspaceSizeBounds(viewportWidth: number, sidebarWidth: number): WorkspaceSizeBounds {
-  const available = Math.round(viewportWidth - sidebarWidth - WORKSPACE_BOARD_MIN);
+/** 主面板里文件夹列实际占用的宽度（折叠或覆盖层模式下为 0）。 */
+export function folderPanelReservation(viewportWidth: number, collapsed: boolean): number {
+  return viewportWidth > FOLDER_OVERLAY_MAX_VIEWPORT && !collapsed ? FOLDER_PANEL_WIDTH : 0;
+}
+
+/** 当前视口下允许的面板宽度区间。max 至少等于 min，避免极窄窗口出现反向区间。
+ *  folderPanelWidth：文件夹列占用的宽度（它和任务列表同属第一轨，必须一起预留）。 */
+export function workspaceSizeBounds(viewportWidth: number, sidebarWidth: number, folderPanelWidth = 0): WorkspaceSizeBounds {
+  const available = Math.round(viewportWidth - sidebarWidth - folderPanelWidth - WORKSPACE_BOARD_MIN);
   return {
     min: WORKSPACE_WIDTH_MIN,
     max: Math.max(WORKSPACE_WIDTH_MIN, Math.min(WORKSPACE_WIDTH_MAX, available)),
   };
 }
 
-export function clampWorkspaceWidth(width: number, viewportWidth: number, sidebarWidth: number): number {
-  const { min, max } = workspaceSizeBounds(viewportWidth, sidebarWidth);
+export function clampWorkspaceWidth(width: number, viewportWidth: number, sidebarWidth: number, folderPanelWidth = 0): number {
+  const { min, max } = workspaceSizeBounds(viewportWidth, sidebarWidth, folderPanelWidth);
   const value = Number.isFinite(width) ? width : WORKSPACE_WIDTH_DEFAULT;
   return Math.round(Math.max(min, Math.min(max, value)));
 }
@@ -36,9 +46,10 @@ export const SIDEBAR_WIDTH_MIN = 200;
 /** 侧栏可以放到的最宽（绝对上限，store 层兜底）。 */
 export const SIDEBAR_WIDTH_MAX = 360;
 
-/** 当前视口下允许的侧栏宽度区间：先给任务列表(420)与工作区(360)留够位置。 */
+/** 当前视口下允许的侧栏宽度区间：抽屉是覆盖层，不占布局宽度，因此上限只受视口与绝对上限约束
+ *  （不再为任务列表 / 工作区让位；CSS 里另有 88vw 兜底）。 */
 export function sidebarSizeBounds(viewportWidth: number): WorkspaceSizeBounds {
-  const available = Math.round(viewportWidth - WORKSPACE_BOARD_MIN - WORKSPACE_WIDTH_MIN);
+  const available = Math.round(viewportWidth * 0.88);
   return {
     min: SIDEBAR_WIDTH_MIN,
     max: Math.max(SIDEBAR_WIDTH_MIN, Math.min(SIDEBAR_WIDTH_MAX, available)),

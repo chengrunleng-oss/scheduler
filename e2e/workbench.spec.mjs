@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openSettingsDrawer } from "./sidebar-helpers.mjs";
 import { readFile } from "node:fs/promises";
 import JSZip from "jszip";
 
@@ -24,6 +25,7 @@ test.beforeEach(async ({ page }) => {
   });
   await page.evaluate(() => localStorage.setItem("task-workbench-state-v5", JSON.stringify(globalThis.__createDefaultStateForTests?.())));
   await page.reload();
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await Promise.all([
     page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame()),
@@ -33,7 +35,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function createRootTask(page, title, options = {}) {
-  await page.locator("#globalNewTask").click();
+  await page.locator(".root-create-actions .create-task-action").click();
   const form = page.locator('form.inline-create[data-inline-kind="task"][data-folder-id="root"]');
   await form.locator('input[name="title"]').fill(title);
   if (options.priority) await form.locator('select[name="priority"]').selectOption(options.priority);
@@ -55,7 +57,10 @@ async function createFolderTask(page, folderName, title, priority = "high") {
 }
 
 async function persistDefaultState(page) {
+  // TEST-V10-028：主题设置现在在覆盖式抽屉里（侧栏只承担设置）。
+  await page.locator("#navToggle").click();
   await page.locator("#themeSelect").selectOption("light");
+  await page.locator("#sidebarClose").click();
 }
 
 async function waitForWorkspaceSave(page) {
@@ -491,6 +496,7 @@ test("priority-aware selection stays distinct and every non-control task region 
   const high = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   const low = page.getByRole("listitem", { name: /安排一段不被打扰的专注时间/ });
   for (const theme of ["light", "dark"]) {
+    await openSettingsDrawer(page);
     await page.locator("#themeSelect").selectOption(theme);
     await high.locator(".task-meta").click();
     const highColor = await high.evaluate((node) => getComputedStyle(node).backgroundColor);
@@ -1586,6 +1592,7 @@ test("section headings toggle collapse on the whole row and stick while scrollin
 });
 
 test("default due date offers extended options and pre-fills the inline form (TEST-V08-031)", async ({ page }) => {
+  await openSettingsDrawer(page);
   await page.locator("details.defaults-section summary").click();
   await page.locator("#defaultDueDate").selectOption("in_3_days");
   const iso = (offsetDays) => {
@@ -1593,7 +1600,7 @@ test("default due date offers extended options and pre-fills the inline form (TE
     now.setDate(now.getDate() + offsetDays);
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   };
-  await page.locator("#globalNewTask").click();
+  await page.locator(".root-create-actions .create-task-action").click();
   await expect(page.locator('form.inline-create[data-inline-kind="task"] input[name="dueDate"]')).toHaveValue(iso(3));
   await page.keyboard.press("Escape");
   await page.locator("#defaultDueDate").selectOption("this_friday");
@@ -1605,7 +1612,7 @@ test("default due date offers extended options and pre-fills the inline form (TE
     target.setDate(target.getDate() + (diff === 0 ? 7 : diff));
     return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(target.getDate()).padStart(2, "0")}`;
   });
-  await page.locator("#globalNewTask").click();
+  await page.locator(".root-create-actions .create-task-action").click();
   await expect(page.locator('form.inline-create[data-inline-kind="task"] input[name="dueDate"]')).toHaveValue(expectedFriday);
   await page.keyboard.press("Escape");
 });
@@ -2042,6 +2049,7 @@ test("recent worklogs mark the task and its folder with a ribbon and the window 
   await expect(workHeading).toHaveClass(/activity-recent/);
 
   // 关闭标记后丝带消失；恢复默认一周后重新出现。
+  await openSettingsDrawer(page);
   await page.locator("details.defaults-section summary").click();
   await page.locator("#recentWorklogDays").selectOption("0");
   await expect(row).not.toHaveClass(/activity-recent/);
@@ -2181,6 +2189,8 @@ test("workspace panel resizes at 1280px desktop width (TEST-V08-017d)", async ({
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await expect(page.locator("#taskDetail.is-open")).toBeVisible();
+  // 等面板滑入动画（190ms）结束再量分隔条，否则坐标落在中间帧上，拖拽会抓空。
+  await page.waitForTimeout(350);
   const widthBefore = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--workspace-width").trim());
   const resizer = page.locator("#detailResizer");
   await expect(resizer).toBeVisible();
@@ -2202,8 +2212,10 @@ test("workspace panel resizes at 1280px desktop width (TEST-V08-017d)", async ({
   expect(Math.abs(panelWidthAfter - panelBox.width)).toBeGreaterThan(10);
 
   // TEST-V10-013：范围放大后可以拖到超过旧的 680px 上限。
+  // TEST-V10-028：文件夹列常驻会占掉 236px，1280px 下的可用上限只有 624px，这里换到 1440px 验证。
+  await page.setViewportSize({ width: 1440, height: 800 });
   // 等面板过渡结束再抓分隔条，否则坐标会落在动画中间帧上。
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(400);
   const wideBox = await resizer.boundingBox();
   await page.mouse.move(wideBox.x + wideBox.width / 2, wideBox.y + wideBox.height / 2);
   await page.mouse.down();
@@ -2651,21 +2663,28 @@ test("workspace width persists on wide desktop and becomes full-screen on mobile
   expect(Math.round(box.height)).toBe(844);
 });
 
-test("sidebar width drags, clamps, resets and persists on desktop (TEST-V10-027)", async ({ page }) => {
+test("sidebar drawer width drags, clamps, resets and persists (TEST-V10-027)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await persistDefaultState(page);
   const sidebar = page.locator("#sidebar");
+  await expect(sidebar).not.toBeInViewport();
   await expect(sidebar).toHaveCSS("width", "232px");
 
-  // 分隔条热区必须贴住导航栏右缘（它挂在主面板左缘，避免压住导航栏滚动条）。
+  // 抽屉没打开时分隔条不存在（不会残留热区挡住主面板）。
   const resizer = page.locator("#sidebarResizer");
+  await expect(resizer).toBeHidden();
+
+  // 打开抽屉：分隔条贴在抽屉右缘（热区左缘 = 宽度 − 6）。
+  await page.locator("#navToggle").click();
+  await expect(sidebar).toBeInViewport();
+  await page.waitForTimeout(300);
   await expect(resizer).toBeVisible();
-  const sidebarBox = await sidebar.boundingBox();
+  const openedBox = await sidebar.boundingBox();
   const box = await resizer.boundingBox();
-  expect(Math.abs(box.x - (sidebarBox.x + sidebarBox.width))).toBeLessThanOrEqual(2);
+  expect(Math.abs(box.x - (openedBox.x + openedBox.width - 6))).toBeLessThanOrEqual(2);
   expect(box.width).toBeGreaterThanOrEqual(12);
 
-  // 向右拖 → 变宽（用 hover 等布局稳定后再按下，避开 app-shell 的 grid 过渡中间帧）。
+  // 向右拖 → 变宽。
   await resizer.hover();
   const start = await resizer.boundingBox();
   await page.mouse.down();
@@ -2673,7 +2692,7 @@ test("sidebar width drags, clamps, resets and persists on desktop (TEST-V10-027)
   await page.mouse.up();
   await expect.poll(async () => Math.round((await sidebar.boundingBox()).width)).toBeGreaterThan(240);
 
-  // 一直往右拖 → 钳在 360px 上限（1440 视口下为任务列表与工作区留够位置）。
+  // 一直往右拖 → 钳在 360px 上限。
   await resizer.hover();
   const wideBox = await resizer.boundingBox();
   await page.mouse.down();
@@ -2692,13 +2711,14 @@ test("sidebar width drags, clamps, resets and persists on desktop (TEST-V10-027)
   await expect(page.locator("#sidebar")).toHaveCSS("width", "344px");
 
   // 双击复位到默认 232px。
+  await page.locator("#navToggle").click();
   await page.locator("#sidebarResizer").dblclick();
   await expect(page.locator("#sidebar")).toHaveCSS("width", "232px");
 
-  // ≤1339px 是 72px 图标栏，分隔条不参与（用户宽度由 responsive.css 覆盖）。
-  await page.setViewportSize({ width: 1280, height: 800 });
+  // 关闭抽屉后分隔条随之消失。
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#sidebar")).not.toBeInViewport();
   await expect(page.locator("#sidebarResizer")).toBeHidden();
-  await expect(page.locator("#sidebar")).toHaveCSS("width", "72px");
 });
 
 test("workspace-open task rows stay compact at all supported panel widths", async ({ page }) => {
@@ -2954,31 +2974,50 @@ test("workspace and task list never overlap across target desktop and mobile vie
   }
 });
 
-test("standard desktop uses a compact navigation rail without losing accessible controls", async ({ page }) => {
+test("窄桌面用覆盖式抽屉承载设置，文件夹树留在主面板（TEST-V10-028）", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
-  const geometry = await page.evaluate(() => {
-    const sidebar = document.querySelector("#sidebar");
-    const copy = sidebar.querySelector(".brand-copy");
-    const newTask = sidebar.querySelector("#globalNewTask");
-    const storageButtons = Array.from(sidebar.querySelectorAll(".workspace-storage-actions .button:not([hidden])"));
-    const storageText = Array.from(sidebar.querySelectorAll(".workspace-storage-status, .workspace-storage-actions .button span"));
-    return {
-      sidebarWidth: sidebar.getBoundingClientRect().width,
-      copyDisplay: getComputedStyle(copy).display,
-      newTaskWidth: newTask.getBoundingClientRect().width,
-      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      storageButtonSizes: storageButtons.map((button) => ({ width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height })),
-      storageTextHidden: storageText.every((node) => getComputedStyle(node).display === "none"),
-    };
-  });
-  expect(geometry.sidebarWidth).toBe(72);
-  expect(geometry.copyDisplay).toBe("none");
-  expect(geometry.newTaskWidth).toBeGreaterThanOrEqual(40);
-  expect(geometry.overflow).toBeLessThanOrEqual(1);
-  expect(geometry.storageTextHidden).toBe(true);
-  expect(geometry.storageButtonSizes).toEqual([{ width: 40, height: 40 }]);
-  await expect(page.locator("#globalNewTask")).toHaveAccessibleName("新建任务");
-  await expect(page.locator("#chooseWorkspaceDirectory")).toHaveAccessibleName("切换本地目录");
+  const sidebar = page.locator("#sidebar");
+  const workspaceWidth = async () => Math.round((await page.locator(".workspace").boundingBox()).width);
+
+  // 抽屉默认在视口外，主面板占满全宽。
+  await expect(sidebar).not.toBeInViewport();
+  const widthBefore = await workspaceWidth();
+  expect(widthBefore).toBe(1024);
+
+  // 打开抽屉：覆盖在主面板之上，主面板宽度不变（不参与动态调节）。
+  await page.locator("#navToggle").click();
+  await expect(sidebar).toBeInViewport();
+  // 等滑入动画结束再量位置/宽度。
+  await page.waitForTimeout(300);
+  await expect(page.locator("#themeSelect")).toBeVisible();
+  await expect(page.locator("#aiSection")).toBeVisible();
+  await expect(sidebar).toHaveCSS("width", "232px");
+  expect(Math.round((await sidebar.boundingBox()).x)).toBe(0);
+  expect(await workspaceWidth()).toBe(widthBefore);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => document.body.scrollWidth - document.body.clientWidth)).toBeLessThanOrEqual(1);
+
+  // Esc 第一优先级：先收起抽屉，主面板依旧不重排。
+  await page.keyboard.press("Escape");
+  await expect(sidebar).not.toBeInViewport();
+  expect(await workspaceWidth()).toBe(widthBefore);
+
+  // 文件夹树在主面板左列，可折叠成 0 宽（折叠后主面板宽度不变）。
+  await expect(page.locator("#folderTree")).toBeVisible();
+  const folderPanel = page.locator("#folderPanel");
+  expect((await folderPanel.boundingBox()).width).toBeGreaterThan(150);
+  await page.locator("#folderPanelToggle").click();
+  await expect(folderPanel).toBeHidden();
+  expect(await workspaceWidth()).toBe(widthBefore);
+
+  // ≤880px：文件夹树改为从左侧滑出的覆盖层，Esc 同样优先收起它。
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator("#folderPanel")).not.toBeInViewport();
+  await page.locator("#folderPanelToggle").click();
+  await expect(page.locator("#folderTree")).toBeVisible();
+  await expect(page.locator("#folderPanel")).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#folderPanel")).not.toBeInViewport();
 });
 
 test("system theme and reduced motion keep the visual hierarchy without animated movement", async ({ browser }) => {
@@ -3144,7 +3183,7 @@ for (const viewport of [{ name: "桌面", width: 1440, height: 900 }, { name: "�
     const minimum = viewport.width <= 560 ? 44 : 40;
     expect(actionSizes.every(({ width, height }) => width >= minimum && height >= minimum)).toBe(true);
     if (viewport.width === 390) {
-      await page.getByRole("button", { name: "打开导航" }).click();
+      await page.getByRole("button", { name: "打开设置" }).click();
       await expect(page.locator("#sidebar")).toHaveClass(/is-open/);
       const sidebarOverflow = await page.locator("#sidebar").evaluate((node) => node.scrollWidth - node.clientWidth);
       expect(sidebarOverflow).toBeLessThanOrEqual(1);

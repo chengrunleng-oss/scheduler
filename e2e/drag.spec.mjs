@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openSettingsDrawer } from "./sidebar-helpers.mjs";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -20,6 +21,7 @@ test.beforeEach(async ({ page }) => {
   });
   await page.evaluate(() => localStorage.setItem("task-workbench-state-v5", JSON.stringify(globalThis.__createDefaultStateForTests?.())));
   await page.reload();
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await Promise.all([
     page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame()),

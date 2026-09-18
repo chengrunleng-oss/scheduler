@@ -89,6 +89,14 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
     rowOverflow: Math.max(0, ...Array.from(document.querySelectorAll(".task-item"), (row) => row.scrollWidth - row.clientWidth)),
     maxTaskHeight: Math.max(0, ...Array.from(document.querySelectorAll(".task-item"), (row) => row.getBoundingClientRect().height)),
     sidebarWidth: document.querySelector("#sidebar").getBoundingClientRect().width,
+    // TEST-V10-028：抽屉默认关闭（右缘应在视口外），文件夹树在主面板里可见（覆盖层/折叠态为 false）。
+    sidebarOnScreen: (() => { const rect = document.querySelector("#sidebar").getBoundingClientRect(); return rect.right > 1 && rect.left < window.innerWidth; })(),
+    folderPanelVisible: (() => {
+      const panel = document.querySelector("#folderPanel");
+      if (!panel || getComputedStyle(panel).display === "none") return false;
+      const rect = panel.getBoundingClientRect();
+      return rect.width > 1 && rect.right > 1;
+    })(),
     workspaceOpen: document.querySelector("#appShell").classList.contains("workspace-open"),
     importDialogOverflow: importRect ? Math.max(0, -importRect.left, importRect.right - window.innerWidth) : 0,
     importSourceName: sourceName ? {
@@ -158,12 +166,10 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
   if (openWorkspace && viewport.width >= 1340 && geometry.maxTaskHeight > 112) {
     throw new Error(`${name} workspace task row exceeds 112px: ${geometry.maxTaskHeight}px`);
   }
-  if (viewport.width >= 881 && viewport.width <= 1180) {
-    if (geometry.storageTextVisible.some(Boolean)) throw new Error(`${name} shows workspace storage text in the icon sidebar.`);
-    if (geometry.storageButtonSizes.some(({ width, height }) => Math.abs(width - 40) > 1 || Math.abs(height - 40) > 1)) {
-      throw new Error(`${name} workspace storage buttons are not 40x40: ${JSON.stringify(geometry.storageButtonSizes)}`);
-    }
-  }
+  // TEST-V10-028：侧栏是覆盖式抽屉（截图时默认关闭，不应出现在画面里）；
+  // 文件夹树已搬到主面板：≥881px 为常驻左列。
+  if (geometry.sidebarOnScreen) throw new Error(`${name} shows the settings drawer while it should stay closed.`);
+  if (viewport.width >= 881 && !geometry.folderPanelVisible) throw new Error(`${name} hides the folder panel on a desktop viewport.`);
   // TEST-V10-025/026：表头与任务行共用列模板——右侧三列按内容收敛（40 + 64/104 + 130/175 ≤ 340，旧固定值 374），
   // 操作列下限只到三个按钮；列间距随条目宽度弹性伸缩（8–22px）；表头内容盒、标签与行内控件对齐。
   if (geometry.taskRow) {

@@ -44,9 +44,6 @@
   --danger: #b42318;
   --focus: #0e7490;
   --shadow: 0 12px 32px rgb(28 48 54 / 14%);
-  /* TEST-V10-027：--sidebar-user-width 由偏好/拖拽写入；缺省时仍是 232px。
-     图标栏(≤1339px)与抽屉(≤880px)在 responsive.css 里直接改 --sidebar-width，不受用户宽度影响。 */
-  --sidebar-width: var(--sidebar-user-width, 232px);
   --topbar-height: 64px;
   /* TEST-V10-025：右侧三列不再各自留死白（原 72 / 126 / 176 里最多能空出约 110px），
      改为按内容真实宽度收敛——优先级恒为药丸宽 40、截止日期下限 64 且随最长文案（已逾期 N 天 · MM/DD ≈ 110）自增。

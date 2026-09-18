@@ -15,7 +15,7 @@ import {
   toISODate,
 } from "../domain.js";
 import type { AppState, Folder, Priority, Task, ThemeMode, WorkspaceTab } from "../types.js";
-import { SIDEBAR_WIDTH_DEFAULT, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth, clampZoomDocWidth, workspaceSizeBounds } from "../workspace-size.js";
+import { FOLDER_PANEL_WIDTH, SIDEBAR_WIDTH_DEFAULT, WORKSPACE_BOARD_MIN, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth, clampZoomDocWidth, folderPanelReservation, workspaceSizeBounds } from "../workspace-size.js";
 import { createElement, setHidden } from "./dom.js";
 import { icon, type IconName } from "./icons.js";
 import { computeRecentActivitySets, setRecentWorklogDays } from "./recent-activity.js";
@@ -78,16 +78,18 @@ export function createRenderer(els: Elements): Renderer {
   els.showTaskNotesInList.checked = state.preferences.showTaskNotesInList;
     // TEST-V10-013：宽度区间由 workspaceSizeBounds 统一计算，并写入 CSS 变量供 clamp() 使用。
     // 视口变化时 renderer 会重新钳制显示宽度；用户偏好本身保留，窗口变大后自动恢复。
-    // TEST-V10-027：侧栏宽度先写进 --sidebar-user-width（只在 ≥1340px 生效），再读回真实宽度，
-    // 保证同一帧里「工作区可用宽度」与「新侧栏宽度」是一致的。
+    // TEST-V10-027/028：侧栏宽度（设置抽屉）写进 --sidebar-user-width；抽屉是覆盖层、不占布局宽度，
+    // 但主面板里的文件夹列与任务列表同属第一轨，必须一起预留，否则任务列表会被压到 420px 以下。
     const preferredSidebarWidth = Number.isFinite(state.preferences.sidebarWidth) ? state.preferences.sidebarWidth : SIDEBAR_WIDTH_DEFAULT;
     document.documentElement.style.setProperty("--sidebar-user-width", `${clampSidebarWidth(preferredSidebarWidth, window.innerWidth)}px`);
-    const sidebarWidth = els.sidebar.getBoundingClientRect().width || SIDEBAR_WIDTH_DEFAULT;
-    const bounds = workspaceSizeBounds(window.innerWidth, sidebarWidth);
+    const folderReservation = folderPanelReservation(window.innerWidth, els.workspace.classList.contains("folder-panel-collapsed"));
+    document.documentElement.style.setProperty("--folder-panel-width", `${FOLDER_PANEL_WIDTH}px`);
+    document.documentElement.style.setProperty("--board-min", `${WORKSPACE_BOARD_MIN + folderReservation}px`);
+    const bounds = workspaceSizeBounds(window.innerWidth, 0, folderReservation);
     document.documentElement.style.setProperty("--workspace-min", `${bounds.min}px`);
     document.documentElement.style.setProperty("--workspace-max", `${bounds.max}px`);
     const preferredWorkspaceWidth = Number.isFinite(state.preferences.workspaceWidth) ? state.preferences.workspaceWidth : WORKSPACE_WIDTH_DEFAULT;
-    document.documentElement.style.setProperty("--workspace-width", `${clampWorkspaceWidth(preferredWorkspaceWidth, window.innerWidth, sidebarWidth)}px`);
+    document.documentElement.style.setProperty("--workspace-width", `${clampWorkspaceWidth(preferredWorkspaceWidth, window.innerWidth, 0, folderReservation)}px`);
     // TEST-V10-017：放大视图文档列宽度（左右边界拖动，CSS 里再用 max(26px,…) 限制不超出视口）。
     document.documentElement.style.setProperty("--zoom-doc-width", `${clampZoomDocWidth(state.preferences.zoomDocWidth)}px`);
     const workspaceOpen = view.detailPanelOpen && Boolean(view.selectedTaskId);

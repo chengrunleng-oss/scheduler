@@ -95,8 +95,9 @@ test("Esc 分层退出，最后关闭任务工作区（TEST-V10-011）", () => {
 
 test("任务工作区分隔条贴在面板左缘且热区达标（TEST-V10-012）", () => {
   // 面板在网格里必须是相对定位，否则绝对定位的分隔条会锚到视口左侧。
-  assert.match(responsiveCss, /\.app-shell\.workspace-open \.detail-panel \{ position: relative; z-index: auto; grid-column: 3;/);
-  assert.doesNotMatch(responsiveCss, /\.app-shell\.workspace-open \.detail-panel \{ position: static; z-index: auto; grid-column: 3;/);
+  // TEST-V10-028：侧栏改为覆盖层后 app-shell 只剩两轨，工作区面板落在第 2 轨。
+  assert.match(responsiveCss, /\.app-shell\.workspace-open \.detail-panel \{ position: relative; z-index: auto; grid-column: 2;/);
+  assert.doesNotMatch(responsiveCss, /\.app-shell\.workspace-open \.detail-panel \{ position: static; z-index: auto; grid-column: 2;/);
   assert.match(layoutCss, /\.detail-resizer \{[^}]*left: 0; width: 14px;/);
   assert.match(layoutCss, /\.detail-resizer:hover, \.detail-resizer:focus-visible \{ background:/);
 });
@@ -110,7 +111,10 @@ test("工作区宽度范围由共享模块统一计算（TEST-V10-013）", () =>
   assert.doesNotMatch(storeTs, /Math\.max\(560, Math\.min\(680/);
   assert.match(rendererTs, /documentElement\.style\.setProperty\("--workspace-min"/);
   assert.match(rendererTs, /documentElement\.style\.setProperty\("--workspace-max"/);
-  assert.match(eventsTs, /clampWorkspaceWidth\(width, window\.innerWidth, sidebarWidth\)/);
+  // TEST-V10-028：设置抽屉是覆盖层不占宽度，但主面板里的文件夹列（≥881px）要与任务列表一起预留。
+  assert.match(eventsTs, /clampWorkspaceWidth\(width, window\.innerWidth, 0, folderReservation\)/);
+  assert.match(rendererTs, /workspaceSizeBounds\(window\.innerWidth, 0, folderReservation\)/);
+  assert.match(rendererTs, /setProperty\("--board-min", `\$\{WORKSPACE_BOARD_MIN \+ folderReservation\}px`\)/);
   assert.match(eventsTs, /addEventListener\("dblclick"/);
   assert.match(eventsTs, /event\.shiftKey \? 64 : 16/);
   assert.match(layoutCss, /\.detail-resizer\.is-dragging::before/);

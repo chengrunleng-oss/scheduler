@@ -15,6 +15,9 @@ const {
   SIDEBAR_WIDTH_MAX,
   sidebarSizeBounds,
   clampSidebarWidth,
+  FOLDER_PANEL_WIDTH,
+  FOLDER_OVERLAY_MAX_VIEWPORT,
+  folderPanelReservation,
   ZOOM_DOC_WIDTH_DEFAULT,
   clampZoomDocWidth,
   zoomDocWidthFromPointer,
@@ -48,15 +51,16 @@ test("常量契约：默认 620、最小 360、任务列表至少 420", () => {
   assert.ok(WORKSPACE_WIDTH_MAX > 1000);
 });
 
-test("侧栏宽度：默认 232、区间 200–360，且为任务列表与工作区留够位置（TEST-V10-027）", () => {
+test("侧栏宽度：默认 232、区间 200–360（抽屉是覆盖层，不再为其它面板让位）（TEST-V10-027）", () => {
   assert.equal(SIDEBAR_WIDTH_DEFAULT, 232);
   assert.equal(SIDEBAR_WIDTH_MIN, 200);
   assert.equal(SIDEBAR_WIDTH_MAX, 360);
-  // 1440 视口：扣掉任务列表 420 与工作区 360 后仍有 660，绝对上限 360 生效。
   assert.deepEqual(sidebarSizeBounds(1440), { min: 200, max: 360 });
   assert.deepEqual(sidebarSizeBounds(1340), { min: 200, max: 360 });
-  // 视口不够时上限回落到最小值，区间不会反向。
-  assert.deepEqual(sidebarSizeBounds(900), { min: 200, max: 200 });
+  assert.deepEqual(sidebarSizeBounds(900), { min: 200, max: 360 });
+  // 极窄视口：上限按 88vw 回落（CSS 里也是这个兜底），不会低于最小值。
+  assert.deepEqual(sidebarSizeBounds(300), { min: 200, max: 264 });
+  assert.deepEqual(sidebarSizeBounds(100), { min: 200, max: 200 });
 });
 
 test("clampSidebarWidth 钳制到区间、保留默认值并取整（TEST-V10-027）", () => {
@@ -65,7 +69,22 @@ test("clampSidebarWidth 钳制到区间、保留默认值并取整（TEST-V10-02
   assert.equal(clampSidebarWidth(280, 1440), 280);
   assert.equal(clampSidebarWidth(268.6, 1440), 269);
   assert.equal(clampSidebarWidth(Number.NaN, 1440), SIDEBAR_WIDTH_DEFAULT);
-  assert.equal(clampSidebarWidth(360, 900), 200);
+  assert.equal(clampSidebarWidth(360, 900), 360);
+  assert.equal(clampSidebarWidth(360, 300), 264);
+});
+
+test("文件夹列预留：≥881px 常驻占宽，折叠或覆盖层模式为 0（TEST-V10-028）", () => {
+  assert.equal(FOLDER_PANEL_WIDTH, 236);
+  assert.equal(FOLDER_OVERLAY_MAX_VIEWPORT, 880);
+  assert.equal(folderPanelReservation(1440, false), FOLDER_PANEL_WIDTH);
+  assert.equal(folderPanelReservation(881, false), FOLDER_PANEL_WIDTH);
+  assert.equal(folderPanelReservation(880, false), 0);
+  assert.equal(folderPanelReservation(1440, true), 0);
+  // 预留后工作区上限同步收窄，任务列表仍保有 WORKSPACE_BOARD_MIN(420)。
+  assert.deepEqual(workspaceSizeBounds(1280, 0, FOLDER_PANEL_WIDTH), { min: 360, max: 624 });
+  assert.deepEqual(workspaceSizeBounds(1280, 0, 0), { min: 360, max: 860 });
+  assert.equal(clampWorkspaceWidth(900, 1280, 0, FOLDER_PANEL_WIDTH), 624);
+  assert.equal(clampWorkspaceWidth(900, 1280, 0, 0), 860);
 });
 
 test("放大文档宽度：钳制与左右边界指针换算（TEST-V10-017）", () => {

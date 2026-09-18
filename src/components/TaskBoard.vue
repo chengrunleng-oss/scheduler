@@ -4,7 +4,9 @@
     <div id="sidebarResizer" class="sidebar-resizer" role="separator" aria-label="调整导航栏宽度" aria-orientation="vertical" tabindex="0"></div>
     <header class="topbar">
       <div class="workspace-title">
-        <button class="icon-button nav-toggle" id="navToggle" type="button" title="打开导航" aria-label="打开导航"><i data-lucide="panel-left"></i></button>
+        <button class="icon-button nav-toggle" id="navToggle" type="button" title="打开设置" aria-label="打开设置"><i data-lucide="panel-left"></i></button>
+        <!-- TEST-V10-028：文件夹树常驻主面板。≥881px 折叠该列，≤880px 以覆盖层打开/收起。 -->
+        <button class="icon-button" id="folderPanelToggle" type="button" title="折叠文件夹面板" aria-label="折叠文件夹面板" aria-expanded="true"><i data-lucide="folder-tree"></i></button>
         <h2 id="workspaceTitle">全部任务</h2>
       </div>
       <div class="topbar-actions">
@@ -21,6 +23,15 @@
         </details>
       </div>
     </header>
+
+    <!-- TEST-V10-028：文件夹树从侧栏搬到主面板（侧栏只承担设置）。 -->
+    <aside id="folderPanel" class="folder-panel" aria-label="文件夹">
+      <div class="section-heading">
+        <h2>文件夹</h2>
+        <button class="icon-button subtle" id="newFolder" type="button" title="新建根文件夹" aria-label="新建根文件夹"><i data-lucide="folder-plus"></i></button>
+      </div>
+      <nav id="folderTree" class="folder-tree" aria-label="文件夹树"></nav>
+    </aside>
 
     <section class="board" aria-label="任务列表">
       <div class="board-toolbar">

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openSettingsDrawer } from "./sidebar-helpers.mjs";
 import { registerWorkspaceBackendContract } from "./workspace-backend.contract.mjs";
 
 const contractDirectory = "workspace-backend-contract";
@@ -167,13 +168,14 @@ test("directory picker creates an empty local workspace without browser fallback
   });
   await page.goto("/");
   await expect(page.locator(".task-item")).toHaveCount(0);
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await expect(page.locator("#workspaceSetupDialog")).toBeVisible();
   await page.locator("#workspaceSetupEmpty").click();
   await page.waitForLoadState("domcontentloaded");
   await expect(page.locator("#workspaceStorageStatus")).toHaveText("本地目录：picker-workspace");
   await expect(page.locator(".task-item")).toHaveCount(0);
-  const createControls = page.locator("#globalNewTask, #newFolder, .create-task-action, .create-folder-action");
+  const createControls = page.locator("#newFolder, .create-task-action, .create-folder-action");
   await expect(createControls).not.toHaveCount(0);
   for (const control of await createControls.all()) {
     await expect(control).toBeEnabled();
@@ -203,12 +205,13 @@ test("local workspace writes keep browser storage free of business data", async 
   });
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await page.locator("#workspaceSetupEmpty").click();
   await page.waitForLoadState("domcontentloaded");
   await expect(page.locator("#workspaceStorageStatus")).toHaveText("本地目录：storage-purity-workspace");
 
-  await page.locator("#globalNewTask").click();
+  await page.locator(".root-create-actions .create-task-action").click();
   const form = page.locator('form.inline-create[data-inline-kind="task"][data-folder-id="root"]');
   await form.locator('input[name="title"]').fill("本地目录纯度验证");
   await form.locator('input[name="title"]').press("Enter");
@@ -317,6 +320,7 @@ test("removed saved directory falls back safely and can be replaced", async ({ p
     };
   });
   await page.goto("/");
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await page.locator("#workspaceSetupEmpty").click();
   await page.waitForLoadState("domcontentloaded");
@@ -336,8 +340,9 @@ test("removed saved directory falls back safely and can be replaced", async ({ p
   await expect(page.locator("#chooseWorkspaceDirectory")).toHaveAccessibleName("改选本地目录");
   await expect(page.locator("#reauthorizeWorkspaceDirectory")).toBeHidden();
   await expect(page.locator(".task-item")).toHaveCount(0);
-  await expect(page.locator("#globalNewTask")).toBeDisabled();
+  await expect(page.locator(".root-create-actions .create-task-action")).toBeDisabled();
 
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await expect(page.locator("#workspaceSetupDialog")).toBeVisible();
   await page.locator("#workspaceSetupEmpty").click();
@@ -694,6 +699,7 @@ test("description conflicts offer cancel, conflict copy, and external reload", a
   });
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("task-workbench-state-v5", JSON.stringify(globalThis.__createDefaultStateForTests())));
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await page.locator("#workspaceSetupImport").click();
   await page.waitForLoadState("domcontentloaded");
@@ -755,6 +761,7 @@ test("task delete, UI undo, and reload restore all local task files", async ({ p
   });
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("task-workbench-state-v5", JSON.stringify(globalThis.__createDefaultStateForTests())));
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await Promise.all([
     page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame()),

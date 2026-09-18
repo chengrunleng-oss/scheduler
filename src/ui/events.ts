@@ -22,7 +22,7 @@ import { isLightboxOpen } from "./lightbox.js";
 import { fillFolderSelect, type InlineCreateState, type ViewState } from "./renderer.js";
 import type { Elements } from "./selectors.js";
 import type { WorkspaceController } from "./workspace.js";
-import { SIDEBAR_WIDTH_DEFAULT, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth } from "../workspace-size.js";
+import { FOLDER_OVERLAY_MAX_VIEWPORT, SIDEBAR_WIDTH_DEFAULT, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth, folderPanelReservation } from "../workspace-size.js";
 
 export interface EventBindings {
   getViewState(): ViewState;
@@ -62,11 +62,6 @@ export function bindEvents(
     if (backend.available) return true;
     dialogs.toast(backend.errorMessage || "请先选择本地工作区目录。");
     return false;
-  }
-
-  function currentFolderForNewTask(): string {
-    const scope = store.getState().preferences.folderScope;
-    return scope !== "all" && scope !== "root" ? scope : "";
   }
 
   function readDetailDraft(task: Task): TaskDraft {
@@ -315,12 +310,6 @@ export function bindEvents(
     els.rescheduleDialog.showModal();
   }
 
-  els.globalNewTask.addEventListener("click", () => {
-    if (!requireWritable()) return;
-    const folderId = currentFolderForNewTask();
-    els.sidebar.classList.remove("is-open");
-    setInline("task", folderId || "root");
-  });
   els.searchInput.addEventListener("input", requestRender);
 
   // TEST-V10-008：快捷键帮助与搜索聚焦；在输入控件内不拦截按键。
@@ -346,6 +335,9 @@ export function bindEvents(
   // 这些都没有打开时才关闭任务工作区（关闭前会先保存当前编辑）。
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
+    // TEST-V10-028：先收起设置抽屉，再收 ≤880px 的文件夹覆盖层，最后才轮到弹窗/灯箱/任务工作区。
+    if (els.sidebar.classList.contains("is-open")) { event.preventDefault(); setSidebarOpen(false); return; }
+    if (els.folderPanel.classList.contains("is-open")) { event.preventDefault(); setFolderOverlayOpen(false); return; }
     if (document.querySelector("dialog[open]")) return;
     if (isLightboxOpen()) return;
     if (document.querySelector(".zoom-overlay")) return;
@@ -604,8 +596,47 @@ export function bindEvents(
   });
   els.rescheduleDialog.addEventListener("close", () => { rescheduleTaskId = null; });
 
-  els.navToggle.addEventListener("click", () => els.sidebar.classList.add("is-open"));
-  els.sidebarClose.addEventListener("click", () => els.sidebar.classList.remove("is-open"));
+  // TEST-V10-028：侧栏（纯设置）在所有宽度都是覆盖式抽屉；打开状态同步到 app-shell，
+  // 以便显示贴在抽屉右缘的分隔条。Esc 分层退出时优先收起它（见上方 keydown）。
+  function setSidebarOpen(open: boolean): void {
+    els.sidebar.classList.toggle("is-open", open);
+    els.appShell.classList.toggle("sidebar-open", open);
+    els.navToggle.setAttribute("aria-expanded", String(open));
+    els.navToggle.title = open ? "关闭设置" : "打开设置";
+    els.navToggle.setAttribute("aria-label", els.navToggle.title);
+  }
+  els.navToggle.addEventListener("click", () => setSidebarOpen(!els.sidebar.classList.contains("is-open")));
+  els.sidebarClose.addEventListener("click", () => setSidebarOpen(false));
+  // 点抽屉外部（主面板/工作区）收起，避免它一直遮着内容；拖动分隔条不算点外部。
+  document.addEventListener("pointerdown", (event) => {
+    if (!els.sidebar.classList.contains("is-open")) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("#sidebar") || target.closest("#navToggle") || target.closest("#sidebarResizer")) return;
+    setSidebarOpen(false);
+  });
+
+  // TEST-V10-028：文件夹面板——≥881px 折叠主面板里的树列；≤880px 作为从左侧滑出的覆盖层。
+  function setFolderOverlayOpen(open: boolean): void {
+    els.folderPanel.classList.toggle("is-open", open);
+    const label = open ? "收起文件夹面板" : "展开文件夹面板";
+    els.folderPanelToggle.title = label;
+    els.folderPanelToggle.setAttribute("aria-label", label);
+    els.folderPanelToggle.setAttribute("aria-expanded", String(open));
+  }
+  function setFolderColumnCollapsed(collapsed: boolean): void {
+    els.workspace.classList.toggle("folder-panel-collapsed", collapsed);
+    const label = collapsed ? "展开文件夹面板" : "折叠文件夹面板";
+    els.folderPanelToggle.title = label;
+    els.folderPanelToggle.setAttribute("aria-label", label);
+    els.folderPanelToggle.setAttribute("aria-expanded", String(!collapsed));
+  }
+  els.folderPanelToggle.addEventListener("click", () => {
+    if (window.innerWidth <= FOLDER_OVERLAY_MAX_VIEWPORT) {
+      setFolderOverlayOpen(!els.folderPanel.classList.contains("is-open"));
+      return;
+    }
+    setFolderColumnCollapsed(!els.workspace.classList.contains("folder-panel-collapsed"));
+  });
   window.addEventListener("resize", requestRender);
   els.undoAction.addEventListener("click", () => { void runHistoryOperation("undo"); });
   els.redoAction.addEventListener("click", () => { void runHistoryOperation("redo"); });
@@ -617,8 +648,9 @@ export function bindEvents(
     els.detailResizer.setPointerCapture(event.pointerId);
     els.detailResizer.classList.add("is-dragging");
     const applyWidth = (width: number): number => {
-      const sidebarWidth = els.sidebar.getBoundingClientRect().width || SIDEBAR_WIDTH_DEFAULT;
-      const clamped = clampWorkspaceWidth(width, window.innerWidth, sidebarWidth);
+      // TEST-V10-028：设置抽屉是覆盖层（不占布局宽度），但主面板里的文件夹列要一起预留。
+      const folderReservation = folderPanelReservation(window.innerWidth, els.workspace.classList.contains("folder-panel-collapsed"));
+      const clamped = clampWorkspaceWidth(width, window.innerWidth, 0, folderReservation);
       document.documentElement.style.setProperty("--workspace-width", `${clamped}px`);
       els.detailResizer.dataset.width = `${clamped}px`;
       return clamped;
@@ -652,8 +684,9 @@ export function bindEvents(
     const delta = event.key === "ArrowLeft" ? step : -step;
     store.dispatch({ type: "set-workspace-width", width: store.getState().preferences.workspaceWidth + delta });
   });
-  // TEST-V10-027：拖动左侧导航栏右缘调整宽度；双击复位，方向键微调（Shift 加速 64px）。
-  // 只有 ≥1340px 的真侧栏布局参与；更窄断点是 72px 图标栏与移动抽屉，宽度由 responsive.css 决定。
+  // TEST-V10-027/028：拖动设置抽屉的右缘调整宽度；双击复位，方向键微调（Shift 加速 64px）。
+  // 分隔条只在抽屉打开时显示（.app-shell.sidebar-open），因此所有宽度都能用。
+  const SIDEBAR_RESIZER_INSET = 6;
   const applySidebarWidth = (width: number): number => {
     const clamped = clampSidebarWidth(width, window.innerWidth);
     document.documentElement.style.setProperty("--sidebar-user-width", `${clamped}px`);
@@ -661,12 +694,11 @@ export function bindEvents(
     return clamped;
   };
   els.sidebarResizer.addEventListener("pointerdown", (event) => {
-    if (window.innerWidth < 1340) return;
     event.preventDefault();
     els.sidebarResizer.setPointerCapture(event.pointerId);
     els.sidebarResizer.classList.add("is-dragging");
-    // 导航栏贴视口左缘，指针 clientX 就是目标宽度。
-    applySidebarWidth(event.clientX);
+    // 热区左缘在「抽屉宽度 − 6px」处，所以目标宽度 = clientX + 6。
+    applySidebarWidth(event.clientX + SIDEBAR_RESIZER_INSET);
     const move = (moveEvent: PointerEvent) => { applySidebarWidth(moveEvent.clientX); };
     const end = (endEvent: PointerEvent) => {
       els.sidebarResizer.releasePointerCapture(endEvent.pointerId);
@@ -681,11 +713,9 @@ export function bindEvents(
     els.sidebarResizer.addEventListener("pointerup", end);
   });
   els.sidebarResizer.addEventListener("dblclick", () => {
-    if (window.innerWidth < 1340) return;
     store.dispatch({ type: "set-sidebar-width", width: SIDEBAR_WIDTH_DEFAULT });
   });
   els.sidebarResizer.addEventListener("keydown", (event) => {
-    if (window.innerWidth < 1340) return;
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     const step = event.shiftKey ? 64 : 16;
