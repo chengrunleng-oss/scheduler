@@ -235,10 +235,14 @@ test("文件夹树常驻主面板，Esc 优先收起抽屉（TEST-V10-028）", (
   assert.match(events, /setFolderOverlayOpen\(/);
   // TEST-V10-030：抽屉只承担设置，标题是「设置」；关闭按钮排在头部第一格，位置/尺寸与顶栏
   // 「打开设置」按钮一致（左 20 / 上 12、40×40、头部 min-height 64）。
+  // TEST-V10-031：去掉「任」方块，标题靠右。
   assert.match(sidebar, /<h1>设置<\/h1>/);
   assert.doesNotMatch(sidebar, /任务工作台/);
-  assert.match(layoutCss, /\.brand \{[^}]*grid-template-columns: 40px 38px minmax\(0, 1fr\)[^}]*min-height: 64px[^}]*padding: 12px 20px/s);
-  assert.match(sidebar, /id="sidebarClose"[\s\S]*?class="brand-mark"/);
+  assert.doesNotMatch(sidebar, /brand-mark/);
+  assert.doesNotMatch(layoutCss, /\.brand-mark \{/);
+  assert.match(layoutCss, /\.brand \{[^}]*grid-template-columns: 40px minmax\(0, 1fr\)[^}]*min-height: 64px[^}]*padding: 12px 20px/s);
+  assert.match(layoutCss, /\.brand-copy \{[^}]*justify-self: end/s);
+  assert.match(sidebar, /id="sidebarClose"[\s\S]*?class="brand-copy"/);
   // TEST-V10-030：没有其它层时，Esc 也能收起文件夹列。
   assert.match(events, /setFolderColumnCollapsed\(true\)/);
   assert.match(events, /window\.innerWidth > FOLDER_OVERLAY_MAX_VIEWPORT && !els\.workspace\.classList\.contains\("folder-panel-collapsed"\)/);

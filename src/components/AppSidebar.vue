@@ -1,10 +1,9 @@
 <template>
   <aside id="sidebar" class="sidebar" aria-label="任务导航">
     <header class="brand">
-      <!-- TEST-V10-030：关闭按钮就是顶栏「打开设置」按钮的位置与尺寸（第一格 40×40、左 20 / 上 12），
-           开合时像同一个按钮；抽屉只承担设置，所以标题直接叫「设置」。 -->
+      <!-- TEST-V10-030：关闭按钮就是顶栏「打开设置」按钮的位置与尺寸（第一格 40×40、左 20 / 上 12）。
+           TEST-V10-031：去掉「任」方块，标题「设置」靠抽屉右上角。 -->
       <button class="icon-button sidebar-close" id="sidebarClose" type="button" title="关闭设置" aria-label="关闭设置"><i data-lucide="x"></i></button>
-      <div class="brand-mark" aria-hidden="true">任</div>
       <div class="brand-copy"><h1>设置</h1></div>
     </header>
 

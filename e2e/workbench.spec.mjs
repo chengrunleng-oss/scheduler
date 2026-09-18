@@ -3005,6 +3005,11 @@ test("窄桌面用覆盖式抽屉承载设置，文件夹树留在主面板（TE
   expect(Math.abs(closeBox.y - navBox.y)).toBeLessThanOrEqual(2);
   expect(Math.round(closeBox.width)).toBe(Math.round(navBox.width));
   expect(Math.round(closeBox.height)).toBe(Math.round(navBox.height));
+  // TEST-V10-031：没有「任」方块，标题「设置」贴抽屉右上角（与右侧 20px 内边距对齐）。
+  await expect(page.locator("#sidebar .brand-mark")).toHaveCount(0);
+  const titleBox = await page.locator("#sidebar h1").boundingBox();
+  const drawerBox = await sidebar.boundingBox();
+  expect(Math.abs(titleBox.x + titleBox.width - (drawerBox.x + drawerBox.width - 20))).toBeLessThanOrEqual(2);
 
   // Esc 第一优先级：先收起抽屉，主面板依旧不重排。
   await page.keyboard.press("Escape");
