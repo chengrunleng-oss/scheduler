@@ -46,7 +46,7 @@
 
     <section class="sidebar-section overview-section">
       <div class="section-heading"><h2>任务概览</h2></div>
-        <label class="field"><span>列表显示说明</span><input id="showTaskNotesInList" type="checkbox" aria-label="在任务列表显示说明" /></label>
+        <label class="field field-inline"><span>列表显示说明</span><input id="showTaskNotesInList" type="checkbox" aria-label="在任务列表显示说明" /></label>
       <div class="metric-grid">
         <div class="metric"><span id="metricActive">0</span><small>待办</small></div>
         <div class="metric"><span id="metricCompleted">0</span><small>完成</small></div>
