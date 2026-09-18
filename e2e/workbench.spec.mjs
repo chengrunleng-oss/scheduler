@@ -2996,19 +2996,34 @@ test("窄桌面用覆盖式抽屉承载设置，文件夹树留在主面板（TE
   expect(await workspaceWidth()).toBe(widthBefore);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.body.scrollWidth - document.body.clientWidth)).toBeLessThanOrEqual(1);
+  // TEST-V10-030：抽屉只承担设置，标题就是「设置」；关闭按钮与顶栏「打开设置」按钮位置/尺寸重合，
+  // 开合时看起来是同一个按钮。
+  await expect(page.locator("#sidebar h1")).toHaveText("设置");
+  const navBox = await page.locator("#navToggle").boundingBox();
+  const closeBox = await page.locator("#sidebarClose").boundingBox();
+  expect(Math.abs(closeBox.x - navBox.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(closeBox.y - navBox.y)).toBeLessThanOrEqual(2);
+  expect(Math.round(closeBox.width)).toBe(Math.round(navBox.width));
+  expect(Math.round(closeBox.height)).toBe(Math.round(navBox.height));
 
   // Esc 第一优先级：先收起抽屉，主面板依旧不重排。
   await page.keyboard.press("Escape");
   await expect(sidebar).not.toBeInViewport();
   expect(await workspaceWidth()).toBe(widthBefore);
 
-  // 文件夹树在主面板左列，可折叠成 0 宽（折叠后主面板宽度不变）。
+  // 文件夹树在主面板左列。
   await expect(page.locator("#folderTree")).toBeVisible();
   const folderPanel = page.locator("#folderPanel");
   expect((await folderPanel.boundingBox()).width).toBeGreaterThan(150);
-  await page.locator("#folderPanelToggle").click();
+  // TEST-V10-030：没有其它层时，Esc 也能收起文件夹列（折叠后主面板宽度不变）。
+  await page.keyboard.press("Escape");
   await expect(folderPanel).toBeHidden();
   expect(await workspaceWidth()).toBe(widthBefore);
+  // 用顶栏按钮展开回来，再验证按钮折叠同样有效。
+  await page.locator("#folderPanelToggle").click();
+  await expect(folderPanel).toBeVisible();
+  await page.locator("#folderPanelToggle").click();
+  await expect(folderPanel).toBeHidden();
 
   // ≤880px：文件夹树改为从左侧滑出的覆盖层，Esc 同样优先收起它。
   await page.setViewportSize({ width: 390, height: 844 });

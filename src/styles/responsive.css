@@ -228,7 +228,6 @@
 @media (max-width: 880px) {
   .app-shell { display: block; }
   .app-shell.workspace-open .workspace { visibility: hidden; }
-  .sidebar .brand { grid-template-columns: 38px minmax(0, 1fr) 40px; justify-content: initial; padding-inline: 14px; }
   /* TEST-V10-028：≤880px 时文件夹树改为从左侧滑出的覆盖层（列布局在小屏放不下）。 */
   .workspace, .workspace.folder-panel-collapsed { grid-template-columns: minmax(0, 1fr); grid-template-areas: "topbar" "board"; width: 100%; height: 100dvh; }
   .folder-panel, .workspace.folder-panel-collapsed .folder-panel { position: fixed; z-index: 39; top: 0; bottom: 0; left: 0; display: grid; align-content: start; width: min(320px, 88vw); overflow-y: auto; background: var(--surface); box-shadow: var(--shadow); transform: translateX(-102%); }

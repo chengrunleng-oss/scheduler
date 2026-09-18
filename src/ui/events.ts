@@ -341,7 +341,14 @@ export function bindEvents(
     if (document.querySelector("dialog[open]")) return;
     if (isLightboxOpen()) return;
     if (document.querySelector(".zoom-overlay")) return;
-    if (!detailPanelOpen || !selectedTaskId) return;
+    if (!detailPanelOpen || !selectedTaskId) {
+      // TEST-V10-030：没有其它层时，Esc 收起主面板里的文件夹列（≥881px 的常驻模式）。
+      if (window.innerWidth > FOLDER_OVERLAY_MAX_VIEWPORT && !els.workspace.classList.contains("folder-panel-collapsed")) {
+        event.preventDefault();
+        setFolderColumnCollapsed(true);
+      }
+      return;
+    }
     event.preventDefault();
     void closeDetail();
   });
