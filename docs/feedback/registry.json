@@ -592,6 +592,16 @@
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-029 登记并修复：用户指出文件夹面板与主面板任务树的内容重复，选择「面板只做导航」。改动：文件夹行只保留「折叠 + 图标/名称/计数」（renderFolderTree 的 row.append(toggle, name)），行内的 新建任务/新建子文件夹/编辑/删除 四个按钮收回主面板任务树标题（group-action 里本来就有），面板头部的「新建根文件夹」也一并移除（树尾根级「新建文件夹」已覆盖），#newFolder 从 TaskBoard/selectors/main/events 下线；同时清掉 .folder-actions / .folder-row:hover .folder-actions / .folder-action 与 ≤880px 触屏常显规则。单测 157 项、e2e 120 项全绿，7 张基线重采。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "32ee288",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-030 登记并修复：用户反馈三点。① 设置抽屉仍沿用「任务工作台 / 清楚安排，专注完成」标题，与「只放设置」的定位不符 → 改为「设置」并去掉副标题。② 关闭设置按钮要落在打开设置按钮的位置 → .brand 头部改成 [关闭 40px][任标 38px][设置 1fr]、min-height 64px、padding 12px 20px，与顶栏 #navToggle（左 20 / 上 12、40×40）重合，实测 nav=(20,11.5)、close=(20,12)，尺寸均 40×40；同时删除 ≤880px 的头部覆盖规则。③ Esc 要能折叠文件夹面板 → Esc 分层顺序补最后一档：抽屉 → 文件夹覆盖层 → 弹窗/灯箱/区块放大 → 任务工作区 → 文件夹列（≥881px 常驻模式折叠）。单测 157 项、e2e 120 项全绿，视觉基线无变化（抽屉不在截图范围内）。TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -2360,6 +2370,31 @@
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户指出文件夹面板与主面板任务树重复，要求面板只做导航、行内只留图标＋名称＋计数＋折叠。" },
         { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 6733ada：面板行与头部只留导航元素，四个管理动作与新建根文件夹收回主面板任务树，清理 .folder-actions/.folder-action 样式与 #newFolder 接线；单测 157 项、e2e 120 项全绿，7 张基线重采。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-030",
+      "severity": "P2",
+      "category": "settings-drawer-affordance",
+      "kind": "defect",
+      "title": "设置抽屉沿用「任务工作台」标题易误导、关闭按钮与打开按钮不在同一位置、Esc 不能折叠文件夹面板",
+      "status": "fixed",
+      "fix_commit": "32ee288",
+      "verified_by": [
+        "e2e/workbench.spec.mjs（TEST-V10-028 用例内新增断言）：抽屉打开后 #sidebar h1 文本为「设置」；#sidebarClose 与 #navToggle 的 boundingBox 在 x/y 上相差 ≤ 2px 且宽高都是 40×40（实测 nav=(20,11.5)、close=(20,12)）；打开后主面板宽度不变、无横向溢出。",
+        "e2e/workbench.spec.mjs：抽屉用 Esc 收起后，再按一次 Esc 会折叠文件夹列（#folderPanel 变为 display:none）且主面板宽度不变；用顶栏按钮可再展开/折叠；≤880px 仍是覆盖层那档先被 Esc 收起。",
+        "tests/ui.test.mjs：sidebar 模板断言 <h1>设置</h1> 且不再出现「任务工作台」；关闭按钮排在 brand-mark 之前；layout.css 断言 .brand 的 40px 38px 1fr / min-height 64px / padding 12px 20px；events.ts 断言 Esc 分支里的 setFolderColumnCollapsed(true) 与 ≥881px 条件。",
+        "2026-09-18 全量门禁：validate:feedback、vue-tsc --noEmit、node --test 157 项、check:dist、Playwright e2e 120 项全部通过（含全部 Esc 分层用例）；视觉基线无变化（抽屉不在任何截图范围内）。"
+      ],
+      "evidence": [
+        "用户贴图反馈：打开设置抽屉后头部仍是「任务工作台 + 清楚安排，专注完成」，而抽屉里只有设置项，标题容易让人误会这里还是原来的工作台导航。",
+        "用户要求：关闭设置按钮的位置要与打开设置按钮的位置重叠（开合像同一个按钮）；Esc 也要能起到折叠文件夹面板的作用。",
+        "实测复核：原先 .brand 是 [任标 38px][文案 1fr][关闭 40px]、min-height 72px、padding 12px 14px，关闭按钮贴抽屉右缘（约 x=205），与顶栏左侧的 #navToggle（x=20, y=12）完全不在同一位置；Esc 分层只到「任务工作区」为止，文件夹列不会收起。"
+      ],
+      "resolution": "① 标题：抽屉头部文案由「任务工作台 / 清楚安排，专注完成」改为单一「设置」，去掉副标题（应用名仍保留在 index.html 的 <title> 与 AI 提示词里，不受影响）。② 位置重合：.brand 改为 grid-template-columns: 40px 38px minmax(0, 1fr)、gap 10px、min-height 64px、padding 12px 20px，并把 #sidebarClose 放到第一格——与顶栏 .topbar（padding 10px 20px、行高 64px、按钮 40×40、垂直居中 → 左 20 / 上 12）完全对齐，开合时表现为同一位置上的图标切换；同时删除 ≤880px 的 .sidebar .brand 覆盖规则（基础规则已通用）。③ Esc：分层退出补最后一档——设置抽屉 → 文件夹覆盖层（≤880px 的 .is-open）→ 原生弹窗/图片灯箱/区块放大（由它们自己的处理器优先）→ 任务工作区 → 文件夹列（≥881px 且未折叠时 setFolderColumnCollapsed(true)），因此既有分层语义不变，只是多了一层最外层的「收起文件夹列」。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴图要求：抽屉标题改成「设置」以免误会、关闭按钮与打开按钮位置重合、Esc 也能折叠文件夹面板。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 32ee288：标题改「设置」并去掉副标题；.brand 头部按 40px/38px/1fr + 64px + 20px 对齐顶栏按钮（实测 x/y 差 ≤0.5px、均 40×40）；Esc 分层补上「折叠文件夹列」；单测 157 项、e2e 120 项全绿。" }
       ]
     }
   ]
