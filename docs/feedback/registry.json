@@ -568,7 +568,7 @@
       "test_date": "2026-09-18",
       "format_version": 17,
       "target_branch": "feature/ai-assistant-deepseek",
-      "source_revision": "3cab10f",
+      "source_revision": "f3c1b59",
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-027 登记并修复：用户提问「左侧任务工作台的宽度可以通过拖拽边界来更改吗」。此前侧栏宽度写死在断点里（tokens.css 232px；≤1339px 收成 72px 图标栏；≤880px 为抽屉），全应用只有任务工作区的 #detailResizer 可拖拽。修复后 ≥1340px 的桌面侧栏可拖拽右缘（200–360px，上限自动为任务列表 420 与工作区 360 让位），双击复位、←/→ 微调（Shift 64px），宽度存入工作区偏好并随备份迁移（旧备份缺该字段仍有效）；≤1339px 的图标栏与抽屉不受用户宽度影响。来源分支 feature/ai-assistant-deepseek 已含 deepseek/test-feedback-fixes 全量内容（合并提交 32cb38e）。单测 151 → 155 项、e2e 119 → 120 项；validate:feedback、vue-tsc --noEmit、check:dist 全绿，npm run visual:baseline 7 张基线各视口 overflow 均为 0。注：视觉采集脚本自身注入了随机 id 与当次时间（导入源 uuid、导出时间、工作日志时间），基线 PNG 每次重采在这些文字上都会有像素差异，与本次改动无关（已用像素 diff 复核差异区仅为时间文本，渲染尺寸与布局完全一致）。TEST-V08-007 继续等待真实 Windows 人工验收。"
@@ -578,7 +578,7 @@
       "test_date": "2026-09-18",
       "format_version": 17,
       "target_branch": "feature/ai-assistant-deepseek",
-      "source_revision": "103d1d0",
+      "source_revision": "f07239e",
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-028 登记并修复：用户贴出竖屏截图——881–1339px 的 72px 图标栏把「显示」「AI 助手」整块内容挤进 72px（文字折行/溢出），并且该区间 .folder-section 被 display:none、导航按钮又只在 ≤880px 出现，文件夹树完全打不开。按用户决策重构：① 侧栏只承担设置，在所有宽度都是覆盖式抽屉（fixed + translateX(-102%)，#navToggle 常显，打开时覆盖主面板、主面板不重排，Esc 优先收起它）；② 文件夹树与新建根文件夹入口搬进主面板左列 #folderPanel（≥881px 常驻 236px 列，≤880px 从左侧滑出的覆盖层，顶栏 #folderPanelToggle 折叠）；③ 删除 72px 图标栏与 --sidebar-width，app-shell 退回两轨，顺带修掉 .detail-panel 被 grid-column:3 放进隐式 auto 轨（工作区面板只有 449px、任务区 615px）的问题；④ 文件夹列与任务列表同属第一轨，新增 FOLDER_PANEL_WIDTH/folderPanelReservation 一起预留，任务列表仍保有 420px；⑤ 侧栏拖拽改宽改为拖抽屉右缘（fixed 热区挂在抽屉外，避开 transform 包含块），并修掉「拖分隔条被误判为点击外部而收起抽屉」。单测 155 → 157 项、e2e 120 项全绿；视觉基线 7 张重采，新增「抽屉默认关闭」「≥881px 文件夹列可见」断言；capture-visuals 移除图标栏时代的存储文案断言。TEST-V08-007 继续等待真实 Windows 人工验收。"
@@ -588,7 +588,7 @@
       "test_date": "2026-09-18",
       "format_version": 17,
       "target_branch": "feature/ai-assistant-deepseek",
-      "source_revision": "6733ada",
+      "source_revision": "b0fa5fb",
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-029 登记并修复：用户指出文件夹面板与主面板任务树的内容重复，选择「面板只做导航」。改动：文件夹行只保留「折叠 + 图标/名称/计数」（renderFolderTree 的 row.append(toggle, name)），行内的 新建任务/新建子文件夹/编辑/删除 四个按钮收回主面板任务树标题（group-action 里本来就有），面板头部的「新建根文件夹」也一并移除（树尾根级「新建文件夹」已覆盖），#newFolder 从 TaskBoard/selectors/main/events 下线；同时清掉 .folder-actions / .folder-row:hover .folder-actions / .folder-action 与 ≤880px 触屏常显规则。单测 157 项、e2e 120 项全绿，7 张基线重采。TEST-V08-007 继续等待真实 Windows 人工验收。"
@@ -598,7 +598,7 @@
       "test_date": "2026-09-18",
       "format_version": 17,
       "target_branch": "feature/ai-assistant-deepseek",
-      "source_revision": "32ee288",
+      "source_revision": "7eefa89",
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-030 登记并修复：用户反馈三点。① 设置抽屉仍沿用「任务工作台 / 清楚安排，专注完成」标题，与「只放设置」的定位不符 → 改为「设置」并去掉副标题。② 关闭设置按钮要落在打开设置按钮的位置 → .brand 头部改成 [关闭 40px][任标 38px][设置 1fr]、min-height 64px、padding 12px 20px，与顶栏 #navToggle（左 20 / 上 12、40×40）重合，实测 nav=(20,11.5)、close=(20,12)，尺寸均 40×40；同时删除 ≤880px 的头部覆盖规则。③ Esc 要能折叠文件夹面板 → Esc 分层顺序补最后一档：抽屉 → 文件夹覆盖层 → 弹窗/灯箱/区块放大 → 任务工作区 → 文件夹列（≥881px 常驻模式折叠）。单测 157 项、e2e 120 项全绿，视觉基线无变化（抽屉不在截图范围内）。TEST-V08-007 继续等待真实 Windows 人工验收。"
@@ -608,7 +608,7 @@
       "test_date": "2026-09-18",
       "format_version": 17,
       "target_branch": "feature/ai-assistant-deepseek",
-      "source_revision": "d1467f9",
+      "source_revision": "0f75794",
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-031 登记并修复：用户要求去掉设置抽屉头部的「任」方块、把「设置」二字放到抽屉顶部靠右。改动：AppSidebar 头部只保留 [关闭 40px][设置 1fr]，.brand 网格改 40px minmax(0,1fr)，.brand-copy 用 justify-self: end + text-align: right 贴右上角（与右侧 20px 内边距对齐），删除 .brand-mark 样式；关闭按钮与顶栏「打开设置」按钮的位置重合保持不变。单测 157 项、e2e 120 项全绿，视觉基线无变化（抽屉不在截图范围内）。另：用户同时提到的「本软件优化建议栏」并不存在于本应用 UI（代码里没有该文案），只出现在 docs/improvement-plan-2026-09.md 的来源说明与 registry 的历史 evidence 里，推测用户看到的是其工作区数据里的同名任务文件夹，已向用户说明并等待确认处理范围。"
@@ -2313,7 +2313,7 @@
       "kind": "enhancement",
       "title": "左侧导航栏宽度固定 232px，长文件夹名 / 深层级时无法自行调节",
       "status": "fixed",
-      "fix_commit": "3cab10f",
+      "fix_commit": "f3c1b59",
       "verified_by": [
         "e2e/workbench.spec.mjs「sidebar width drags, clamps, resets and persists on desktop (TEST-V10-027)」：1440px 下分隔条可见且热区贴住导航栏右缘（|box.x − 导航栏右缘| ≤ 2、热区宽度 ≥ 12）；向右拖动变宽，继续拖到 720px 钳在 360px；← 键微调 16px 到 344px 并落盘（html[data-workspace-save-state=saved]），刷新后从工作区偏好读回 344px；双击复位 232px；1280px 下分隔条隐藏且导航栏回到 72px 图标栏。",
         "tests/workspace-size.test.mjs：sidebarSizeBounds / clampSidebarWidth 的区间与钳制（1440/1340/900 视口、NaN 回默认值、取整）。",
@@ -2328,7 +2328,7 @@
       "resolution": "① workspace-size.ts 新增 SIDEBAR_WIDTH_DEFAULT=232 / MIN=200 / MAX=360，sidebarSizeBounds(viewport) 先为任务列表(420)与工作区(360)留位（1440/1340 视口上限即 360，窄视口回落到 200，区间不会反向）。② Preferences 增加可选字段 sidebarWidth：isValidV5Preferences 对缺字段放行、越界判无效，hydrate 用 coerceSidebarWidth 补默认值或钳回区间；store 新增 set-sidebar-width 做绝对区间兜底。③ 分隔条 #sidebarResizer 挂在主面板（.workspace）左缘——导航栏是 overflow-y:auto，放在它内部会压住滚动条；只在 ≥1340px 的真侧栏布局显示与生效，拖拽以指针 clientX 为宽度、双击复位、←/→ 微调（Shift 64px），落盘走 preferences。④ --sidebar-width 改为 var(--sidebar-user-width, 232px)：图标栏与抽屉在 responsive.css 里直接改写 --sidebar-width，因此不受用户宽度影响。⑤ renderer 先写 --sidebar-user-width 再读回真实宽度，保证同一帧里工作区可用宽度与新侧栏宽度一致。",
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户提问：左侧栏宽度能否拖拽调节（当前仅在断点上写死）。" },
-        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 3cab10f：新增侧栏宽度约束与 sidebarWidth 偏好、主面板左缘的分隔条（拖动 / 双击 / 方向键）、--sidebar-user-width 变量间接层；单测 151 → 155 项、e2e 119 → 120 项，重建 dist。" }
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit f3c1b59：新增侧栏宽度约束与 sidebarWidth 偏好、主面板左缘的分隔条（拖动 / 双击 / 方向键）、--sidebar-user-width 变量间接层；单测 151 → 155 项、e2e 119 → 120 项，重建 dist。" }
       ]
     },
     {
@@ -2338,7 +2338,7 @@
       "kind": "enhancement",
       "title": "窄屏图标栏把设置区块挤坏、文件夹树在该区间无法打开；侧栏改为纯设置抽屉，文件夹树移入主面板",
       "status": "fixed",
-      "fix_commit": "103d1d0",
+      "fix_commit": "f07239e",
       "verified_by": [
         "e2e/workbench.spec.mjs「窄桌面用覆盖式抽屉承载设置，文件夹树留在主面板（TEST-V10-028）」：1024px 下抽屉默认在视口外、打开后 x=0 覆盖主面板且主面板宽度不变（1024）、Esc 优先收起抽屉且宽度不变；文件夹树主面板左列宽 > 150px、折叠后 display:none；390px 下文件夹树改为覆盖层，Esc 收起。",
         "e2e/workbench.spec.mjs「sidebar drawer width drags, clamps, resets and persists (TEST-V10-027)」：抽屉关闭时分隔条不可见（不残留热区），打开后热区左缘 = 抽屉宽度 − 6、宽度 ≥ 12；拖到 360 上限、← 微调到 344 并落盘、刷新后保持、双击复位 232。",
@@ -2355,7 +2355,7 @@
       "resolution": "① 侧栏只保留设置（新任务默认值 / 显示 / AI 助手 / 工作区 / 任务概览，去掉「新建任务」），在所有宽度都是覆盖式抽屉：.sidebar { position: fixed; width: min(var(--sidebar-user-width, 232px), 88vw); transform: translateX(-102%) }，.is-open 滑入；#navToggle/#sidebarClose 常显，点抽屉外部收起（拖动分隔条不算点外部）。② 文件夹树 + 新建根文件夹搬进主面板左列 #folderPanel，顶栏新增 #folderPanelToggle：≥881px 折叠主面板内的 236px 常驻列（.workspace 两列网格 + grid-template-areas），≤880px 改为从左侧滑出的覆盖层（.folder-panel.is-open；并用同等特异性的复合选择器覆盖折叠态，避免从桌面折叠后切到手机打不开）。③ 删除 72px 图标栏与 --sidebar-width，.app-shell 退回「主面板 + 工作区」两轨，.detail-panel 的 grid-column 由 3 改为 2（原值会让面板落进隐式 auto 轨：1920px 下工作区只有 449px、任务区 615px）。④ 文件夹列与任务列表同属第一轨：新增 FOLDER_PANEL_WIDTH=236 与 folderPanelReservation(viewport, collapsed)，renderer 同时写 --folder-panel-width 与 --board-min(420 + 预留)，工作区上限与拖拽钳制都按预留计算，任务列表仍保有 420px。⑤ 侧栏拖拽改宽保留：热区 fixed 挂在抽屉外（transform 会成为 fixed 后代的包含块），左缘 = 抽屉宽度 − 6；拖拽时直接写 --sidebar-user-width，抬手落盘到 preferences.sidebarWidth。⑥ Esc 分层退出顺序改为：设置抽屉 → 文件夹覆盖层 → 弹窗/灯箱/区块放大 → 任务工作区。",
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴竖屏截图反馈「在竖屏模式下显示有问题」并提出把左侧工作台做成可折叠覆盖层、只留设置、文件夹树移进主面板，且 Esc 优先收起侧栏。" },
-        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 103d1d0：侧栏改覆盖式抽屉（Esc 优先收起）、文件夹树移入主面板左列（≥881 常驻 / ≤880 覆盖层）、删除 72px 图标栏与三轨布局、文件夹列参与预留保证任务列表 420px、新增 e2e/sidebar-helpers 处理设置控件需先开抽屉；单测 155 → 157 项、e2e 120 项全绿，7 张基线重采。" }
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit f07239e：侧栏改覆盖式抽屉（Esc 优先收起）、文件夹树移入主面板左列（≥881 常驻 / ≤880 覆盖层）、删除 72px 图标栏与三轨布局、文件夹列参与预留保证任务列表 420px、新增 e2e/sidebar-helpers 处理设置控件需先开抽屉；单测 155 → 157 项、e2e 120 项全绿，7 张基线重采。" }
       ]
     },
     {
@@ -2365,7 +2365,7 @@
       "kind": "enhancement",
       "title": "文件夹面板与主面板任务树重复：面板只做导航，行内管理动作收回主面板",
       "status": "fixed",
-      "fix_commit": "6733ada",
+      "fix_commit": "b0fa5fb",
       "verified_by": [
         "tests/ui.test.mjs（TEST-V10-028 用例内）：renderer 只会 row.append(toggle, name) 且不再出现 folder-actions；主面板模板不再有 #newFolder；文件夹面板与主面板两列布局断言保持。",
         "tests/ui.test.mjs：icon-button 尺寸组的断言同步去掉 .folder-action（该样式类随之删除）。",
@@ -2379,7 +2379,7 @@
       "resolution": "① renderFolderTree 的文件夹行去掉 .folder-actions 容器与四个 iconButton（create-task-action / create-folder-action / edit-folder / delete-folder），只 row.append(toggle, name)，名称按钮本身已含图标 + 名称 + 计数（含子文件夹计数）。② 面板头部的 #newFolder（新建根文件夹）一并移除：任务树尾部的根级新建行已有「新建文件夹」，且它会随任务树视图一起出现在 全部任务/未分类 作用域下；#newFolder 从 TaskBoard.vue、selectors.ts、main.ts 的工作区禁用列表与 events.ts 的点击处理器中删除。③ 清理失效样式：layout.css 的 .folder-actions / .folder-row:hover .folder-actions / .folder-action，base.css 图标按钮组里的 .folder-action，responsive.css 里 ≤880px 的「触屏常显行内动作」规则。④ 作用域切换、导航折叠、计数这些导航能力与主面板的文件夹管理（含拖拽嵌套）都保持不变。",
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户指出文件夹面板与主面板任务树重复，要求面板只做导航、行内只留图标＋名称＋计数＋折叠。" },
-        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 6733ada：面板行与头部只留导航元素，四个管理动作与新建根文件夹收回主面板任务树，清理 .folder-actions/.folder-action 样式与 #newFolder 接线；单测 157 项、e2e 120 项全绿，7 张基线重采。" }
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit b0fa5fb：面板行与头部只留导航元素，四个管理动作与新建根文件夹收回主面板任务树，清理 .folder-actions/.folder-action 样式与 #newFolder 接线；单测 157 项、e2e 120 项全绿，7 张基线重采。" }
       ]
     },
     {
@@ -2389,7 +2389,7 @@
       "kind": "defect",
       "title": "设置抽屉沿用「任务工作台」标题易误导、关闭按钮与打开按钮不在同一位置、Esc 不能折叠文件夹面板",
       "status": "fixed",
-      "fix_commit": "32ee288",
+      "fix_commit": "7eefa89",
       "verified_by": [
         "e2e/workbench.spec.mjs（TEST-V10-028 用例内新增断言）：抽屉打开后 #sidebar h1 文本为「设置」；#sidebarClose 与 #navToggle 的 boundingBox 在 x/y 上相差 ≤ 2px 且宽高都是 40×40（实测 nav=(20,11.5)、close=(20,12)）；打开后主面板宽度不变、无横向溢出。",
         "e2e/workbench.spec.mjs：抽屉用 Esc 收起后，再按一次 Esc 会折叠文件夹列（#folderPanel 变为 display:none）且主面板宽度不变；用顶栏按钮可再展开/折叠；≤880px 仍是覆盖层那档先被 Esc 收起。",
@@ -2404,7 +2404,7 @@
       "resolution": "① 标题：抽屉头部文案由「任务工作台 / 清楚安排，专注完成」改为单一「设置」，去掉副标题（应用名仍保留在 index.html 的 <title> 与 AI 提示词里，不受影响）。② 位置重合：.brand 改为 grid-template-columns: 40px 38px minmax(0, 1fr)、gap 10px、min-height 64px、padding 12px 20px，并把 #sidebarClose 放到第一格——与顶栏 .topbar（padding 10px 20px、行高 64px、按钮 40×40、垂直居中 → 左 20 / 上 12）完全对齐，开合时表现为同一位置上的图标切换；同时删除 ≤880px 的 .sidebar .brand 覆盖规则（基础规则已通用）。③ Esc：分层退出补最后一档——设置抽屉 → 文件夹覆盖层（≤880px 的 .is-open）→ 原生弹窗/图片灯箱/区块放大（由它们自己的处理器优先）→ 任务工作区 → 文件夹列（≥881px 且未折叠时 setFolderColumnCollapsed(true)），因此既有分层语义不变，只是多了一层最外层的「收起文件夹列」。",
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴图要求：抽屉标题改成「设置」以免误会、关闭按钮与打开按钮位置重合、Esc 也能折叠文件夹面板。" },
-        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 32ee288：标题改「设置」并去掉副标题；.brand 头部按 40px/38px/1fr + 64px + 20px 对齐顶栏按钮（实测 x/y 差 ≤0.5px、均 40×40）；Esc 分层补上「折叠文件夹列」；单测 157 项、e2e 120 项全绿。" }
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 7eefa89：标题改「设置」并去掉副标题；.brand 头部按 40px/38px/1fr + 64px + 20px 对齐顶栏按钮（实测 x/y 差 ≤0.5px、均 40×40）；Esc 分层补上「折叠文件夹列」；单测 157 项、e2e 120 项全绿。" }
       ]
     },
     {
@@ -2414,7 +2414,7 @@
       "kind": "enhancement",
       "title": "设置抽屉头部保留「任」方块显得多余，标题「设置」应贴抽屉右上角",
       "status": "fixed",
-      "fix_commit": "d1467f9",
+      "fix_commit": "0f75794",
       "verified_by": [
         "e2e/workbench.spec.mjs（TEST-V10-028 用例内新增断言）：打开抽屉后 #sidebar .brand-mark 数量为 0；#sidebar h1 的右缘与抽屉右缘减 20px 内边距相差 ≤ 2px（标题确实靠右）；同时保留关闭按钮与 #navToggle 的 x/y ≤ 2px、40×40 的位置重合断言。",
         "tests/ui.test.mjs：sidebar 模板不再出现 brand-mark，layout.css 不再有 .brand-mark 规则；.brand 断言为 40px minmax(0, 1fr) / min-height 64px / padding 12px 20px；.brand-copy 断言 justify-self: end；关闭按钮仍排在 .brand-copy 之前。",
@@ -2427,7 +2427,7 @@
       "resolution": "① 删除 .brand-mark 标记与 layout.css 里的 .brand-mark 样式（teal 方块、圆角、白字「任」）。② .brand 网格由 40px 38px minmax(0,1fr) 收成 40px minmax(0,1fr)：第一格仍是关闭按钮（保持与顶栏「打开设置」按钮左 20 / 上 12、40×40 的重合），第二格放标题并加 .brand-copy { justify-self: end; text-align: right } 让它贴抽屉右上角、右缘与 20px 内边距对齐。③ 抽屉只承担设置的定位不变，应用名仍保留在 index.html 的 <title> 与 AI 提示词中。",
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴图要求删掉「任」方块，并把「设置」二字放到抽屉顶部靠右。" },
-        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit d1467f9：头部只留关闭按钮与靠右的「设置」标题，删除 .brand-mark 标记与样式；单测 157 项、e2e 120 项全绿。" }
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 0f75794：头部只留关闭按钮与靠右的「设置」标题，删除 .brand-mark 标记与样式；单测 157 项、e2e 120 项全绿。" }
       ]
     }
   ]

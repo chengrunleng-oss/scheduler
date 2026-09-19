@@ -2,15 +2,17 @@ import { requiredElement } from "./dom.js";
 
 export interface Elements {
   appShell: HTMLElement;
+  workspace: HTMLElement;
   sidebar: HTMLElement;
   sidebarClose: HTMLButtonElement;
   navToggle: HTMLButtonElement;
-  globalNewTask: HTMLButtonElement;
+  // TEST-V10-028：主面板里的文件夹树面板与折叠开关。
+  folderPanel: HTMLElement;
+  folderPanelToggle: HTMLButtonElement;
   defaultDueDate: HTMLSelectElement;
   defaultPriority: HTMLSelectElement;
   recentWorklogDays: HTMLSelectElement;
   showTaskNotesInList: HTMLInputElement;
-  newFolder: HTMLButtonElement;
   folderTree: HTMLElement;
   workspaceTitle: HTMLElement;
   taskList: HTMLElement;
@@ -213,9 +215,11 @@ export interface Elements {
 export function queryElements(): Elements {
   return {
     appShell: requiredElement("#appShell"),
+    workspace: requiredElement(".workspace"),
     sidebar: requiredElement("#sidebar"), sidebarClose: requiredElement("#sidebarClose"), navToggle: requiredElement("#navToggle"),
-    globalNewTask: requiredElement("#globalNewTask"), defaultDueDate: requiredElement("#defaultDueDate"), defaultPriority: requiredElement("#defaultPriority"), recentWorklogDays: requiredElement("#recentWorklogDays"), showTaskNotesInList: requiredElement("#showTaskNotesInList"),
-    newFolder: requiredElement("#newFolder"), folderTree: requiredElement("#folderTree"), workspaceTitle: requiredElement("#workspaceTitle"),
+    folderPanel: requiredElement("#folderPanel"), folderPanelToggle: requiredElement("#folderPanelToggle"),
+    defaultDueDate: requiredElement("#defaultDueDate"), defaultPriority: requiredElement("#defaultPriority"), recentWorklogDays: requiredElement("#recentWorklogDays"), showTaskNotesInList: requiredElement("#showTaskNotesInList"),
+    folderTree: requiredElement("#folderTree"), workspaceTitle: requiredElement("#workspaceTitle"),
     taskList: requiredElement("#taskList"), emptyState: requiredElement("#emptyState"), emptyStateTitle: requiredElement("#emptyStateTitle"), emptyStateText: requiredElement("#emptyStateText"), emptyStateAction: requiredElement("#emptyStateAction"), dataMenu: requiredElement("#dataMenu"), shortcutHelp: requiredElement("#shortcutHelp"), shortcutDialog: requiredElement("#shortcutDialog"), dragHint: requiredElement("#dragHint"), searchInput: requiredElement("#searchInput"),
     statusFilters: document.querySelectorAll(".status-segment"), viewModes: document.querySelectorAll(".view-segment"),
     metricActive: requiredElement("#metricActive"), metricCompleted: requiredElement("#metricCompleted"), metricDiscarded: requiredElement("#metricDiscarded"), metricDue: requiredElement("#metricDue"),

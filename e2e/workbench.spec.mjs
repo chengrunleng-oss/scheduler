@@ -2990,7 +2990,8 @@ test("窄桌面用覆盖式抽屉承载设置，文件夹树留在主面板（TE
   // 等滑入动画结束再量位置/宽度。
   await page.waitForTimeout(300);
   await expect(page.locator("#themeSelect")).toBeVisible();
-  await expect(page.locator("#aiSection")).toBeVisible();
+  // 这条分支只跟踪 GUI：不含 AI 助手区，这里改用「任务概览」指标代表抽屉里的设置内容可见。
+  await expect(page.locator("#metricActive")).toBeVisible();
   await expect(sidebar).toHaveCSS("width", "232px");
   expect(Math.round((await sidebar.boundingBox()).x)).toBe(0);
   expect(await workspaceWidth()).toBe(widthBefore);
