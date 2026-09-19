@@ -13,6 +13,36 @@ export interface Elements {
   defaultPriority: HTMLSelectElement;
   recentWorklogDays: HTMLSelectElement;
   showTaskNotesInList: HTMLInputElement;
+  aiSection: HTMLDetailsElement;
+  aiChannelSelect: HTMLSelectElement;
+  aiModel: HTMLInputElement;
+  aiBaseUrl: HTMLInputElement;
+  aiApiKey: HTMLInputElement;
+  aiSessionOnly: HTMLInputElement;
+  aiConfirmBeforeSend: HTMLInputElement;
+  aiSaveSettings: HTMLButtonElement;
+  aiTestConnection: HTMLButtonElement;
+  aiClearSettings: HTMLButtonElement;
+  aiSettingsStatus: HTMLElement;
+  aiSendLog: HTMLElement;
+  aiClearSendLog: HTMLButtonElement;
+  aiConfirmSendDialog: HTMLDialogElement;
+  aiConfirmSendMeta: HTMLElement;
+  aiConfirmSendPreview: HTMLElement;
+  aiConfirmSendOk: HTMLButtonElement;
+  aiConfirmSendCancel: HTMLButtonElement;
+  aiConfirmSendCancelBottom: HTMLButtonElement;
+  aiResultDialog: HTMLDialogElement;
+  aiResultTitle: HTMLElement;
+  aiResultClose: HTMLButtonElement;
+  aiResultStatus: HTMLElement;
+  aiReasoningWrap: HTMLDetailsElement;
+  aiReasoning: HTMLElement;
+  aiResultContent: HTMLElement;
+  aiWriteMode: HTMLSelectElement;
+  aiStop: HTMLButtonElement;
+  aiCopyResult: HTMLButtonElement;
+  aiWriteResult: HTMLButtonElement;
   folderTree: HTMLElement;
   workspaceTitle: HTMLElement;
   taskList: HTMLElement;
@@ -110,6 +140,18 @@ export interface Elements {
   attachmentFolder: HTMLInputElement;
   openTaskFolder: HTMLButtonElement;
   attachmentsPanel: HTMLElement;
+  // TEST-V10-032：任务工作区第 4 个标签「AI」（项目级会话）。
+  aiPanel: HTMLElement;
+  aiConversationSelect: HTMLSelectElement;
+  aiConversationNew: HTMLButtonElement;
+  aiConversationDelete: HTMLButtonElement;
+  aiChatStatus: HTMLElement;
+  aiMessageList: HTMLOListElement;
+  aiChatForm: HTMLFormElement;
+  aiChatInput: HTMLTextAreaElement;
+  aiChatSend: HTMLButtonElement;
+  aiChatStop: HTMLButtonElement;
+  aiChatDirectBadge: HTMLButtonElement;
   attachmentDropHint: HTMLElement;
   attachmentBreadcrumb: HTMLElement;
   attachmentUp: HTMLButtonElement;
@@ -158,6 +200,10 @@ export interface Elements {
   confirmClose: HTMLButtonElement;
   confirmCancel: HTMLButtonElement;
   confirmOk: HTMLButtonElement;
+  aiChannelDialog: HTMLDialogElement;
+  aiChannelLocal: HTMLButtonElement;
+  aiChannelCloud: HTMLButtonElement;
+  aiChannelCancel: HTMLButtonElement;
   workspaceSetupDialog: HTMLDialogElement;
   workspaceSetupImport: HTMLButtonElement;
   workspaceSetupEmpty: HTMLButtonElement;
@@ -219,6 +265,10 @@ export function queryElements(): Elements {
     sidebar: requiredElement("#sidebar"), sidebarClose: requiredElement("#sidebarClose"), navToggle: requiredElement("#navToggle"),
     folderPanel: requiredElement("#folderPanel"), folderPanelToggle: requiredElement("#folderPanelToggle"),
     defaultDueDate: requiredElement("#defaultDueDate"), defaultPriority: requiredElement("#defaultPriority"), recentWorklogDays: requiredElement("#recentWorklogDays"), showTaskNotesInList: requiredElement("#showTaskNotesInList"),
+    aiSection: requiredElement("#aiSection"), aiChannelSelect: requiredElement("#aiChannelSelect"), aiModel: requiredElement("#aiModel"), aiBaseUrl: requiredElement("#aiBaseUrl"), aiApiKey: requiredElement("#aiApiKey"), aiSessionOnly: requiredElement("#aiSessionOnly"), aiConfirmBeforeSend: requiredElement("#aiConfirmBeforeSend"),
+    aiSaveSettings: requiredElement("#aiSaveSettings"), aiTestConnection: requiredElement("#aiTestConnection"), aiClearSettings: requiredElement("#aiClearSettings"), aiSettingsStatus: requiredElement("#aiSettingsStatus"), aiSendLog: requiredElement("#aiSendLog"), aiClearSendLog: requiredElement("#aiClearSendLog"),
+    aiConfirmSendDialog: requiredElement("#aiConfirmSendDialog"), aiConfirmSendMeta: requiredElement("#aiConfirmSendMeta"), aiConfirmSendPreview: requiredElement("#aiConfirmSendPreview"), aiConfirmSendOk: requiredElement("#aiConfirmSendOk"), aiConfirmSendCancel: requiredElement("#aiConfirmSendCancel"), aiConfirmSendCancelBottom: requiredElement("#aiConfirmSendCancelBottom"),
+    aiResultDialog: requiredElement("#aiResultDialog"), aiResultTitle: requiredElement("#aiResultTitle"), aiResultClose: requiredElement("#aiResultClose"), aiResultStatus: requiredElement("#aiResultStatus"), aiReasoningWrap: requiredElement("#aiReasoningWrap"), aiReasoning: requiredElement("#aiReasoning"), aiResultContent: requiredElement("#aiResultContent"), aiWriteMode: requiredElement("#aiWriteMode"), aiStop: requiredElement("#aiStop"), aiCopyResult: requiredElement("#aiCopyResult"), aiWriteResult: requiredElement("#aiWriteResult"),
     folderTree: requiredElement("#folderTree"), workspaceTitle: requiredElement("#workspaceTitle"),
     taskList: requiredElement("#taskList"), emptyState: requiredElement("#emptyState"), emptyStateTitle: requiredElement("#emptyStateTitle"), emptyStateText: requiredElement("#emptyStateText"), emptyStateAction: requiredElement("#emptyStateAction"), dataMenu: requiredElement("#dataMenu"), shortcutHelp: requiredElement("#shortcutHelp"), shortcutDialog: requiredElement("#shortcutDialog"), dragHint: requiredElement("#dragHint"), searchInput: requiredElement("#searchInput"),
     statusFilters: document.querySelectorAll(".status-segment"), viewModes: document.querySelectorAll(".view-segment"),
@@ -241,6 +291,7 @@ export function queryElements(): Elements {
     newWorklog: requiredElement("#newWorklog"), worklogUndo: requiredElement("#worklogUndo"), worklogUndoText: requiredElement("#worklogUndoText"), undoWorklogDelete: requiredElement("#undoWorklogDelete"),
     attachmentFile: requiredElement("#attachmentFile"), attachmentFolder: requiredElement("#attachmentFolder"), descriptionImportFile: requiredElement("#descriptionImportFile"), worklogImportFile: requiredElement("#worklogImportFile"), addAttachment: requiredElement("#addAttachment"), uploadFolder: requiredElement("#uploadFolder"), newAttachmentFolder: requiredElement("#newAttachmentFolder"), deleteSelectedAttachments: requiredElement("#deleteSelectedAttachments"), attachmentLoading: requiredElement("#attachmentLoading"), openTaskFolder: requiredElement("#openTaskFolder"), attachmentsPanel: requiredElement("#attachmentsPanel"), attachmentDropHint: requiredElement("#attachmentDropHint"), attachmentBreadcrumb: requiredElement("#attachmentBreadcrumb"), attachmentUp: requiredElement("#attachmentUp"), importDescription: requiredElement("#importDescription"), importWorklog: requiredElement("#importWorklog"), migrateEmbeddedImages: requiredElement("#migrateEmbeddedImages"),
     storageUsage: requiredElement("#storageUsage"), storageProgress: requiredElement("#storageProgress"), attachmentList: requiredElement("#attachmentList"), attachmentPreview: requiredElement("#attachmentPreview"),
+    aiPanel: requiredElement("#aiPanel"), aiConversationSelect: requiredElement("#aiConversationSelect"), aiConversationNew: requiredElement("#aiConversationNew"), aiConversationDelete: requiredElement("#aiConversationDelete"), aiChatStatus: requiredElement("#aiChatStatus"), aiMessageList: requiredElement("#aiMessageList"), aiChatForm: requiredElement("#aiChatForm"), aiChatInput: requiredElement("#aiChatInput"), aiChatSend: requiredElement("#aiChatSend"), aiChatStop: requiredElement("#aiChatStop"), aiChatDirectBadge: requiredElement("#aiChatDirectBadge"),
     textPromptDialog: requiredElement("#textPromptDialog"), textPromptForm: requiredElement("#textPromptForm"), textPromptTitle: requiredElement("#textPromptTitle"), textPromptLabel: requiredElement("#textPromptLabel"), textPromptInput: requiredElement("#textPromptInput"), textPromptToggleField: requiredElement("#textPromptToggleField"), textPromptToggle: requiredElement("#textPromptToggle"), textPromptToggleLabel: requiredElement("#textPromptToggleLabel"), textPromptHint: requiredElement("#textPromptHint"), textPromptError: requiredElement("#textPromptError"), textPromptConfirm: requiredElement("#textPromptConfirm"),
     choiceDialog: requiredElement("#choiceDialog"), choiceForm: requiredElement("#choiceForm"), choiceTitle: requiredElement("#choiceTitle"), choiceLabel: requiredElement("#choiceLabel"), choiceSelect: requiredElement("#choiceSelect"),
     folderDialog: requiredElement("#folderDialog"), folderDialogForm: requiredElement("#folderDialogForm"), folderDialogTitle: requiredElement("#folderDialogTitle"),
@@ -248,7 +299,7 @@ export function queryElements(): Elements {
     folderDeleteText: requiredElement("#folderDeleteText"), folderDeleteMove: requiredElement("#folderDeleteMove"), folderDeleteBranch: requiredElement("#folderDeleteBranch"),
     folderDeleteCancel: requiredElement("#folderDeleteCancel"), folderDeleteClose: requiredElement("#folderDeleteClose"), confirmDialog: requiredElement("#confirmDialog"),
     confirmTitle: requiredElement("#confirmTitle"), confirmText: requiredElement("#confirmText"), confirmClose: requiredElement("#confirmClose"),
-    confirmCancel: requiredElement("#confirmCancel"), confirmOk: requiredElement("#confirmOk"), workspaceSetupDialog: requiredElement("#workspaceSetupDialog"), workspaceSetupImport: requiredElement("#workspaceSetupImport"), workspaceSetupEmpty: requiredElement("#workspaceSetupEmpty"), workspaceSetupCancel: requiredElement("#workspaceSetupCancel"), conflictDialog: requiredElement("#conflictDialog"), conflictText: requiredElement("#conflictText"),
+    confirmCancel: requiredElement("#confirmCancel"), confirmOk: requiredElement("#confirmOk"), aiChannelDialog: requiredElement("#aiChannelDialog"), aiChannelLocal: requiredElement("#aiChannelLocal"), aiChannelCloud: requiredElement("#aiChannelCloud"), aiChannelCancel: requiredElement("#aiChannelCancel"), workspaceSetupDialog: requiredElement("#workspaceSetupDialog"), workspaceSetupImport: requiredElement("#workspaceSetupImport"), workspaceSetupEmpty: requiredElement("#workspaceSetupEmpty"), workspaceSetupCancel: requiredElement("#workspaceSetupCancel"), conflictDialog: requiredElement("#conflictDialog"), conflictText: requiredElement("#conflictText"),
     conflictClose: requiredElement("#conflictClose"), conflictReload: requiredElement("#conflictReload"), conflictCopy: requiredElement("#conflictCopy"), conflictCancel: requiredElement("#conflictCancel"),
     importCenterDialog: requiredElement("#importCenterDialog"), importCenterClose: requiredElement("#importCenterClose"), importCenterCancel: requiredElement("#importCenterCancel"), importSourceName: requiredElement("#importSourceName"), importSourceMeta: requiredElement("#importSourceMeta"), importCompatibilityNote: requiredElement("#importCompatibilityNote"), importSummary: requiredElement("#importSummary"), importFilters: requiredElement("#importFilters"), importBatchActions: requiredElement("#importBatchActions"), importBatchGroup: requiredElement("#importBatchGroup"), importBatchDecision: requiredElement("#importBatchDecision"), importBatchApply: requiredElement("#importBatchApply"), importVisibleCount: requiredElement("#importVisibleCount"), importItemList: requiredElement("#importItemList"), importReplaceRestore: requiredElement("#importReplaceRestore"), importApplyMerge: requiredElement("#importApplyMerge"),
     importProgressDialog: requiredElement("#importProgressDialog"), importProgressStages: requiredElement("#importProgressStages"), importProgressText: requiredElement("#importProgressText"), importProgressCancel: requiredElement("#importProgressCancel"), importResultDialog: requiredElement("#importResultDialog"), importResultClose: requiredElement("#importResultClose"), importResultText: requiredElement("#importResultText"), importDownloadReport: requiredElement("#importDownloadReport"), importLocateChanges: requiredElement("#importLocateChanges"), importRollback: requiredElement("#importRollback"), importResultDone: requiredElement("#importResultDone"), moveDialog: requiredElement("#moveDialog"),

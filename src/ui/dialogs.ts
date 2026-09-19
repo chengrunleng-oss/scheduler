@@ -1,4 +1,5 @@
 import { canAddFolder, canMoveFolder, getFolderDepth, normalizeText } from "../domain.js";
+import type { AiChannel } from "../ai/config-store.js";
 import type { Folder, FolderDeleteStrategy, FolderDraft } from "../types.js";
 import type { Elements } from "./selectors.js";
 
@@ -42,11 +43,15 @@ export interface Dialogs {
   chooseFolderDeletion(folder: Folder, childFolderCount: number, taskCount: number): Promise<FolderDeleteStrategy | null>;
   confirm(title: string, message: string): Promise<boolean>;
   chooseWorkspaceSetup(directoryName: string): Promise<"import" | "empty" | null>;
+  // TEST-V10-001：首次使用 AI 时必须显式选择通道，不预选、不默认放行云端。
+  chooseAiChannel(): Promise<AiChannel | null>;
+  // TEST-V10-002：云端逐次确认时展示将要发送的内容。
+  confirmAiSend(input: { preview: string; characters: number; baseUrl: string }): Promise<boolean>;
+  // TEST-V10-008：快捷键帮助（只读展示，关闭由 data-close-dialog 统一处理）。
+  showShortcuts(): void;
   // TEST-V10-020：通用文本输入与单选项弹窗（附件文件夹新建/重命名、移动附件与目录）。
   promptText(options: PromptTextOptions): Promise<PromptTextResult | null>;
   chooseOption(options: ChooseOptionOptions): Promise<string | null>;
-  // TEST-V10-008：快捷键帮助（只读展示，关闭由 data-close-dialog 统一处理）。
-  showShortcuts(): void;
   resolveConflict(message: string): Promise<"reload" | "copy" | "cancel">;
   toast(message: string): void;
 }
@@ -217,6 +222,55 @@ export function createDialogs(els: Elements): Dialogs {
         els.workspaceSetupCancel.addEventListener("click", onCancel);
         els.workspaceSetupDialog.addEventListener("close", onCancel, { once: true });
         els.workspaceSetupDialog.showModal();
+      });
+    },
+
+    chooseAiChannel() {
+      return new Promise((resolve) => {
+        const finish = (value: AiChannel | null) => {
+          cleanup();
+          closeDialog(els.aiChannelDialog);
+          resolve(value);
+        };
+        const onLocal = () => finish("local");
+        const onCloud = () => finish("cloud");
+        const onCancel = () => finish(null);
+        const cleanup = () => {
+          els.aiChannelLocal.removeEventListener("click", onLocal);
+          els.aiChannelCloud.removeEventListener("click", onCloud);
+          els.aiChannelCancel.removeEventListener("click", onCancel);
+          els.aiChannelDialog.removeEventListener("close", onCancel);
+        };
+        els.aiChannelLocal.addEventListener("click", onLocal);
+        els.aiChannelCloud.addEventListener("click", onCloud);
+        els.aiChannelCancel.addEventListener("click", onCancel);
+        els.aiChannelDialog.addEventListener("close", onCancel, { once: true });
+        els.aiChannelDialog.showModal();
+      });
+    },
+
+    confirmAiSend(input) {
+      els.aiConfirmSendMeta.textContent = `将向 ${input.baseUrl} 发送约 ${input.characters.toLocaleString("zh-CN")} 个字符。`;
+      els.aiConfirmSendPreview.textContent = input.preview;
+      return new Promise((resolve) => {
+        const finish = (value: boolean) => {
+          cleanup();
+          closeDialog(els.aiConfirmSendDialog);
+          resolve(value);
+        };
+        const onOk = () => finish(true);
+        const onCancel = () => finish(false);
+        const cleanup = () => {
+          els.aiConfirmSendOk.removeEventListener("click", onOk);
+          els.aiConfirmSendCancel.removeEventListener("click", onCancel);
+          els.aiConfirmSendCancelBottom.removeEventListener("click", onCancel);
+          els.aiConfirmSendDialog.removeEventListener("close", onCancel);
+        };
+        els.aiConfirmSendOk.addEventListener("click", onOk);
+        els.aiConfirmSendCancel.addEventListener("click", onCancel);
+        els.aiConfirmSendCancelBottom.addEventListener("click", onCancel);
+        els.aiConfirmSendDialog.addEventListener("close", onCancel, { once: true });
+        els.aiConfirmSendDialog.showModal();
       });
     },
 

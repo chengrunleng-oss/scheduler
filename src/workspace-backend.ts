@@ -1,4 +1,5 @@
 import type { AppState, AttachmentMeta, Task, WorkLog } from "./types.js";
+import type { AiConversation, AiConversationMeta } from "./ai/project-store.js";
 
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const TASK_ATTACHMENT_WARNING_BYTES = 100 * 1024 * 1024;
@@ -126,6 +127,14 @@ export interface WorkspaceBackend {
   // TEST-V08-023：可选能力，返回每个任务最近的工作日期（YYYY-MM-DD，无记录为 null），
   // 用于“近期活跃”标记；只读取任务索引元数据，不加载 Markdown 内容。
   listLatestWorklogDates?(taskIds?: string[]): Promise<Map<string, string | null>>;
+
+  // TEST-V10-032：AI 项目空间（会话）。可选能力，只有 LocalDirectoryBackend 实现。
+  // 数据落在工作区根目录 <root>/.task-workbench-ai/ 下，与 attachments 物理分离；
+  // 不进快照 / ZIP 备份 / 合并 diff（未登记内容天然如此），因此无需 schemaVersion 变更。
+  listAiConversations?(taskId: string): Promise<AiConversationMeta[]>;
+  loadAiConversation?(taskId: string, conversationId: string): Promise<AiConversation | null>;
+  saveAiConversation?(taskId: string, conversation: AiConversation): Promise<void>;
+  deleteAiConversation?(taskId: string, conversationId: string): Promise<void>;
 
   exportSnapshot(): Promise<WorkspaceSnapshot>;
   importSnapshot(snapshot: WorkspaceSnapshot): Promise<void>;

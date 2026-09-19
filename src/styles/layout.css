@@ -261,7 +261,7 @@
 .detail-header h2 { font-size: 17px; }
 .eyebrow { margin: 0 0 3px; color: var(--teal); font-size: 12px; font-weight: 700; }
 .detail-empty { display: grid; place-items: center; color: var(--muted); padding: 24px; text-align: center; }
-.workspace-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-height: 44px; border-bottom: 1px solid var(--line); padding: 0 12px; }
+.workspace-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); min-height: 44px; border-bottom: 1px solid var(--line); padding: 0 12px; }
 .workspace-tab { position: relative; min-width: 0; border: 0; background: transparent; color: var(--muted); padding: 8px; font-size: 13px; font-weight: 650; }
 .workspace-tab::after { position: absolute; right: 8px; bottom: -1px; left: 8px; height: 2px; background: transparent; content: ""; }
 .workspace-tab.active { color: var(--text); }
@@ -298,6 +298,38 @@
 
 /* TEST-V08-042：滚动条空间常驻（stable gutter），滚动条出现/消失不再让面板内容宽度跳变，标题头等布局保持稳定。 */
 .worklog-panel, .attachments-panel { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 0 18px 28px; }
+/* TEST-V10-032：AI 项目会话面板（第 4 个标签）。消息列表自己滚动，输入区固定在底部。 */
+.ai-panel { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 8px; overflow: hidden; padding: 12px 18px 16px; }
+.ai-chat-head { display: flex; align-items: end; gap: 8px; }
+.ai-chat-head .compact-field { flex: 1 1 auto; min-width: 0; }
+.ai-chat-head .field-note { flex: 0 0 auto; margin: 0; border: 0; background: transparent; padding: 2px 0; }
+.ai-message-list { display: grid; align-content: start; gap: 8px; min-height: 0; margin: 0; padding: 2px; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.ai-message { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); padding: 8px 10px; }
+.ai-message.user { background: var(--surface-muted); }
+.ai-message.error { border-color: var(--danger); }
+.ai-message.streaming { border-style: dashed; }
+.ai-message-meta { margin: 0; color: var(--muted); font-size: 11px; }
+.ai-message-body { margin: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+.ai-message-body.rendered-markdown { white-space: normal; }
+.ai-message-body.rendered-markdown > :first-child { margin-top: 0; }
+.ai-message-body.rendered-markdown > :last-child { margin-bottom: 0; }
+.ai-reasoning summary { color: var(--muted); font-size: 11px; cursor: pointer; }
+.ai-reasoning-text { max-height: 220px; margin: 4px 0 0; overflow: auto; color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-chat-form { display: grid; gap: 6px; }
+.ai-chat-input { min-height: 62px; resize: vertical; }
+.ai-chat-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* TEST-V10-037：云端直发时的常驻标记（点击即恢复逐次确认）。 */
+.ai-direct-badge { flex: 0 0 auto; border: 1px solid var(--warning, #b8860b); border-radius: 999px; background: transparent; padding: 2px 8px; color: var(--warning, #b8860b); font-size: 11px; cursor: pointer; }
+.ai-direct-badge:hover { background: color-mix(in srgb, var(--warning, #b8860b) 12%, transparent); }
+/* TEST-V10-033：工具调用与工具结果的透明展示（AI 读了什么、成败与字数）。 */
+.ai-tool-calls { display: grid; gap: 4px; }
+.ai-tool-card { display: flex; align-items: baseline; gap: 8px; border: 1px dashed var(--line); border-radius: 6px; background: var(--surface-muted); padding: 4px 8px; font-size: 12px; }
+.ai-tool-card strong { flex: 0 0 auto; font-weight: 600; }
+.ai-tool-card span { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.ai-tool-card.failed { border-color: var(--danger); }
+.ai-tool-result summary { color: var(--muted); font-size: 11px; cursor: pointer; }
+.ai-tool-result-text { max-height: 240px; margin: 4px 0 0; overflow: auto; color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-message.tool-result { background: transparent; border-style: dashed; }
 /* TEST-V08-046：工作记录区便利贴化——长期描述/每日记录/历史记录三个区块为父便利贴，历史记录条目为嵌套其中的子便利贴。 */
 .editor-section, .worklog-history-section {
   margin: 0 0 14px;

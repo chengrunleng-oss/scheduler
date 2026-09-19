@@ -21,6 +21,8 @@ export interface MarkdownEditorOptions {
 
 export interface MarkdownEditorHandle {
   getMarkdown(): string;
+  /** 覆盖源码（TEST-V10-003：AI 结果写入），会触发 onChange 与预览刷新。 */
+  setMarkdown(value: string): void;
   focus(): void;
   setReadonly(value: boolean): void;
   // 输入法合成中（拼音未提交为汉字）时为 true；保存方应跳过并稍后重试。
@@ -349,6 +351,10 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
 
   return {
     getMarkdown: () => textarea.value,
+    setMarkdown(value: string) {
+      textarea.value = value;
+      emitChange();
+    },
     focus: () => textarea.focus(),
     isComposing: () => composing,
     setReadonly(value: boolean) {

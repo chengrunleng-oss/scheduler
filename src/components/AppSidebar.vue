@@ -24,6 +24,27 @@
       <button id="shortcutHelp" class="button ghost wide" type="button" aria-label="查看键盘快捷键"><i data-lucide="keyboard"></i><span>键盘快捷键</span></button>
     </details>
 
+    <details class="sidebar-section ai-section" id="aiSection">
+      <summary><span><i data-lucide="sparkles"></i>AI 助手</span></summary>
+      <div class="field-grid ai-grid">
+        <label class="field"><span>通道</span><select id="aiChannelSelect" aria-label="AI 通道"><option value="">未选择</option><option value="local">本地模型（Ollama）</option><option value="cloud">云端 DeepSeek API</option></select></label>
+        <label class="field"><span>模型</span><input id="aiModel" type="text" maxlength="80" placeholder="deepseek-reasoner" aria-label="模型 id" /></label>
+        <label class="field"><span>端点 baseURL</span><input id="aiBaseUrl" type="text" maxlength="200" placeholder="https://api.deepseek.com" aria-label="模型端点 baseURL" /></label>
+        <label class="field"><span>API key</span><input id="aiApiKey" type="password" autocomplete="off" maxlength="200" placeholder="仅保存在本机" aria-label="API key" /></label>
+        <label class="field field-inline"><span>仅本次会话</span><input id="aiSessionOnly" type="checkbox" aria-label="API key 仅本次会话有效，不落盘" /></label>
+        <label class="field field-inline"><span>发送前预览确认</span><input id="aiConfirmBeforeSend" type="checkbox" aria-label="每次云端调用前确认将发送的内容（默认关闭，直发）" /></label>
+      </div>
+      <p class="field-note">云端调用会把当前项目资料与对话发送到上面的端点；默认直发（不再逐次弹窗），每次发送都写一条本机元数据记录，可在 AI 面板点「云端直发」标记恢复逐次确认。附件原文件不会上传：只有 AI 明确调用读取工具时，才把文本类附件的正文抽取出来。</p>
+      <div class="ai-actions">
+        <button id="aiSaveSettings" class="button secondary wide" type="button" aria-label="保存 AI 设置"><i data-lucide="save"></i><span>保存 AI 设置</span></button>
+        <button id="aiTestConnection" class="button ghost wide" type="button" aria-label="测试连通性"><i data-lucide="plug-zap"></i><span>测试连通性</span></button>
+        <button id="aiClearSettings" class="button ghost wide" type="button" aria-label="清除 AI 设置"><i data-lucide="eraser"></i><span>清除 AI 设置</span></button>
+      </div>
+      <p id="aiSettingsStatus" class="field-note" role="status" aria-live="polite"></p>
+      <div class="section-heading ai-log-heading"><h3>最近发送</h3><button id="aiClearSendLog" class="icon-button subtle" type="button" title="清空发送记录" aria-label="清空发送记录"><i data-lucide="trash-2"></i></button></div>
+      <ul id="aiSendLog" class="ai-send-log" aria-label="最近 AI 发送记录"></ul>
+    </details>
+
     <section class="sidebar-section workspace-storage-section">
       <div class="section-heading"><h2>工作区</h2><span id="workspaceStorageIndicator" class="workspace-storage-indicator" aria-hidden="true"></span></div>
       <p id="workspaceStorageStatus" class="workspace-storage-status">尚未选择本地工作区</p>
@@ -87,6 +108,56 @@
 
 .workspace-storage-indicator.local { background: var(--completed); }
 .workspace-storage-indicator.attention { background: var(--pending); }
+
+.ai-grid {
+  grid-template-columns: 1fr;
+}
+
+.ai-actions {
+  display: grid;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.ai-log-heading {
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.ai-log-heading h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ai-send-log {
+  display: grid;
+  gap: 4px;
+  max-height: 168px;
+  margin: 6px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ai-send-item {
+  display: grid;
+  gap: 1px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 7px;
+  font-size: 11px;
+}
+
+.ai-send-time {
+  color: var(--muted);
+}
+
+.ai-send-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
 
 @media (min-width: 881px) and (max-width: 1180px) {
   .workspace-storage-section {

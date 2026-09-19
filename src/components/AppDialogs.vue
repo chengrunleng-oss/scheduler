@@ -3,6 +3,9 @@
   <dialog id="folderMoveDialog" class="modal"><form id="folderMoveForm" class="modal-card stack"><div class="modal-head"><h2>移动文件夹</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><p id="folderMoveName" class="confirm-text"></p><label class="field"><span>目标上级</span><select id="folderMoveParent"></select></label><label class="field"><span>同级位置</span><select id="folderMovePosition"></select></label><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" type="submit">确认移动</button></div></form></dialog>
   <dialog id="folderDeleteDialog" class="modal"><form class="modal-card stack"><div class="modal-head"><h2>删除非空文件夹</h2><button class="icon-button" id="folderDeleteClose" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p id="folderDeleteText" class="confirm-text"></p><div class="choice-actions"><button class="button secondary" id="folderDeleteMove" type="button">内容移到上一级</button><button class="button danger-button" id="folderDeleteBranch" type="button">删除整个分支</button><button class="button ghost" id="folderDeleteCancel" type="button">取消</button></div></form></dialog>
   <dialog id="confirmDialog" class="modal"><form class="modal-card stack"><div class="modal-head"><h2 id="confirmTitle">确认操作</h2><button class="icon-button" id="confirmClose" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p id="confirmText" class="confirm-text"></p><div class="modal-actions"><button class="button ghost" id="confirmCancel" type="button">取消</button><button class="button primary" id="confirmOk" type="button">确认</button></div></form></dialog>
+  <dialog id="aiChannelDialog" class="modal"><form class="modal-card stack"><div class="modal-head"><h2>选择 AI 通道</h2><button class="icon-button" id="aiChannelCancel" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p class="confirm-text">AI 助手需要一个模型通道。本地模型（Ollama）的数据不出本机；云端 DeepSeek API 会把当前任务与日期的内容发送到接口，发送前默认逐次确认。</p><div class="choice-actions"><button class="button secondary" id="aiChannelLocal" type="button">本地模型（Ollama）</button><button class="button primary" id="aiChannelCloud" type="button">云端 DeepSeek API</button></div></form></dialog>
+  <dialog id="aiConfirmSendDialog" class="modal"><form class="modal-card stack"><div class="modal-head"><h2>确认发送内容</h2><button class="icon-button" id="aiConfirmSendCancel" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p id="aiConfirmSendMeta" class="field-note"></p><pre id="aiConfirmSendPreview" class="ai-confirm-preview"></pre><div class="modal-actions"><button class="button ghost" id="aiConfirmSendCancelBottom" type="button">取消</button><button class="button primary" id="aiConfirmSendOk" type="button">发送</button></div></form></dialog>
+  <dialog id="aiResultDialog" class="modal ai-result-dialog"><form class="modal-card stack ai-result-card"><div class="modal-head"><div><p class="modal-eyebrow">AI 整理</p><h2 id="aiResultTitle">整理工作记录</h2></div><button class="icon-button" id="aiResultClose" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p id="aiResultStatus" class="field-note" role="status" aria-live="polite"></p><details id="aiReasoningWrap" class="ai-reasoning" hidden><summary>思考过程</summary><pre id="aiReasoning" class="ai-reasoning-text"></pre></details><div id="aiResultContent" class="rendered-markdown ai-result-content" aria-label="AI 整理结果"></div><div class="ai-result-actions"><select id="aiWriteMode" aria-label="写入方式"><option value="append">追加到当前记录</option><option value="replace">替换当前记录</option></select><button id="aiStop" class="button ghost" type="button" hidden><i data-lucide="ban"></i><span>停止</span></button><button id="aiCopyResult" class="button secondary" type="button"><i data-lucide="copy"></i><span>复制</span></button><button id="aiWriteResult" class="button primary" type="button"><i data-lucide="save"></i><span>写入工作记录</span></button></div></form></dialog>
   <dialog id="shortcutDialog" class="modal shortcut-dialog"><div class="modal-card stack"><div class="modal-head"><h2>键盘快捷键</h2><button class="icon-button" data-close-dialog type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><dl class="shortcut-list"><div><dt><kbd>↑</kbd> / <kbd>↓</kbd></dt><dd>在任务列表中移动选择</dd></div><div><dt><kbd>Enter</kbd> / <kbd>Space</kbd></dt><dd>打开选中任务的工作区</dd></div><div><dt><kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd></dt><dd>在当前文件夹内上移 / 下移任务</dd></div><div><dt><kbd>Alt</kbd> + <kbd>1</kbd> / <kbd>2</kbd></dt><dd>将选中任务设为高 / 低优先级</dd></div><div><dt><kbd>←</kbd> / <kbd>→</kbd></dt><dd>在任务工作区标签之间切换</dd></div><div><dt><kbd>/</kbd></dt><dd>聚焦搜索框</dd></div><div><dt><kbd>?</kbd></dt><dd>打开 / 关闭本帮助</dd></div><div><dt><kbd>Esc</kbd></dt><dd>逐层退出放大视图、弹窗与任务工作区</dd></div></dl><div class="modal-actions"><button class="button primary" data-close-dialog type="button">知道了</button></div></div></dialog>
   <dialog id="workspaceSetupDialog" class="modal"><form class="modal-card stack"><div class="modal-head"><h2>初始化本地工作区</h2><button class="icon-button" id="workspaceSetupCancel" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p class="confirm-text"></p><div class="choice-actions"><button class="button secondary" id="workspaceSetupImport" type="button">从旧数据导入</button><button class="button primary" id="workspaceSetupEmpty" type="button">创建空工作区</button></div></form></dialog>
   <dialog id="conflictDialog" class="modal"><form class="modal-card stack"><div class="modal-head"><h2>检测到外部修改</h2><button class="icon-button" id="conflictClose" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p id="conflictText" class="confirm-text"></p><div class="conflict-actions"><button class="button primary" id="conflictReload" type="button">重新加载外部版本</button><button class="button secondary" id="conflictCopy" type="button">保存当前内容为冲突副本</button><button class="button ghost" id="conflictCancel" type="button">取消保存</button></div></form></dialog>
@@ -118,6 +121,75 @@
 .import-progress-stages :deep(li) { color: var(--muted); }
 .import-progress-stages :deep(li.active) { color: var(--text); font-weight: 700; }
 .import-progress-stages :deep(li.done) { color: var(--completed); }
+
+/* TEST-V10-003：AI 整理结果居中大弹窗与发送确认。 */
+.ai-result-dialog {
+  width: min(880px, calc(100vw - 32px));
+  max-width: none;
+}
+
+.ai-result-card {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(160px, 1fr) auto;
+  width: 100%;
+  max-height: min(760px, calc(100vh - 40px));
+  overflow: hidden;
+  gap: 10px;
+}
+
+.ai-result-card > * { min-width: 0; }
+
+.ai-result-content {
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  padding: 12px 14px;
+  white-space: pre-wrap;
+}
+
+.ai-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ai-result-actions #aiWriteMode { width: auto; min-width: 180px; }
+
+.ai-reasoning { border: 1px dashed var(--line-strong); border-radius: 7px; padding: 8px 10px; }
+
+.ai-reasoning summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+
+.ai-reasoning-text {
+  max-height: 180px;
+  overflow: auto;
+  margin: 8px 0 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+  font: 12px/1.55 inherit;
+}
+
+.ai-confirm-preview {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-muted);
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  font: 12px/1.55 inherit;
+}
+
+@media (max-width: 720px) {
+  .ai-result-dialog { width: 100vw; height: 100dvh; max-height: none; margin: 0; }
+  .ai-result-card { height: 100dvh; max-height: none; border-radius: 0; }
+  .ai-result-actions { justify-content: stretch; }
+  .ai-result-actions > * { flex: 1 1 auto; }
+}
 
 @media (max-width: 720px) {
   .import-center-dialog { width: 100vw; height: 100dvh; max-height: none; margin: 0; }

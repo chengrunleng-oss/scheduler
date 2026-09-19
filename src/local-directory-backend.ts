@@ -26,6 +26,19 @@ import {
   type WorkLogInput,
 } from "./workspace-backend.js";
 import { detectAttachmentKind } from "./workspace-db.js";
+import {
+  AI_CONVERSATIONS_DIRECTORY,
+  AI_CONVERSATION_FILE_EXTENSION,
+  AI_DIRECTORY,
+  AI_TASKS_DIRECTORY,
+  aiConversationFileName,
+  aiTaskDirectoryName,
+  parseAiConversation,
+  serializeAiConversation,
+  toAiConversationMeta,
+  type AiConversation,
+  type AiConversationMeta,
+} from "./ai/project-store.js";
 
 const WORKSPACE_FILE = "workspace.json";
 const TASKS_DIRECTORY = "tasks";
@@ -1197,6 +1210,56 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     const result = this.writeQueue.then(execute);
     this.writeQueue = result.then(() => undefined, () => undefined);
     return result;
+  }
+  // TEST-V10-032：AI 项目空间（会话）落在工作区根目录，与 tasks/、trash/ 隔开——
+  // importSnapshot → cleanupWorkspaceContent 会整树删除 tasks/ 与 trash/，
+  // 放在任务目录里的 AI 数据会被无声抹掉且恢复点只含附件（方案 §2）。
+  async listAiConversations(taskId: string): Promise<AiConversationMeta[]> {
+    const directory = await this.aiConversationsDirectory(taskId, false);
+    if (!directory) return [];
+    const metas: AiConversationMeta[] = [];
+    for await (const [name, handle] of (directory as IterableDirectoryHandle).entries()) {
+      if (handle.kind !== "file" || !name.endsWith(AI_CONVERSATION_FILE_EXTENSION)) continue;
+      const text = await readTextIfExists(directory, name);
+      const conversation = text === null ? null : parseAiConversation(text, taskId);
+      if (conversation) metas.push(toAiConversationMeta(conversation));
+    }
+    return metas.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+  }
+
+  async loadAiConversation(taskId: string, conversationId: string): Promise<AiConversation | null> {
+    const directory = await this.aiConversationsDirectory(taskId, false);
+    if (!directory) return null;
+    const text = await readTextIfExists(directory, aiConversationFileName(conversationId));
+    return text === null ? null : parseAiConversation(text, taskId);
+  }
+
+  async saveAiConversation(taskId: string, conversation: AiConversation): Promise<void> {
+    if (conversation.taskId !== taskId) throw new Error("会话与任务不匹配。");
+    const directory = await this.aiConversationsDirectory(taskId, true);
+    await this.enqueueWrite(() => writeVerifiedText(directory, aiConversationFileName(conversation.id), serializeAiConversation(conversation)));
+  }
+
+  async deleteAiConversation(taskId: string, conversationId: string): Promise<void> {
+    const directory = await this.aiConversationsDirectory(taskId, false);
+    if (!directory) return;
+    await this.enqueueWrite(() => removeIfExists(directory, aiConversationFileName(conversationId)));
+  }
+
+  private async aiConversationsDirectory(taskId: string, create: true): Promise<FileSystemDirectoryHandle>;
+  private async aiConversationsDirectory(taskId: string, create: false): Promise<FileSystemDirectoryHandle | null>;
+  private async aiConversationsDirectory(taskId: string, create: boolean): Promise<FileSystemDirectoryHandle | null> {
+    if (!taskId) throw new Error("缺少任务标识。");
+    let directory: FileSystemDirectoryHandle = this.root;
+    for (const part of [AI_DIRECTORY, AI_TASKS_DIRECTORY, aiTaskDirectoryName(taskId), AI_CONVERSATIONS_DIRECTORY]) {
+      try {
+        directory = await directory.getDirectoryHandle(part, { create });
+      } catch (error) {
+        if (!create && isNotFound(error)) return null;
+        throw error;
+      }
+    }
+    return directory;
   }
 }
 

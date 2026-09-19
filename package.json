@@ -14,6 +14,7 @@
     "typecheck": "vue-tsc --noEmit",
     "check:dist": "node scripts/check-dist-clean.mjs",
     "validate:feedback": "node scripts/validate-feedback.mjs",
+    "ai:smoke": "node scripts/ai-smoke.mjs",
     "verify": "npm run validate:feedback && npm run typecheck && npm test && npm run check:dist && npm run test:e2e"
   },
   "devDependencies": {

@@ -9,6 +9,7 @@
       <button id="overviewTab" class="workspace-tab active" type="button" role="tab" data-workspace-tab="overview" aria-controls="overviewPanel" aria-selected="true">概览</button>
       <button id="worklogTab" class="workspace-tab" type="button" role="tab" data-workspace-tab="worklog" aria-controls="worklogPanel" aria-selected="false">工作记录</button>
       <button id="attachmentsTab" class="workspace-tab" type="button" role="tab" data-workspace-tab="attachments" aria-controls="attachmentsPanel" aria-selected="false">附件</button>
+      <button id="aiTab" class="workspace-tab" type="button" role="tab" data-workspace-tab="ai" aria-controls="aiPanel" aria-selected="false">AI</button>
     </div>
     <div id="detailEmpty" class="detail-empty"><strong>选择任务以查看详情</strong></div>
     <div id="workspaceContent" class="workspace-content" hidden>
@@ -71,6 +72,26 @@
         <div class="storage-meter"><div class="storage-copy"><span>本地附件空间</span><strong id="storageUsage">0 B</strong></div><progress id="storageProgress" max="100" value="0"></progress></div>
         <div id="attachmentList" class="attachment-list"></div>
         <div id="attachmentPreview" class="attachment-preview" hidden></div>
+      </section>
+      <!-- TEST-V10-032：项目级 AI 会话。会话与 AI 产物单独存放在工作区根目录的
+           .task-workbench-ai/ 下，与附件物理分离，也不进 ZIP 备份与导入合并。 -->
+      <section id="aiPanel" class="workspace-panel ai-panel" role="tabpanel" aria-labelledby="aiTab" hidden>
+        <div class="ai-chat-head">
+          <label class="field compact-field"><span>会话</span><select id="aiConversationSelect" aria-label="选择 AI 会话"></select></label>
+          <button id="aiConversationNew" class="icon-button subtle" type="button" title="新建会话" aria-label="新建会话"><i data-lucide="circle-plus"></i></button>
+          <button id="aiConversationDelete" class="icon-button subtle" type="button" title="删除当前会话" aria-label="删除当前会话"><i data-lucide="trash-2"></i></button>
+          <span id="aiChatStatus" class="field-note" role="status" aria-live="polite"></span>
+          <button id="aiChatDirectBadge" class="ai-direct-badge" type="button" hidden title="云端直发已开启：每次发送都会直接请求模型。点击恢复「发送前确认」。" aria-label="云端直发已开启，点击恢复发送前确认">云端直发</button>
+        </div>
+        <p class="field-note" id="aiChatHint">AI 能看到本项目的标题、说明、长期描述、附件清单与全部进度记录；附件正文由它自行决定读取多少（只读文本类，图片 / PDF / Office 看不到内容，附件原文件不会离开本机）。会话与 AI 数据保存在工作区根目录的 .task-workbench-ai/ 下，与附件分开，也不进备份。</p>
+        <ol id="aiMessageList" class="ai-message-list" aria-label="AI 会话消息"></ol>
+        <form id="aiChatForm" class="ai-chat-form" autocomplete="off">
+          <textarea id="aiChatInput" class="ai-chat-input" rows="3" maxlength="8000" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）" aria-label="给 AI 的消息"></textarea>
+          <div class="ai-chat-actions">
+            <button id="aiChatStop" class="button ghost" type="button" hidden>停止</button>
+            <button id="aiChatSend" class="button primary" type="submit">发送</button>
+          </div>
+        </form>
       </section>
     </div>
   </aside>

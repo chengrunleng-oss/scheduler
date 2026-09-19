@@ -568,7 +568,7 @@
       "test_date": "2026-09-18",
       "format_version": 17,
       "target_branch": "feature/ai-assistant-deepseek",
-      "source_revision": "f3c1b59",
+      "source_revision": "3cab10f",
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-027 登记并修复：用户提问「左侧任务工作台的宽度可以通过拖拽边界来更改吗」。此前侧栏宽度写死在断点里（tokens.css 232px；≤1339px 收成 72px 图标栏；≤880px 为抽屉），全应用只有任务工作区的 #detailResizer 可拖拽。修复后 ≥1340px 的桌面侧栏可拖拽右缘（200–360px，上限自动为任务列表 420 与工作区 360 让位），双击复位、←/→ 微调（Shift 64px），宽度存入工作区偏好并随备份迁移（旧备份缺该字段仍有效）；≤1339px 的图标栏与抽屉不受用户宽度影响。来源分支 feature/ai-assistant-deepseek 已含 deepseek/test-feedback-fixes 全量内容（合并提交 32cb38e）。单测 151 → 155 项、e2e 119 → 120 项；validate:feedback、vue-tsc --noEmit、check:dist 全绿，npm run visual:baseline 7 张基线各视口 overflow 均为 0。注：视觉采集脚本自身注入了随机 id 与当次时间（导入源 uuid、导出时间、工作日志时间），基线 PNG 每次重采在这些文字上都会有像素差异，与本次改动无关（已用像素 diff 复核差异区仅为时间文本，渲染尺寸与布局完全一致）。TEST-V08-007 继续等待真实 Windows 人工验收。"
@@ -578,7 +578,7 @@
       "test_date": "2026-09-18",
       "format_version": 17,
       "target_branch": "feature/ai-assistant-deepseek",
-      "source_revision": "f07239e",
+      "source_revision": "103d1d0",
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-028 登记并修复：用户贴出竖屏截图——881–1339px 的 72px 图标栏把「显示」「AI 助手」整块内容挤进 72px（文字折行/溢出），并且该区间 .folder-section 被 display:none、导航按钮又只在 ≤880px 出现，文件夹树完全打不开。按用户决策重构：① 侧栏只承担设置，在所有宽度都是覆盖式抽屉（fixed + translateX(-102%)，#navToggle 常显，打开时覆盖主面板、主面板不重排，Esc 优先收起它）；② 文件夹树与新建根文件夹入口搬进主面板左列 #folderPanel（≥881px 常驻 236px 列，≤880px 从左侧滑出的覆盖层，顶栏 #folderPanelToggle 折叠）；③ 删除 72px 图标栏与 --sidebar-width，app-shell 退回两轨，顺带修掉 .detail-panel 被 grid-column:3 放进隐式 auto 轨（工作区面板只有 449px、任务区 615px）的问题；④ 文件夹列与任务列表同属第一轨，新增 FOLDER_PANEL_WIDTH/folderPanelReservation 一起预留，任务列表仍保有 420px；⑤ 侧栏拖拽改宽改为拖抽屉右缘（fixed 热区挂在抽屉外，避开 transform 包含块），并修掉「拖分隔条被误判为点击外部而收起抽屉」。单测 155 → 157 项、e2e 120 项全绿；视觉基线 7 张重采，新增「抽屉默认关闭」「≥881px 文件夹列可见」断言；capture-visuals 移除图标栏时代的存储文案断言。TEST-V08-007 继续等待真实 Windows 人工验收。"
@@ -588,7 +588,7 @@
       "test_date": "2026-09-18",
       "format_version": 17,
       "target_branch": "feature/ai-assistant-deepseek",
-      "source_revision": "b0fa5fb",
+      "source_revision": "6733ada",
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-029 登记并修复：用户指出文件夹面板与主面板任务树的内容重复，选择「面板只做导航」。改动：文件夹行只保留「折叠 + 图标/名称/计数」（renderFolderTree 的 row.append(toggle, name)），行内的 新建任务/新建子文件夹/编辑/删除 四个按钮收回主面板任务树标题（group-action 里本来就有），面板头部的「新建根文件夹」也一并移除（树尾根级「新建文件夹」已覆盖），#newFolder 从 TaskBoard/selectors/main/events 下线；同时清掉 .folder-actions / .folder-row:hover .folder-actions / .folder-action 与 ≤880px 触屏常显规则。单测 157 项、e2e 120 项全绿，7 张基线重采。TEST-V08-007 继续等待真实 Windows 人工验收。"
@@ -598,7 +598,7 @@
       "test_date": "2026-09-18",
       "format_version": 17,
       "target_branch": "feature/ai-assistant-deepseek",
-      "source_revision": "7eefa89",
+      "source_revision": "32ee288",
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-030 登记并修复：用户反馈三点。① 设置抽屉仍沿用「任务工作台 / 清楚安排，专注完成」标题，与「只放设置」的定位不符 → 改为「设置」并去掉副标题。② 关闭设置按钮要落在打开设置按钮的位置 → .brand 头部改成 [关闭 40px][任标 38px][设置 1fr]、min-height 64px、padding 12px 20px，与顶栏 #navToggle（左 20 / 上 12、40×40）重合，实测 nav=(20,11.5)、close=(20,12)，尺寸均 40×40；同时删除 ≤880px 的头部覆盖规则。③ Esc 要能折叠文件夹面板 → Esc 分层顺序补最后一档：抽屉 → 文件夹覆盖层 → 弹窗/灯箱/区块放大 → 任务工作区 → 文件夹列（≥881px 常驻模式折叠）。单测 157 项、e2e 120 项全绿，视觉基线无变化（抽屉不在截图范围内）。TEST-V08-007 继续等待真实 Windows 人工验收。"
@@ -608,10 +608,40 @@
       "test_date": "2026-09-18",
       "format_version": 17,
       "target_branch": "feature/ai-assistant-deepseek",
-      "source_revision": "0f75794",
+      "source_revision": "d1467f9",
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-031 登记并修复：用户要求去掉设置抽屉头部的「任」方块、把「设置」二字放到抽屉顶部靠右。改动：AppSidebar 头部只保留 [关闭 40px][设置 1fr]，.brand 网格改 40px minmax(0,1fr)，.brand-copy 用 justify-self: end + text-align: right 贴右上角（与右侧 20px 内边距对齐），删除 .brand-mark 样式；关闭按钮与顶栏「打开设置」按钮的位置重合保持不变。单测 157 项、e2e 120 项全绿，视觉基线无变化（抽屉不在截图范围内）。另：用户同时提到的「本软件优化建议栏」并不存在于本应用 UI（代码里没有该文案），只出现在 docs/improvement-plan-2026-09.md 的来源说明与 registry 的历史 evidence 里，推测用户看到的是其工作区数据里的同名任务文件夹，已向用户说明并等待确认处理范围。"
+    },
+    {
+      "snapshot": "docs/ai-project-assistant-plan-2026-09.md",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "f721578",
+      "target_release": "v0.8-merge-import",
+      "status": "pending",
+      "note": "AI 项目助手 P1 方案定稿并登记 TEST-V10-032..036（open，待实施）。方案要点：① 一个 Task = 一个项目；② AI 会话与产物放工作区根目录 .task-workbench-ai/（按 taskId 分键），与 attachments 物理分离——调研发现放 tasks/<id>/ 会在 importSnapshot→cleanupWorkspaceContent 时被整树删除且恢复点只含附件（不可恢复），而附件是 task.json 登记制、未登记内容天然不进快照/ZIP/合并 diff，因此『不进备份』无需 schema 变更；③ 上下文装配 = 项目头部 + 附件清单（元数据）+ 工作记录倒序全量（超预算折周摘要）+ 会话最近 N 轮，省略必须可见并要求来源标记；④ 附件正文由 AI 通过 read-request 结构化请求按需读取（deepseek-reasoner 不支持 function calling，故不依赖 tools），受单次/每轮字数与轮数预算约束，二进制不读、原文件永不上传；⑤ 三条人为提升接口（→工作记录复用 apply+冲突检测、→附件走 putAttachment 守 20MB/4 层/命名规则、→AI 产物），全部先预览后确认并写元数据审计；⑥ 入口为任务工作区第 4 个标签「AI」，程序接口形态为应用内函数 + window.__aiArtifactApiForTests 测试钩子。测试隔离与门禁约束见 TEST-V10-036。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "5da6075",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-032 修复：AI 项目空间存储契约与本地实现 + 第 4 标签「AI」多轮会话。存储落工作区根目录 .task-workbench-ai/tasks/<encodeURIComponent(taskId)>/conversations/<id>.jsonl（与 attachments 物理分离、与 tasks/ 同级故逃过导入清理），后端 4 个可选方法只有 LocalDirectoryBackend 实现；面板含会话选择/新建/删除、流式正文与思考链分离、停止与失败留痕。单测 163→164、e2e 120→121，7 张基线重采（标签栏多一格）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "0a9addc",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-033/037 修复（用户反馈两点：『每次发送不用弹出确定按钮』『AI 读不出工作附件』，后者按用户建议参考 deepseek-harness 的插件思想实现）。① 默认直发：confirmBeforeSend 默认 false（sanitize 只在显式 true 时逐次确认），设置区开关改名『发送前预览确认』保留，AI 面板常驻「云端直发」标记一点即恢复，每轮各写一条本地元数据审计（多轮工具读取 → 多条记录）。② 插件式只读工具层：src/ai/tools.ts（声明式定义 + registry + 参数 schema 校验 + 预算裁剪 + 统一派发，注册写工具直接抛错）、src/ai/tool-protocol.ts（工具目录注入 + 围栏 tool-call 宽容解析 + 结果回灌）、src/ai/project-context.ts（分层上下文：项目头部 + 附件清单仅元数据 + 记录倒序全量、超预算折按周摘要、省略可见）。deepseek-reasoner 不支持 function calling，故 P1 走提示词工具协议，同一份定义另提供 toAiToolFunctionSpecs 供 P2 原生通道复用。③ 附件按需读取：read_attachment 限本项目文本类附件、单次 maxChars 默认 6000、每轮总预算 30000 字、最多 3 轮（之后仍保证一次纯作答），二进制返回可读提示；附件原文件永不上传，远端只收到抽取文本。④ 会话文件新增 messageKind（tool-call/tool-result）与 toolInvocations 白名单审计（id/tool/title/ok/summary/characters，无正文无参数），旧会话文件缺字段按 text 兼容读取；UI 把工具调用渲染成卡片并可展开结果。单测 164→182（新增 ai-tools 9 项、ai-project-context 6 项、存储与接线 3 项），e2e 121→124（默认直发一键恢复、按需读取附件全链路、开关打开时工具轮各自确认且附件正文在预览里可见），视觉基线无变化（AI 面板不在截图范围内）。TEST-V08-007 继续等待真实 Windows 人工验收。"
     }
   ],
   "findings": [
@@ -1855,6 +1885,87 @@
       ]
     },
     {
+      "id": "TEST-V10-001",
+      "severity": "P0",
+      "category": "ai-provider-credential-isolation",
+      "kind": "enhancement",
+      "title": "接入 AI 助手：通道配置与凭据隔离",
+      "status": "fixed",
+      "fix_commit": "fabd48d",
+      "verified_by": ["自动化：tests/ai-provider.test.mjs 12 项、tests/ai-config-store.test.mjs 7 项、tests/ai-ui.test.mjs 接线断言通过；vue-tsc --noEmit 与 check:dist 通过。","隔离断言：types.ts/storage.ts/backup.ts 不得出现 apiKey/aiChannel/aiConfig；e2e「local workspace writes keep browser storage free of business data」通过（AI 存储惰性初始化）。"],
+      "evidence": [
+        "需求：在工作台内引入 AI，完成软件内的发布类工作（日报/周报与发布说明整理）。",
+        "风险：AppState.preferences 会写入 workspace.json 并随 exportSnapshot() 进入 ZIP 备份；若把 API key 放进偏好，会随工作区与备份落盘并被导出。",
+        "方案与验收：docs/ai-assistant-plan-2026-09.md §2/§3/§6，验收标准见 §12 TEST-V10-001。"
+      ],
+      "resolution": "新增 src/ai/provider.ts 契约与 src/ai/deepseek-provider.ts（DeepSeek 官方 API + 本地 OpenAI 兼容端点，默认模型 deepseek-reasoner）；配置存独立 IndexedDB（src/ai/config-store.ts），不入 AppState 与备份；首次使用强制选择通道；key 以 password 输入、可清除、日志不回显；AI 存储惰性初始化，未展开侧栏「AI 助手」时不创建任何 AI 数据库。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "按用户决策登记：本期只做 DeepSeek 兼容、首次强制选通道、配置与凭据必须隔离在工作区之外。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit fabd48d（provider 契约见 a2963e6）：DeepSeek 提供方、独立 IndexedDB 配置存储、首次强制选通道、惰性初始化与凭据隔离全部落地。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-002",
+      "severity": "P0",
+      "category": "ai-cloud-egress-consent",
+      "kind": "enhancement",
+      "title": "云端发送确认开关（默认逐次确认，可关闭）",
+      "status": "fixed",
+      "fix_commit": "ecd4491",
+      "verified_by": ["自动化：tests/ai-send-log.test.mjs 5 项（含「只保存元数据、不含正文与 key」）通过。","e2e：确认发送、取消零请求、关闭开关直接生成三条用例通过；发送记录只显示通道、模型与字符数。"],
+      "evidence": [
+        "需求：云端授权做成开关，用户可选择是否需要逐次确认。",
+        "约束：产品承诺「本地目录是运行时唯一业务数据源」，关闭逐次确认后仍须可审计，不能静默出数据。",
+        "方案与验收：docs/ai-assistant-plan-2026-09.md §3，验收标准见 §12 TEST-V10-002。"
+      ],
+      "resolution": "新增 confirmBeforeSend 配置（默认 true，仅对云端生效）：开启时每次调用前预览将要发送的内容并可取消；关闭需二次确认，界面常驻「云端直发已开启」标记可一键恢复，并在 src/ai/send-log.ts 记录本地发送元数据（时间/通道/模型/端点/字符数/任务标识；不含正文与 key，遵守浏览器存储纯度门禁）。【TEST-V10-037 更新】默认值改为 false（直发），「关闭需二次确认」的对话框未实现，防静默出数据由 AI 面板常驻「云端直发」标记（一键恢复）+ 每轮本地元数据审计承担；开关本身与零请求语义保持不变。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "按用户决策登记：云端确认开关默认开启，可关闭但需二次确认与本地审计记录。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit ecd4491：confirmBeforeSend 默认开启、取消即零请求、关闭后写入本地发送元数据（时间/通道/模型/端点/字符数/任务标识，不含正文与 key）。" },
+        { "date": "2026-09-18", "event": "reopened", "round": "feature/ai-assistant-deepseek", "evidence": "用户反馈：逐次确认把多轮对话打断成每句点一次（TEST-V10-037）。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "TEST-V10-037：默认改为直发 + 面板常驻标记一键恢复 + 每轮元数据审计；开关打开时的预览与取消零请求语义保留。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-003",
+      "severity": "P1",
+      "category": "ai-worklog-summary",
+      "kind": "enhancement",
+      "title": "工作记录「AI 整理成日报」",
+      "status": "fixed",
+      "fix_commit": "f34da93",
+      "verified_by": ["自动化：tests/ai-summarize.test.mjs 5 项（提示包构建、正文与思考链分离、取消）通过。","e2e：e2e/ai-assistant.spec.mjs 完整流程通过——默认只复制、写入走 backend.saveWorkLog 且保存状态回到「已保存」；视觉基线已按新弹窗重采。"],
+      "evidence": [
+        "需求：让 AI 完成软件内的发布类工作，首期触点是按当天工作记录生成日报/发布说明。",
+        "注意：deepseek-reasoner 流式响应含 reasoning_content，思考链不得混入日报正文。",
+        "方案与验收：docs/ai-assistant-plan-2026-09.md §4/§5，验收标准见 §12 TEST-V10-003。"
+      ],
+      "resolution": "src/ai/actions/summarize-day.ts + 工作记录工具栏入口（MarkdownEditorOptions.toolbarExtras）；流式解析 delta.content 与 delta.reasoning_content 分离展示；默认复制到剪贴板，写入工作记录走 backend.saveWorkLog 并保留 WorkspaceConflictError 冲突检测；支持取消与错误分类。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "按用户决策登记：默认模型 deepseek-reasoner，AI 结果默认只复制，写入需预览确认。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit f34da93（UI 见 ddca048、提示包与运行器见 1a2aa1d）：居中大弹窗流式生成、思考链折叠、默认复制、写入需确认；并修复了惰性加载覆盖用户输入的竞态。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-004",
+      "severity": "P1",
+      "category": "ai-test-isolation",
+      "kind": "process",
+      "title": "AI 功能测试隔离与门禁",
+      "status": "fixed",
+      "fix_commit": "f34da93",
+      "verified_by": ["e2e 全程通过 main.ts 的 __aiProviderFactoryForTests 注入进程内 mock provider，未发起真实网络请求。","全量 e2e 99/99 通过（含 3 项 AI 用例）；npm run verify 五道门全绿。"],
+      "evidence": [
+        "需求：AI 功能不得让 e2e 依赖真实网络或外部进程，否则 npm run verify 会变成不稳定门禁。",
+        "方案与验收：docs/ai-assistant-plan-2026-09.md §8，验收标准见 §12 TEST-V10-004。"
+      ],
+      "resolution": "e2e 注入 src/ai/mock-provider.ts 并断言零真实网络请求；视觉基线按新 UI 重采集；单测不依赖 DSH 或任何外部进程（DSH 的 test-support/llm-mock-server 仅用于开发期手工故障测试）。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "按用户决策登记：AI 相关测试一律使用进程内 mock provider，禁止真实联网。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit f34da93：新增 e2e/ai-assistant.spec.mjs 与进程内 mock provider 注入点，单测不依赖 DSH 或任何外部进程。" }
+      ]
+    },
+    {
       "id": "TEST-V10-005",
       "severity": "P1",
       "category": "mobile-theme-switch",
@@ -2313,7 +2424,7 @@
       "kind": "enhancement",
       "title": "左侧导航栏宽度固定 232px，长文件夹名 / 深层级时无法自行调节",
       "status": "fixed",
-      "fix_commit": "f3c1b59",
+      "fix_commit": "3cab10f",
       "verified_by": [
         "e2e/workbench.spec.mjs「sidebar width drags, clamps, resets and persists on desktop (TEST-V10-027)」：1440px 下分隔条可见且热区贴住导航栏右缘（|box.x − 导航栏右缘| ≤ 2、热区宽度 ≥ 12）；向右拖动变宽，继续拖到 720px 钳在 360px；← 键微调 16px 到 344px 并落盘（html[data-workspace-save-state=saved]），刷新后从工作区偏好读回 344px；双击复位 232px；1280px 下分隔条隐藏且导航栏回到 72px 图标栏。",
         "tests/workspace-size.test.mjs：sidebarSizeBounds / clampSidebarWidth 的区间与钳制（1440/1340/900 视口、NaN 回默认值、取整）。",
@@ -2328,7 +2439,7 @@
       "resolution": "① workspace-size.ts 新增 SIDEBAR_WIDTH_DEFAULT=232 / MIN=200 / MAX=360，sidebarSizeBounds(viewport) 先为任务列表(420)与工作区(360)留位（1440/1340 视口上限即 360，窄视口回落到 200，区间不会反向）。② Preferences 增加可选字段 sidebarWidth：isValidV5Preferences 对缺字段放行、越界判无效，hydrate 用 coerceSidebarWidth 补默认值或钳回区间；store 新增 set-sidebar-width 做绝对区间兜底。③ 分隔条 #sidebarResizer 挂在主面板（.workspace）左缘——导航栏是 overflow-y:auto，放在它内部会压住滚动条；只在 ≥1340px 的真侧栏布局显示与生效，拖拽以指针 clientX 为宽度、双击复位、←/→ 微调（Shift 64px），落盘走 preferences。④ --sidebar-width 改为 var(--sidebar-user-width, 232px)：图标栏与抽屉在 responsive.css 里直接改写 --sidebar-width，因此不受用户宽度影响。⑤ renderer 先写 --sidebar-user-width 再读回真实宽度，保证同一帧里工作区可用宽度与新侧栏宽度一致。",
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户提问：左侧栏宽度能否拖拽调节（当前仅在断点上写死）。" },
-        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit f3c1b59：新增侧栏宽度约束与 sidebarWidth 偏好、主面板左缘的分隔条（拖动 / 双击 / 方向键）、--sidebar-user-width 变量间接层；单测 151 → 155 项、e2e 119 → 120 项，重建 dist。" }
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 3cab10f：新增侧栏宽度约束与 sidebarWidth 偏好、主面板左缘的分隔条（拖动 / 双击 / 方向键）、--sidebar-user-width 变量间接层；单测 151 → 155 项、e2e 119 → 120 项，重建 dist。" }
       ]
     },
     {
@@ -2338,7 +2449,7 @@
       "kind": "enhancement",
       "title": "窄屏图标栏把设置区块挤坏、文件夹树在该区间无法打开；侧栏改为纯设置抽屉，文件夹树移入主面板",
       "status": "fixed",
-      "fix_commit": "f07239e",
+      "fix_commit": "103d1d0",
       "verified_by": [
         "e2e/workbench.spec.mjs「窄桌面用覆盖式抽屉承载设置，文件夹树留在主面板（TEST-V10-028）」：1024px 下抽屉默认在视口外、打开后 x=0 覆盖主面板且主面板宽度不变（1024）、Esc 优先收起抽屉且宽度不变；文件夹树主面板左列宽 > 150px、折叠后 display:none；390px 下文件夹树改为覆盖层，Esc 收起。",
         "e2e/workbench.spec.mjs「sidebar drawer width drags, clamps, resets and persists (TEST-V10-027)」：抽屉关闭时分隔条不可见（不残留热区），打开后热区左缘 = 抽屉宽度 − 6、宽度 ≥ 12；拖到 360 上限、← 微调到 344 并落盘、刷新后保持、双击复位 232。",
@@ -2355,7 +2466,7 @@
       "resolution": "① 侧栏只保留设置（新任务默认值 / 显示 / AI 助手 / 工作区 / 任务概览，去掉「新建任务」），在所有宽度都是覆盖式抽屉：.sidebar { position: fixed; width: min(var(--sidebar-user-width, 232px), 88vw); transform: translateX(-102%) }，.is-open 滑入；#navToggle/#sidebarClose 常显，点抽屉外部收起（拖动分隔条不算点外部）。② 文件夹树 + 新建根文件夹搬进主面板左列 #folderPanel，顶栏新增 #folderPanelToggle：≥881px 折叠主面板内的 236px 常驻列（.workspace 两列网格 + grid-template-areas），≤880px 改为从左侧滑出的覆盖层（.folder-panel.is-open；并用同等特异性的复合选择器覆盖折叠态，避免从桌面折叠后切到手机打不开）。③ 删除 72px 图标栏与 --sidebar-width，.app-shell 退回「主面板 + 工作区」两轨，.detail-panel 的 grid-column 由 3 改为 2（原值会让面板落进隐式 auto 轨：1920px 下工作区只有 449px、任务区 615px）。④ 文件夹列与任务列表同属第一轨：新增 FOLDER_PANEL_WIDTH=236 与 folderPanelReservation(viewport, collapsed)，renderer 同时写 --folder-panel-width 与 --board-min(420 + 预留)，工作区上限与拖拽钳制都按预留计算，任务列表仍保有 420px。⑤ 侧栏拖拽改宽保留：热区 fixed 挂在抽屉外（transform 会成为 fixed 后代的包含块），左缘 = 抽屉宽度 − 6；拖拽时直接写 --sidebar-user-width，抬手落盘到 preferences.sidebarWidth。⑥ Esc 分层退出顺序改为：设置抽屉 → 文件夹覆盖层 → 弹窗/灯箱/区块放大 → 任务工作区。",
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴竖屏截图反馈「在竖屏模式下显示有问题」并提出把左侧工作台做成可折叠覆盖层、只留设置、文件夹树移进主面板，且 Esc 优先收起侧栏。" },
-        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit f07239e：侧栏改覆盖式抽屉（Esc 优先收起）、文件夹树移入主面板左列（≥881 常驻 / ≤880 覆盖层）、删除 72px 图标栏与三轨布局、文件夹列参与预留保证任务列表 420px、新增 e2e/sidebar-helpers 处理设置控件需先开抽屉；单测 155 → 157 项、e2e 120 项全绿，7 张基线重采。" }
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 103d1d0：侧栏改覆盖式抽屉（Esc 优先收起）、文件夹树移入主面板左列（≥881 常驻 / ≤880 覆盖层）、删除 72px 图标栏与三轨布局、文件夹列参与预留保证任务列表 420px、新增 e2e/sidebar-helpers 处理设置控件需先开抽屉；单测 155 → 157 项、e2e 120 项全绿，7 张基线重采。" }
       ]
     },
     {
@@ -2365,7 +2476,7 @@
       "kind": "enhancement",
       "title": "文件夹面板与主面板任务树重复：面板只做导航，行内管理动作收回主面板",
       "status": "fixed",
-      "fix_commit": "b0fa5fb",
+      "fix_commit": "6733ada",
       "verified_by": [
         "tests/ui.test.mjs（TEST-V10-028 用例内）：renderer 只会 row.append(toggle, name) 且不再出现 folder-actions；主面板模板不再有 #newFolder；文件夹面板与主面板两列布局断言保持。",
         "tests/ui.test.mjs：icon-button 尺寸组的断言同步去掉 .folder-action（该样式类随之删除）。",
@@ -2379,7 +2490,7 @@
       "resolution": "① renderFolderTree 的文件夹行去掉 .folder-actions 容器与四个 iconButton（create-task-action / create-folder-action / edit-folder / delete-folder），只 row.append(toggle, name)，名称按钮本身已含图标 + 名称 + 计数（含子文件夹计数）。② 面板头部的 #newFolder（新建根文件夹）一并移除：任务树尾部的根级新建行已有「新建文件夹」，且它会随任务树视图一起出现在 全部任务/未分类 作用域下；#newFolder 从 TaskBoard.vue、selectors.ts、main.ts 的工作区禁用列表与 events.ts 的点击处理器中删除。③ 清理失效样式：layout.css 的 .folder-actions / .folder-row:hover .folder-actions / .folder-action，base.css 图标按钮组里的 .folder-action，responsive.css 里 ≤880px 的「触屏常显行内动作」规则。④ 作用域切换、导航折叠、计数这些导航能力与主面板的文件夹管理（含拖拽嵌套）都保持不变。",
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户指出文件夹面板与主面板任务树重复，要求面板只做导航、行内只留图标＋名称＋计数＋折叠。" },
-        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit b0fa5fb：面板行与头部只留导航元素，四个管理动作与新建根文件夹收回主面板任务树，清理 .folder-actions/.folder-action 样式与 #newFolder 接线；单测 157 项、e2e 120 项全绿，7 张基线重采。" }
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 6733ada：面板行与头部只留导航元素，四个管理动作与新建根文件夹收回主面板任务树，清理 .folder-actions/.folder-action 样式与 #newFolder 接线；单测 157 项、e2e 120 项全绿，7 张基线重采。" }
       ]
     },
     {
@@ -2389,7 +2500,7 @@
       "kind": "defect",
       "title": "设置抽屉沿用「任务工作台」标题易误导、关闭按钮与打开按钮不在同一位置、Esc 不能折叠文件夹面板",
       "status": "fixed",
-      "fix_commit": "7eefa89",
+      "fix_commit": "32ee288",
       "verified_by": [
         "e2e/workbench.spec.mjs（TEST-V10-028 用例内新增断言）：抽屉打开后 #sidebar h1 文本为「设置」；#sidebarClose 与 #navToggle 的 boundingBox 在 x/y 上相差 ≤ 2px 且宽高都是 40×40（实测 nav=(20,11.5)、close=(20,12)）；打开后主面板宽度不变、无横向溢出。",
         "e2e/workbench.spec.mjs：抽屉用 Esc 收起后，再按一次 Esc 会折叠文件夹列（#folderPanel 变为 display:none）且主面板宽度不变；用顶栏按钮可再展开/折叠；≤880px 仍是覆盖层那档先被 Esc 收起。",
@@ -2404,7 +2515,7 @@
       "resolution": "① 标题：抽屉头部文案由「任务工作台 / 清楚安排，专注完成」改为单一「设置」，去掉副标题（应用名仍保留在 index.html 的 <title> 与 AI 提示词里，不受影响）。② 位置重合：.brand 改为 grid-template-columns: 40px 38px minmax(0, 1fr)、gap 10px、min-height 64px、padding 12px 20px，并把 #sidebarClose 放到第一格——与顶栏 .topbar（padding 10px 20px、行高 64px、按钮 40×40、垂直居中 → 左 20 / 上 12）完全对齐，开合时表现为同一位置上的图标切换；同时删除 ≤880px 的 .sidebar .brand 覆盖规则（基础规则已通用）。③ Esc：分层退出补最后一档——设置抽屉 → 文件夹覆盖层（≤880px 的 .is-open）→ 原生弹窗/图片灯箱/区块放大（由它们自己的处理器优先）→ 任务工作区 → 文件夹列（≥881px 且未折叠时 setFolderColumnCollapsed(true)），因此既有分层语义不变，只是多了一层最外层的「收起文件夹列」。",
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴图要求：抽屉标题改成「设置」以免误会、关闭按钮与打开按钮位置重合、Esc 也能折叠文件夹面板。" },
-        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 7eefa89：标题改「设置」并去掉副标题；.brand 头部按 40px/38px/1fr + 64px + 20px 对齐顶栏按钮（实测 x/y 差 ≤0.5px、均 40×40）；Esc 分层补上「折叠文件夹列」；单测 157 项、e2e 120 项全绿。" }
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 32ee288：标题改「设置」并去掉副标题；.brand 头部按 40px/38px/1fr + 64px + 20px 对齐顶栏按钮（实测 x/y 差 ≤0.5px、均 40×40）；Esc 分层补上「折叠文件夹列」；单测 157 项、e2e 120 项全绿。" }
       ]
     },
     {
@@ -2414,7 +2525,7 @@
       "kind": "enhancement",
       "title": "设置抽屉头部保留「任」方块显得多余，标题「设置」应贴抽屉右上角",
       "status": "fixed",
-      "fix_commit": "0f75794",
+      "fix_commit": "d1467f9",
       "verified_by": [
         "e2e/workbench.spec.mjs（TEST-V10-028 用例内新增断言）：打开抽屉后 #sidebar .brand-mark 数量为 0；#sidebar h1 的右缘与抽屉右缘减 20px 内边距相差 ≤ 2px（标题确实靠右）；同时保留关闭按钮与 #navToggle 的 x/y ≤ 2px、40×40 的位置重合断言。",
         "tests/ui.test.mjs：sidebar 模板不再出现 brand-mark，layout.css 不再有 .brand-mark 规则；.brand 断言为 40px minmax(0, 1fr) / min-height 64px / padding 12px 20px；.brand-copy 断言 justify-self: end；关闭按钮仍排在 .brand-copy 之前。",
@@ -2427,7 +2538,132 @@
       "resolution": "① 删除 .brand-mark 标记与 layout.css 里的 .brand-mark 样式（teal 方块、圆角、白字「任」）。② .brand 网格由 40px 38px minmax(0,1fr) 收成 40px minmax(0,1fr)：第一格仍是关闭按钮（保持与顶栏「打开设置」按钮左 20 / 上 12、40×40 的重合），第二格放标题并加 .brand-copy { justify-self: end; text-align: right } 让它贴抽屉右上角、右缘与 20px 内边距对齐。③ 抽屉只承担设置的定位不变，应用名仍保留在 index.html 的 <title> 与 AI 提示词中。",
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴图要求删掉「任」方块，并把「设置」二字放到抽屉顶部靠右。" },
-        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 0f75794：头部只留关闭按钮与靠右的「设置」标题，删除 .brand-mark 标记与样式；单测 157 项、e2e 120 项全绿。" }
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit d1467f9：头部只留关闭按钮与靠右的「设置」标题，删除 .brand-mark 标记与样式；单测 157 项、e2e 120 项全绿。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-032",
+      "severity": "P1",
+      "category": "ai-project-session-storage",
+      "kind": "enhancement",
+      "title": "AI 助手只有单次整理：缺少项目级多轮会话与独立的会话/产物存储",
+      "status": "fixed",
+      "fix_commit": "d0969cd",
+      "verified_by": [
+        "e2e/ai-assistant.spec.mjs「项目级 AI 会话：多轮对话、单独存放、刷新后仍在（TEST-V10-032）」：第 4 标签可打开；发送一条消息后用户消息与助手回答都进入消息列表，思考链单独折叠展示；OPFS 断言会话文件位于 <工作区根>/.task-workbench-ai/tasks/<safeId>/conversations/*.jsonl（且 .task-workbench-ai 与 tasks 同级），文件内容含用户消息、正文与思考链；exportSnapshot() 序列化结果里不含 task-workbench-ai；listAttachments 返回空（AI 会话不属于附件）；调用 importSnapshot(自身快照) 后 listAiConversations 仍能读到会话（导入会整树删除 tasks/ 与 trash/，AI 数据在根目录因此存活）；reload 后会话仍在且选择器显示标题。",
+        "e2e/ai-assistant.spec.mjs 存储纯度：本地目录模式下 localStorage 键精确等于 [task-workbench-preferences-v1]；AI 发送记录库 task-workbench-ai-send-log-v1 的落盘内容不含会话正文（「帮我看一下当前任务」与 AI 正文片段都不出现）。",
+        "tests/ai-project-store.test.mjs 6 项：AI 目录常量（点号前缀、与 tasks/trash 同级）、任务与会话文件名安全（非法字符替换、空标识拒绝）、JSONL 往返（正文/思考链/错误/CRLF 归一化保真、任务不匹配返回 null）、解析容错（坏行跳过、缺会话头返回 null、未知 role 跳过）、标题与正文上限、会话元数据。",
+        "tests/ui.test.mjs「AI 项目会话：第 4 标签、独立存储契约与接线（TEST-V10-032）」：第 4 标签与 #aiPanel 及 10 个元素 id 在模板与 selectors 中注册；WorkspaceBackend 的 4 个可选 AI 方法签名；LocalDirectoryBackend 用 [AI_DIRECTORY, AI_TASKS_DIRECTORY, aiTaskDirectoryName(taskId), AI_CONVERSATIONS_DIRECTORY] 拼路径；workspace.ts 的 onAiChatMount 标签钩子与 main.ts 的 createAiChatController 接线；ai-chat 自身不出现 indexedDB/localStorage/getDirectoryHandle。",
+        "2026-09-18 全量门禁：validate:feedback、vue-tsc --noEmit、build、node --test 164 项、check:dist、Playwright e2e 121 项全部通过；视觉基线 7 张重采（第 4 个标签改变了任务工作区标签行，各视口 overflow 仍为 0）。"
+      ],
+      "evidence": [
+        "需求：一个任务（项目）下要有 AI 多轮会话；会话与产物按项目单独存放，且与 attachments 物理分离。方案见 docs/ai-project-assistant-plan-2026-09.md §3、§7。",
+        "验收要点：① 任务工作区出现第 4 个标签「AI」（与 概览/工作记录/附件 并列）；② 会话以 .jsonl 追加写入 <root>/.task-workbench-ai/tasks/<safeId(taskId)>/conversations/，刷新与重开后仍在；③ 会话正文不出现在附件列表与附件空间统计中；④ 导出 ZIP 与导入合并均不含 AI 会话/产物，且导入/合并/回滚后 AI 数据仍存活（cleanupWorkspaceContent 只删 tasks/、trash/、workspace.json）；⑤ 无本地目录工作区时 AI 标签降级为可读提示（运行时无 IndexedDB 回退后端）；⑥ 浏览器存储纯度门禁保持精确等值，AI 库仍惰性建立。"
+      ],
+      "resolution": "① 新增 src/ai/project-store.ts（纯数据层：会话/消息形状、JSONL 序列化与容错解析、目录与会话文件名规则）与 WorkspaceBackend 的 4 个可选 AI 方法，只有 LocalDirectoryBackend 实现——数据落在工作区根目录 <root>/.task-workbench-ai/tasks/<encodeURIComponent(taskId)>/conversations/<id>.jsonl，与 attachments/ 物理分离，且与 tasks/、trash/ 同级，因此不受 importSnapshot → cleanupWorkspaceContent 的整树删除影响；未登记内容天然不进快照/ZIP/合并 diff，故未改 schemaVersion、backup.ts、merge.ts。② 任务工作区新增第 4 个标签「AI」（WorkspaceTab 增加 ai，渲染器按 tab 拼 Panel id 通用切换），面板含会话选择/新建/删除、消息列表（正文 Markdown 渲染、思考链折叠）、输入区与停止按钮；workspace.ts 增加 onAiChatMount/onAiChatClose 标签钩子，main.ts 用闭包回填创建控制器（与既有 onAiSummarize 同一模式）。③ src/ui/ai-chat.ts 负责流程：载入最近会话 → 发送时先经 ensureChannel 与 isAiConfigured（未配置给出可操作提示）→ 云端且 confirmBeforeSend 时复用 confirmAiSend 预览确认 → 用户消息先落盘 → 流式生成（正文/思考链分开）→ 助手消息（含失败文案）落盘 → 刷新会话列表；发送记录只写元数据。④ 降级：后端未实现 AI 能力或没有工作区时面板显示可读提示并禁用输入（运行时无 IndexedDB 回退后端，AI 会话与任务/附件同源，都需要本地目录工作区）。⑤ 浏览器存储不参与会话内容：ai-chat 不引用 indexedDB/localStorage，AI 配置与发送记录仍走既有独立库并保持惰性初始化。产物（artifacts/）与三条人为提升接口按方案分期留给后续 finding（TEST-V10-033/034）。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "docs/ai-project-assistant-plan-2026-09.md", "evidence": "按用户决策登记（方案 §7：粒度=单个任务、存储=工作区根目录、会话与产物都不进备份）；验收标准见方案 §3/§9。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit d0969cd：新增 project-store + 后端可选 AI 能力 + 第 4 标签「AI」多轮会话面板与落盘；单测 163 → 164 项、e2e 120 → 121 项，7 张基线重采。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-033",
+      "severity": "P1",
+      "category": "ai-project-context-and-attachment-read",
+      "kind": "enhancement",
+      "title": "AI 只能读单任务单日记录：缺少项目级上下文装配与附件按需读取",
+      "status": "fixed",
+      "fix_commit": "0a9addc",
+      "verified_by": [
+        "自动化：tests/ai-tools.test.mjs 9 项（注册表只读约束与重名拒绝、参数校验与数字容忍、附件清单文案、文本可读/二进制拒绝/缺正文/未知 id、未知工具与参数错误与预算用尽均回灌不抛错、maxChars 截断、清单与按日期读取、工具协议解析六种形状、结果回灌文案）；tests/ai-project-context.test.mjs 6 项（分层装配内容、空项目、超预算折周摘要与省略可见、单条即超预算、附件过多裁剪、ISO 周折叠）；tests/ai-project-store.test.mjs 新增工具轮消息往返与旧文件兼容；tests/ai-ui.test.mjs 新增接线断言。",
+        "e2e：e2e/ai-assistant.spec.mjs「AI 按需读取附件」——第一轮请求含附件清单但不含正文、工具卡片 data-ok=true、工具结果回灌后第二轮才看到正文、每轮各一条发送记录且不含正文与 key、刷新后工具调用与结果仍在、快照与附件列表不含 AI 数据；另加「开关打开时每个工具轮各自确认」——第一轮预览不含附件正文，工具轮再次确认且预览里出现抽取出来的正文；全程 mock provider，零真实网络。",
+        "边界如实说明：原生 function calling 未做（deepseek-reasoner 不支持），P1 走提示词工具协议；PDF/图片等二进制正文读取推到 P2。"
+      ],
+      "evidence": [
+        "需求：AI 能访问选定项目的全部进度记录与附件；读多少附件内容由 AI 自行决定。方案见 docs/ai-project-assistant-plan-2026-09.md §4、§5。",
+        "验收要点：① 上下文含项目头部（标题/说明/长期描述）+ 附件清单（名称/类型/大小/日期/目录，仅元数据）+ 工作记录倒序全量，超预算时较早记录折叠为按周摘要；② 省略项明确可见（沿用 omittedRecords 语义）；③ AI 可输出结构化读取请求，应用校验附件归属、仅文本类可读、单次与每轮字数预算、轮数上限后本地抽取并回灌，二进制返回无法读取；④ 单测覆盖预算裁剪与预算拒绝路径；⑤ 附件原文件永不上传，远端只收到抽取文本；⑥ 开关打开时每轮实际发送内容各自走确认预览。"
+      ],
+      "resolution": "① 新增 src/ai/tools.ts：借鉴 DSH 的插件/工具思想，把工具做成声明式定义（name / 中文名 / 模型可见说明 / 参数 schema / access 只读标记 / run），统一注册进 registry；createAiToolRegistry 对 access !== read 与重名直接抛错，确保 AI 侧没有写工具。核心只读工具：list_attachments、read_attachment、list_worklogs、read_worklog、read_project_description。统一派发 executeAiToolCalls 负责参数校验（必填/类型/数字容忍字符串）、单次与每轮字符预算（AI_TOOL_PER_CALL_CHARACTERS=6000、AI_TOOL_TOTAL_CHARACTERS=30000，按实际回灌文本计含标题行）、截断标记与失败回灌（未知工具、参数不合法、预算用尽、二进制附件都作为结果回给模型，便于自我纠正）。另提供 toAiToolFunctionSpecs 把同一份定义序列化成 OpenAI tools 数组，供 P2 原生 function calling 通道复用。② 新增 src/ai/tool-protocol.ts：因默认模型 deepseek-reasoner 不支持 function calling，用提示词工具协议承载同一个 registry——系统提示词注入工具目录与协议说明，模型需要正文时只输出一个围栏块（tool-call 代码块里写 {\"tool\":\"read_attachment\",\"arguments\":{...}}，UI 只显示成卡片、不进回答正文）；parseAiToolCalls 宽容解析别名围栏（tool-call/tool_call/read-request/tool）、缺闭合围栏按到文末、calls/reads/数组/read-request 简写（仅 attachmentId），读不懂就当普通正文不静默丢内容，一次最多 4 个调用并给出解析提示；formatAiToolResultMessage 生成带轮次与剩余轮数的回灌消息。③ 新增 src/ai/project-context.ts：分层预算（AI_PROJECT_CONTEXT_CHARACTER_LIMIT=24000）装配 system（身份 + 来源标记规则 + 工具协议）与项目资料消息（项目头部、长期描述上限 4000 字、附件清单仅元数据并在裁剪时给出未列出数量、工作记录日期倒序全量、超预算的较早记录 foldWorkLogsByWeek 折叠为 ISO 周摘要含条数字数与逐条首行、末尾省略可见行），并有兜底截断保证不越限。④ project-store 增加 messageKind（text/tool-call/tool-result）与 toolInvocations 审计白名单（id/tool/title/ok/summary/characters，无正文无参数；行级判别字段仍是 kind=message，消息种类存 messageKind，旧会话文件缺字段按 text 兼容）。⑤ ai-chat 改为多轮循环：装配项目资料 → 流式生成 → 解析工具调用 → 执行 → 工具卡片刻录与结果消息落盘 → 回灌继续，最多 AI_TOOL_MAX_ROUNDS=3 轮且之后仍保证一次纯作答；main.ts 的 taskContext 换成 loadProject（任务头部 + backend.listAttachments + backend.listWorkLogs），附件正文只在工具里经 backend.readAttachment 抽取，ai-chat 自身不读附件。⑥ 验收要点⑥：开关打开时第 1 轮与每个工具轮各自确认（取消则该轮资料不发送）；默认直发时改由常驻「云端直发」标记 + 一键恢复 + 每轮元数据审计承担。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "docs/ai-project-assistant-plan-2026-09.md", "evidence": "按用户决策登记（附件默认只给清单、正文由 AI 按需读取；不依赖 function calling，因默认模型 deepseek-reasoner 不支持）。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "用户反馈「AI 无法读出我的工作附件」并建议参考 deepseek-harness 的插件思想；fix_commit 0a9addc：插件式只读工具层 + 提示词工具协议 + 项目级上下文装配全部落地，单测 164→182、e2e 121→123。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-034",
+      "severity": "P1",
+      "category": "ai-output-promotion",
+      "kind": "enhancement",
+      "title": "AI 产出无法沉淀到项目：缺少加入附件 / 写入工作记录 / 存为产物的人工提升接口",
+      "status": "open",
+      "fix_commit": null,
+      "verified_by": [],
+      "evidence": [
+        "需求：AI 产生的内容可以通过程序接口由人手动加入 attachment 或放入工作记录。方案见 docs/ai-project-assistant-plan-2026-09.md §6。",
+        "验收要点：① 提供 aiMessageToWorklog / aiMessageToAttachment / aiMessageToArtifact 三个接口（应用内函数 + window.__aiArtifactApiForTests 测试钩子，不做对外 API）；② 加入附件走 backend.putAttachment，遵守 MAX_ATTACHMENT_BYTES、4 层目录上限与 assertSafeFileName，默认 .md 且文件名与目标目录可改；③ 写入工作记录复用既有 apply(markdown, append|replace) 与 WorkspaceConflictError 冲突检测；④ 三条路径都必须先预览后确认，永不自动写入；⑤ 每次提升写一条元数据审计（时间/任务/会话/消息 id/目标/模式/字符数，不含正文），落在 AI 区清单里而非浏览器存储。"
+      ],
+      "resolution": null,
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "docs/ai-project-assistant-plan-2026-09.md", "evidence": "按用户决策登记：程序接口形态 = 应用内函数 + 测试钩子，全部由用户点击触发。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-035",
+      "severity": "P1",
+      "category": "ai-worklog-consent",
+      "kind": "enhancement",
+      "title": "AI 起草工作记录缺少显式的用户审批与审计闭环",
+      "status": "open",
+      "fix_commit": null,
+      "verified_by": [],
+      "evidence": [
+        "需求：AI 可以在征求用户同意的基础上产生工作记录，由用户决定是否写入。方案见 docs/ai-project-assistant-plan-2026-09.md §6、§7。",
+        "验收要点：① AI 只能产出草稿，写入必须由用户在 AI 标签页选择日期与替换/追加后确认；② AI 侧不存在任何直接写库路径（源码断言：ai 模块不引用 store 的写 action 与 backend 的保存方法）；③ 取消或拒绝时不产生任何写入与审计记录；④ 云端逐次确认沿用现语义（关闭需二次确认 + 常驻标记 + 一键恢复），多轮读取下每轮都写元数据审计；⑤ 与现有「AI 整理」的默认只复制行为保持一致。"
+      ],
+      "resolution": null,
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "docs/ai-project-assistant-plan-2026-09.md", "evidence": "按用户决策登记：AI 起草 + 用户批准写库，保持预览与确认红线。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-036",
+      "severity": "P1",
+      "category": "ai-project-assistant-gates",
+      "kind": "process",
+      "title": "AI 项目助手缺少测试隔离与门禁约束（真实网络 / 存储纯度 / 备份与导入语义）",
+      "status": "open",
+      "fix_commit": null,
+      "verified_by": [],
+      "evidence": [
+        "验收要点：① e2e 全程注入 mock provider，零真实网络请求（含读取请求的多轮对话）；② 单测覆盖上下文预算与省略、读取请求解析与预算拒绝、.jsonl 追加往返、提升纯函数与审计字段白名单；③ 不新增 schemaVersion（AI 数据不入 AppState / 快照 / ZIP），npm run verify 五道门全绿，dist 重建并用视觉基线重采覆盖新标签页；④ 新增 e2e 覆盖「导入/合并/回滚后 AI 数据存活」与「缺 workspace.json 时根目录守卫仍正确」（新增根目录 .task-workbench-ai/ 后必须复验该守卫）；⑤ 存储纯度门禁在本地目录模式下断言浏览器存储无会话正文。"
+      ],
+      "resolution": null,
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "docs/ai-project-assistant-plan-2026-09.md", "evidence": "按仓库发布流程登记：先登记 finding 与验收标准，再实施（方案 §8/§9）。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-037",
+      "severity": "P1",
+      "category": "ai-cloud-egress-consent",
+      "kind": "defect",
+      "title": "AI 每次发送都弹出确认框，多轮对话被打断成「每句点一次」",
+      "status": "fixed",
+      "fix_commit": "0a9addc",
+      "verified_by": [
+        "自动化：tests/ai-config-store.test.mjs 断言默认值为 false 且只有显式 true 才逐次确认（含非法值退回 false）；tests/ai-ui.test.mjs 断言默认值、设置开关保留、面板常驻标记、一键恢复与逐轮审计接线。",
+        "e2e：e2e/ai-assistant.spec.mjs「默认直发：不弹确认框，但保留常驻标记与一键恢复」——默认配置下发送不出确认框、标记可见、点击标记后下一轮出现确认框、取消后仍为零请求、设置区开关与内存状态同步；原「云端默认逐次确认」「取消零请求」「关闭后直接生成」三条用例改为显式打开开关的语义并继续通过；「开关打开时每个工具轮各自确认」用例证明多轮读取不会绕过确认。",
+        "审计：直发状态下每轮请求各写一条本地元数据记录（时间/通道/模型/端点/字符数/任务标识，不含正文与 key），多轮工具读取会产生多条记录。"
+      ],
+      "evidence": [
+        "用户反馈：『首先每次发送不用弹出确定按钮』。实际使用中逐次确认把多轮对话打断成每说一句点一次，用户会习惯性确认，审阅反而失去意义。",
+        "约束：不能因此变成『静默出数据』——必须保留可审计、可一键恢复的手段，且开关本身不能被删除。",
+        "关联：TEST-V10-002（云端发送确认开关）、TEST-V10-033（多轮工具读取会让弹窗次数成倍增加）。"
+      ],
+      "resolution": "① DEFAULT_AI_CONFIG.confirmBeforeSend 由 true 改为 false，sanitizeAiConfig 改为只在显式 true 时逐次确认（缺省、非法值、旧文件缺字段一律直发）；旧配置里已存 true 的用户保持逐次确认，不会被悄悄改变。② 设置区开关保留并改名为「发送前预览确认」，文案说明默认直发、附件原文件不上传。③ AI 面板新增常驻标记 #aiChatDirectBadge（云端 + 直发时才显示），点击即调用新增的 AiSettingsController.setConfirmBeforeSend(true) 恢复逐次确认，设置区勾选状态同步。④ 防静默出数据由『常驻标记 + 一键恢复 + 每轮元数据审计』承担：多轮工具读取的每一轮都各写一条发送记录，开关打开时每一轮也各自确认。⑤ 如实登记：P0 计划里『关闭开关时二次确认对话框』从未实现，本条把口径改为已实现的三条约束（同时更新 docs/ai-assistant-plan-2026-09.md §3 与验收条目）。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户直接反馈：每次发送都弹确定按钮，希望不再弹。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 0a9addc：默认直发 + 面板常驻标记一键恢复 + 每轮元数据审计；开关与取消零请求语义保留。" }
       ]
     }
   ]

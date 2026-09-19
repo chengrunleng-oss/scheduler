@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss, renderer, events, dragDrop, types, workspace, workspaceBackend, workspaceDb, localDirectoryBackend, backup, markdownEditor, markdownRender, lightbox, icons, pdfExport] = await Promise.all([
+const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss, renderer, events, dragDrop, types, workspace, workspaceBackend, workspaceDb, localDirectoryBackend, backup, markdownEditor, markdownRender, lightbox, icons, pdfExport, selectors, aiChat, projectStore] = await Promise.all([
   readFile(new URL("../index.html", import.meta.url), "utf8"),
   readFile(new URL("../src/main.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/App.vue", import.meta.url), "utf8"),
@@ -31,6 +31,9 @@ const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, toke
   readFile(new URL("../src/ui/lightbox.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/icons.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/pdf-export.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/ui/selectors.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/ui/ai-chat.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/ai/project-store.ts", import.meta.url), "utf8"),
 ]);
 const uiMarkup = [app, sidebar, board, taskWorkspace, dialogs].join("\n");
 const css = [tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss].join("\n");
@@ -179,8 +182,8 @@ test("Lucide icons, tooltips, aria labels, live announcements, and touch targets
 });
 
 test("task workspace has tabs, resizable desktop width, and full-screen mobile layout", () => {
-  for (const id of ["overviewTab", "worklogTab", "attachmentsTab", "detailResizer"]) assert.match(uiMarkup, new RegExp(`id="${id}"`));
-  assert.match(types, /export type WorkspaceTab = "overview" \| "worklog" \| "attachments"/);
+  for (const id of ["overviewTab", "worklogTab", "attachmentsTab", "aiTab", "detailResizer"]) assert.match(uiMarkup, new RegExp(`id="${id}"`));
+  assert.match(types, /export type WorkspaceTab = "overview" \| "worklog" \| "attachments" \| "ai"/);
   assert.match(css, /--workspace-width/);
   assert.match(css, /width:\s*100vw/);
   assert.match(events, /set-workspace-width/);
@@ -253,6 +256,34 @@ test("文件夹树常驻主面板，Esc 优先收起抽屉（TEST-V10-028）", (
   const overlayAt = events.indexOf("setFolderOverlayOpen(false)", escFrom);
   const dialogAt = events.indexOf('dialog[open]', escFrom);
   assert.ok(drawerAt > 0 && overlayAt > drawerAt && dialogAt > overlayAt, "Esc 必须先收抽屉、再收文件夹覆盖层，之后才处理弹窗");
+});
+
+test("AI 项目会话：第 4 标签、独立存储契约与接线（TEST-V10-032）", () => {
+  // 第 4 个标签与面板（渲染器按 id = `${tab}Panel` 通用切换）
+  assert.match(taskWorkspace, /data-workspace-tab="ai"[\s\S]*aria-controls="aiPanel"/);
+  for (const id of ["aiPanel", "aiConversationSelect", "aiConversationNew", "aiConversationDelete", "aiChatStatus", "aiMessageList", "aiChatForm", "aiChatInput", "aiChatSend", "aiChatStop"]) {
+    assert.match(taskWorkspace, new RegExp(`id="${id}"`));
+    assert.match(selectors, new RegExp(`requiredElement\\("#${id}"\\)`));
+  }
+  // 后端契约：4 个可选 AI 方法（只有本地目录后端实现，其余降级）
+  assert.match(workspaceBackend, /listAiConversations\?\(taskId: string\)/);
+  assert.match(workspaceBackend, /loadAiConversation\?\(taskId: string, conversationId: string\)/);
+  assert.match(workspaceBackend, /saveAiConversation\?\(taskId: string, conversation: AiConversation\)/);
+  assert.match(workspaceBackend, /deleteAiConversation\?\(taskId: string, conversationId: string\)/);
+  assert.match(localDirectoryBackend, /async listAiConversations\(taskId: string\)/);
+  assert.match(localDirectoryBackend, /async saveAiConversation\(taskId: string, conversation: AiConversation\)/);
+  // 落在工作区根目录：不进 tasks/（导入/合并/回滚会整树删除 tasks/ 与 trash/）
+  assert.match(localDirectoryBackend, /\[AI_DIRECTORY, AI_TASKS_DIRECTORY, aiTaskDirectoryName\(taskId\), AI_CONVERSATIONS_DIRECTORY\]/);
+  assert.match(projectStore, /export const AI_DIRECTORY = "\.task-workbench-ai"/);
+  // 标签钩子 + main.ts 接线；ai-chat 自己不碰浏览器存储与目录句柄（那属于后端）
+  assert.match(workspace, /onAiChatMount\?: \(taskId: string\) => Promise<void>/);
+  assert.match(workspace, /if \(tab === "ai"\) \{ if \(activeTaskId\) await onAiChatMount\?\.\(activeTaskId\); \}/);
+  assert.match(main, /createAiChatController\(\{/);
+  assert.doesNotMatch(aiChat, /indexedDB|localStorage/);
+  assert.doesNotMatch(aiChat, /getDirectoryHandle|FileSystemDirectoryHandle/);
+  // 正文与思考链分开落盘
+  assert.match(projectStore, /reasoning: string/);
+  assert.match(aiChat, /reasoning,/);
 });
 
 test("folder headings toggle on the whole row while inner actions stay independent", () => {
@@ -593,7 +624,10 @@ test("feedback round improvements are wired (TEST-V08-029/030/031/032/033/034/03
   assert.match(markdownEditor, /toolbarExtras/);
   assert.match(markdownEditor, /toolbar\.append\(toggle\)/);
   assert.match(workspace, /toolbarExtras: \[els\.zoomDescription\]/);
-  assert.match(workspace, /toolbarExtras: \[els\.zoomDaily\]/);
+  // TEST-V10-003：工作记录工具栏仍以 zoomDaily 为基准，并在其后追加「AI 整理」按钮。
+  assert.match(workspace, /return \[els\.zoomDaily\]/);
+  assert.match(workspace, /return \[els\.zoomDaily, createAiToolbarButton\(\)\]/);
+  assert.match(workspace, /toolbarExtras: worklogToolbarExtras\(readOnly\)/);
   // 034：放大后源码区铺展到底并禁用 resize。
   assert.match(responsiveCss, /\.zoom-overlay \.markdown-source \{\s*min-height:\s*0;\s*resize:\s*none;\s*height:\s*auto !important/);
   // 035：区块标题栏吸顶。

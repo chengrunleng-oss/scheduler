@@ -2,6 +2,13 @@ import { createApp, nextTick } from "vue";
 import App from "./App.vue";
 import "./styles/index.css";
 import { createDefaultState, createEmptyState, hydrateState } from "./domain.js";
+import { createAiConfigStore, createIndexedDbConfigStorage, type AiConfig } from "./ai/config-store.js";
+import { createDeepSeekProvider } from "./ai/deepseek-provider.js";
+import type { AiProvider } from "./ai/provider.js";
+import { createAiSendLog, createIndexedDbSendLogStorage } from "./ai/send-log.js";
+import { createAiSettingsController } from "./ui/ai-settings.js";
+import { createAiSummarizeController, type AiSummarizeController } from "./ui/ai-summarize.js";
+import { createAiChatController, type AiChatController } from "./ui/ai-chat.js";
 import { LocalDirectoryBackend, type WorkspaceDirectoryHandle } from "./local-directory-backend.js";
 import { createStore } from "./store.js";
 import type { AppState } from "./types.js";
@@ -125,8 +132,59 @@ async function drainWorkspaceSaves(): Promise<boolean> {
   return latestSucceeded;
 }
 
-const workspace = createWorkspaceController(els, store, backend, dialogs, persistState, refreshActivity);
+// TEST-V10-004：e2e 通过该钩子注入进程内 mock provider，禁止真实网络请求。
+function createProviderForConfig(config: AiConfig, apiKey: string): AiProvider {
+  const factory = (globalThis as { __aiProviderFactoryForTests?: (config: AiConfig, apiKey: string) => AiProvider })
+    .__aiProviderFactoryForTests;
+  return factory ? factory(config, apiKey) : createDeepSeekProvider({ baseUrl: config.baseUrl, apiKey, model: config.model });
+}
+
+// TEST-V10-003：工作区工具栏按钮通过这个引用回落到 AI 整理控制器（控制器稍后创建）。
+let aiSummarize: AiSummarizeController | null = null;
+// TEST-V10-032：AI 会话控制器同样后创建，用闭包回填给 workspace 的标签挂载钩子。
+let aiChat: AiChatController | null = null;
+const workspace = createWorkspaceController(els, store, backend, dialogs, persistState, refreshActivity, (request) =>
+  aiSummarize ? aiSummarize.open(request) : Promise.resolve(),
+(taskId) => aiChat?.mount(taskId) ?? Promise.resolve(), () => aiChat?.close(),
+);
 const bindings = bindEvents(els, store, dialogs, workspace, backend, persistState, render, refreshActivity);
+// TEST-V10-001/002：AI 配置与发送记录走独立 IndexedDB，不进入工作区数据链路；
+// 且只有用户展开侧栏「AI 助手」时才初始化存储，避免无谓创建浏览器数据库。
+const aiSendLog = createAiSendLog(createIndexedDbSendLogStorage());
+const aiSettings = createAiSettingsController({
+  els,
+  section: els.aiSection,
+  configStore: createAiConfigStore(createIndexedDbConfigStorage()),
+  sendLog: aiSendLog,
+  chooseChannel: () => dialogs.chooseAiChannel(),
+  confirm: (title, message) => dialogs.confirm(title, message),
+  toast: (message) => dialogs.toast(message),
+  createProvider: createProviderForConfig,
+});
+aiSummarize = createAiSummarizeController({ els, settings: aiSettings, sendLog: aiSendLog, dialogs, createProvider: createProviderForConfig });
+aiChat = createAiChatController({
+  els,
+  settings: aiSettings,
+  sendLog: aiSendLog,
+  backend,
+  dialogs,
+  // TEST-V10-033：项目级上下文 = 任务头部 + 附件清单 + 全部进度记录。
+  // 附件正文不在这里读取（只给清单），等模型显式调用工具时再抽取。
+  loadProject: async (taskId) => {
+    const task = store.getState().tasks.find((item) => item.id === taskId);
+    if (!task) return null;
+    const [attachments, workLogs] = await Promise.all([backend.listAttachments(taskId), backend.listWorkLogs(taskId)]);
+    return {
+      taskId,
+      title: task.title,
+      notes: task.notes,
+      descriptionMarkdown: task.descriptionMarkdown,
+      attachments,
+      workLogs,
+    };
+  },
+  createProvider: createProviderForConfig,
+});
 installImageLightbox();
 const dragAndDrop = createDragAndDrop(els.taskList, store, bindings.getViewState, (message) => {
   els.liveRegion.textContent = message;

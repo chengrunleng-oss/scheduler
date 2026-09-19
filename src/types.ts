@@ -8,7 +8,7 @@ export type DefaultTaskDueDate = "today" | "tomorrow" | "next_workday" | "in_3_d
 export type FolderScope = "all" | "root" | string;
 export type RescheduleSource = "quick" | "detail";
 export type StatusEventSource = "resolution" | "restore" | "migration";
-export type WorkspaceTab = "overview" | "worklog" | "attachments";
+export type WorkspaceTab = "overview" | "worklog" | "attachments" | "ai";
 export type AttachmentKind = "image" | "video" | "pdf" | "text" | "office" | "binary";
 
 export interface RescheduleRecord {

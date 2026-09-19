@@ -21,6 +21,7 @@ import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { icon } from "./icons.js";
 import { createMarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor.js";
+import type { AiSummarizeRequest } from "./ai-summarize.js";
 import { attachmentImageMarkdown, attachmentLinkMarkdown, createMarkdownRenderer, renderPlainMarkdown, type MarkdownRenderer } from "./markdown-render.js";
 import { countAttachmentReferences, replaceAttachmentReferenceText } from "./attachment-references.js";
 import { isLightboxOpen } from "./lightbox.js";
@@ -45,6 +46,10 @@ export function createWorkspaceController(
   dialogs: Dialogs,
   persistState: () => Promise<boolean>,
   onActivityChanged?: () => void,
+  onAiSummarize?: (request: AiSummarizeRequest) => Promise<void>,
+  // TEST-V10-032：AI 会话面板的挂载/卸载钩子（控制器在 main.ts 里后创建，用闭包回填）。
+  onAiChatMount?: (taskId: string) => Promise<void>,
+  onAiChatClose?: () => void,
 ): WorkspaceController {
   let activeTaskId: string | null = null;
   let activeTab: WorkspaceTab = "overview";
@@ -212,6 +217,57 @@ export function createWorkspaceController(
     worklogEditor = null;
   }
 
+  // TEST-V10-003：工作记录工具栏「AI 整理」入口（只读任务不显示）。
+  function createAiToolbarButton(): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "markdown-tool";
+    button.dataset.aiSummarize = "worklog";
+    button.title = "AI 整理当天工作记录";
+    button.setAttribute("aria-label", "AI 整理当天工作记录");
+    button.append(icon("Sparkles", 15));
+    button.addEventListener("click", () => {
+      void startAiSummarize();
+    });
+    return button;
+  }
+
+  function worklogToolbarExtras(readOnly: boolean): HTMLElement[] {
+    if (readOnly || !onAiSummarize) return [els.zoomDaily];
+    return [els.zoomDaily, createAiToolbarButton()];
+  }
+
+  async function startAiSummarize(): Promise<void> {
+    const task = currentTask();
+    if (!task || !onAiSummarize) return;
+    if (task.status !== "active") {
+      dialogs.toast("已处理的任务不再生成日报。");
+      return;
+    }
+    if (!backend.available) {
+      dialogs.toast(backend.errorMessage || "本地工作区不可用。");
+      return;
+    }
+    // 先把当前编辑内容落盘，避免生成期间延迟保存覆盖 AI 写入的结果。
+    if (!(await saveWorklog())) return;
+    const records = await backend.listWorkLogs(task.id);
+    await onAiSummarize({
+      task,
+      workDate: activeWorkDate,
+      records: records.map((record) => ({
+        workDate: record.workDate,
+        contentMarkdown: record.contentMarkdown,
+        progressPercent: record.progressPercent,
+      })),
+      apply: async (markdown, mode) => {
+        if (!worklogEditor) return;
+        const current = worklogEditor.getMarkdown();
+        worklogEditor.setMarkdown(mode === "replace" ? markdown : appendMarkdown(current, markdown));
+        await saveWorklog();
+      },
+    });
+  }
+
   async function mountEditors(): Promise<void> {
     // 换任务时重置「全部折叠」状态，新任务的当天记录仍默认展开。
     historyCollapseAll = false;
@@ -256,7 +312,7 @@ export function createWorkspaceController(
       onSave: () => { void saveWorklog(); },
       render,
       uploadFiles,
-      toolbarExtras: [els.zoomDaily],
+      toolbarExtras: worklogToolbarExtras(readOnly),
       splitRatio: store.getState().preferences.markdownSplitRatio,
       onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
@@ -300,7 +356,7 @@ export function createWorkspaceController(
       onSave: () => { void saveWorklog(); },
       render: (markdown) => markdownRenderer?.render(markdown) ?? Promise.resolve(markdown),
       uploadFiles: readOnly ? undefined : uploadEditorFiles,
-      toolbarExtras: [els.zoomDaily],
+      toolbarExtras: worklogToolbarExtras(readOnly),
       splitRatio: store.getState().preferences.markdownSplitRatio,
       onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
@@ -1806,7 +1862,14 @@ export function createWorkspaceController(
 
   const controller: WorkspaceController = {
     async activateTask(taskId, tab) {
-      if (activeTaskId === taskId) { activeTab = tab; if (tab === "worklog") await mountEditors(); if (tab === "attachments") await renderAttachments(); return; }
+      if (activeTaskId === taskId) {
+        activeTab = tab;
+        if (tab === "worklog") await mountEditors();
+        if (tab === "attachments") await renderAttachments();
+        if (tab === "ai" && taskId) await onAiChatMount?.(taskId);
+        else onAiChatClose?.();
+        return;
+      }
       await destroyEditors();
       hideWorklogUndo();
       activeTaskId = taskId;
@@ -1821,11 +1884,15 @@ export function createWorkspaceController(
       selectedAttachmentIds.clear();
       if (taskId && tab === "worklog") await mountEditors();
       if (taskId && tab === "attachments") await renderAttachments();
+      if (taskId && tab === "ai") await onAiChatMount?.(taskId);
+      else onAiChatClose?.();
     },
     async setTab(tab) {
       activeTab = tab;
       if (tab === "worklog") await mountEditors();
       if (tab === "attachments") await renderAttachments();
+      if (tab === "ai") { if (activeTaskId) await onAiChatMount?.(activeTaskId); }
+      else onAiChatClose?.();
     },
     async beforeTaskChange() {
       const descriptionSaved = await saveDescription();
