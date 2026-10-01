@@ -632,6 +632,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-033 登记并修复（三阶段改造的第 2 阶段）：删除工作记录下的「长期描述」区块——模板/代码/选择器共删 8 个描述专用元素与全部专用逻辑（编辑器、保存、导入、PDF、放大/折叠项），setSaveStatus/scheduleSave 去掉 kind；数据层按约定保留（Task.descriptionMarkdown、backend.saveDescription、set-task-description、附件引用同步与内嵌图片整理照旧），老工作区与老备份不丢；附件菜单合并为「导入到当前记录」，附件行「插入长期描述」改为「插入到当前记录」（落点 worklogs/<date>.md）。测试同步：ui/ux 契约改为断言区块与状态变量消失、数据路径保留；e2e 9 处描述编辑器用例改用每日记录；外部修改冲突用例改由 worklogs/<date>.md 覆盖。门禁：validate:feedback、vue-tsc、npm test（122 项）、check:dist 全绿，Playwright e2e 118 项全部通过；视觉基线无实质变化。后续阶段：工作记录两栏工作台（记录列表 ｜ 源码 / 编译稿）。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-10-01",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "555b9a2",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-034 登记并修复（三阶段改造的第 3 阶段）：工作记录重排为「记录列表 ｜ 当前记录（源码/编译稿）」两栏工作台——左栏记录列表（新建记录 + 补记日期搬到此处、记录行＝紧凑日期 + 进度 + 首行摘要、选中行才显示 改日期/导出/删除），右栏当前记录（日期头 + 进度 + 保存态 + 导出 PDF 图标按钮 + 放大，下面是编辑器的源码与编译稿两块）。源码/编译稿常驻，按编辑器宽度用容器查询决定上下分栏（< 900px）还是左右分栏（≥ 900px），沿用 markdownSplitRatio 持久化比例；工具栏按钮语义改为「收起/展开编译稿」。记录行的就地展开与「全部展开/收起」整体下线，面板不再整页滚动（两列各自内滚），窄面板（< 520px）改上下两段 + 横向日期条。顺带修掉「折叠后标题条被拉成整列高」的布局缺陷。测试同步：ui/ux 契约改写、e2e 20 个受影响用例改写或重写（全量 118 项通过）、npm test 122 项、validate:feedback/typecheck/check:dist 全绿；视觉基线逐像素比对无实质变化（日期/导出时间戳噪声，均回退）。至此三阶段改造全部落地。"
     }
   ],
   "findings": [
@@ -2498,6 +2508,32 @@
       "history": [
         { "date": "2026-10-01", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求删除工作记录下的长期描述块，并说明用不上。" },
         { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 89f5940：删除长期描述区块与全部专用代码、数据层保留、附件菜单与插入引用改落当前记录，并同步 ui/ux 契约与 9 处 e2e。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-034",
+      "severity": "P2",
+      "category": "worklog-two-pane-workbench",
+      "kind": "enhancement",
+      "title": "工作记录应重排为「记录列表 ｜ 当前记录（源码 / 编译稿）」两栏工作台",
+      "status": "fixed",
+      "fix_commit": "555b9a2",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：受影响的 20 个用例按新设计改写或重写——「records select instead of expanding, and drive source + compiled panes」（点记录行＝切换源码与编译稿、无 #historyExpandAll/.history-content）、「records list zoom fills the viewport and the date index jumps between records」、「daily record collapses, and records-list zoom offers a date index with smooth jumps」（20 条记录下 TOC 跳转与 scroll-spy）、「records list scrolls internally while the section heading stays put」（面板不滚动、列表内滚）、「worklog editor keeps Markdown source and the compiled pane renders HTML」、「compiled pane renders markdown with normal document spacing」、「record zoom button lives in the record heading and panes fill the overlay」、「worklog editor keeps source and compiled panes with a collapse toggle」、「markdown document surfaces stay distinct in every theme」等；全量 e2e 118 项通过。",
+        "tests/ui.test.mjs：记录选择（data-worklog-action=\"open\"、不再有 toggle/展开集合）、两栏工作台 CSS（.worklog-panel 容器 + .worklog-workbench 网格）、记录行选中态与摘要、progress 输入框 56px、放大按钮移出编辑器工具栏（toolbarExtras: []）、.history-content 系规则与 #historyExpandAll 不再存在。",
+        "tests/ux.test.mjs：分隔条契约改为「两块常驻 + 窄容器上下分栏（默认）/宽容器由 @container markdown-editor (min-width: 900px) 切左右分栏」+ 按钮语义改为「收起编译稿，只看源码」。",
+        "真实浏览器探针（1440×900）：面板 619px 时编辑器 346px → 上下分栏（源码 272 / 编译稿 260）；全屏后面板 1440px、编辑器 1167px → 左右分栏（583.5 / 571.5）；面板 359px 时列表变横向日期条、源码/编译稿上下各约 160px，面板无溢出；点第 2 条记录后 #worklogRecordDate、源码、编译稿同步切换。",
+        "2026-10-01 门禁：validate:feedback、vue-tsc、npm test（build + node --test 122 项）、check:dist、Playwright e2e 118 项全绿；视觉基线逐像素比对无实质变化（workspace-overview/mobile 为 fixture 日期，import-center(-mobile) 为备份导出时间戳，均回退未提交）。"
+      ],
+      "evidence": [
+        "用户要求：① 每日记录模块应作为「选中历史记录后显示其源码」的区域，历史记录显示编译后的 md 文档；② 新增记录按钮放到历史记录区更合理；③ 据此重新排版（先讨论方案，用户确认按推荐方案做）。",
+        "现状：工作记录是「长期描述 / 每日记录（编辑器，自带源码-预览切换）/ 历史记录（每条就地展开渲染 md）」三段式，记录的源码与编译稿分散在编辑器与列表两处，新建记录与补记日期在编辑器标题头里。",
+        "建立在旧三段式之上的历史契约：TEST-V08-024（就地展开动画）、TEST-V08-025（放大时展开全部条目）、TEST-V08-035/037/042/043（面板整页滚动的吸顶与滚动条脚手架）、TEST-V09-011（全部展开/收起）、TEST-V10-023（历史 md 与每日预览排版一致）、TEST-V08-033（放大按钮在编辑器工具栏内）。"
+      ],
+      "resolution": "① 两栏工作台：#worklogPanel 内 .worklog-workbench 两列——左列 #worklogHistorySection.worklog-records「记录」（新建记录 + 补记日期 + 记录行列表），右列 #dailySection.record-section「当前记录」（日期/进度/保存态/导出 PDF/放大 + 编辑器）。② 源码与编译稿常驻：编辑器 .markdown-fallback 始终 preview-mode，按自身宽度用容器查询决定上下分栏（< 900px，横向分隔条、↑/↓）或左右分栏（≥ 900px，纵向分隔条、←/→）并沿用 markdownSplitRatio；工具栏按钮语义改为「收起/展开编译稿」。③ 记录行只做选择（日期 + 进度 + 首行摘要，选中行才显示操作），就地展开与「全部展开/收起」整体下线。④ 面板不再整页滚动，两列各自内滚；窄面板（< 520px）容器查询把两块改成上下两段、列表变横向日期条。⑤ 同步 ui/ux 契约与 e2e，视觉基线确认无实质变化。",
+      "history": [
+        { "date": "2026-10-01", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求把每日记录改成选中历史记录后的源码区、历史记录显示编译稿，并把新建记录搬到记录区后重新排版。" },
+        { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 555b9a2：两栏工作台 + 源码/编译稿常驻与容器查询分栏 + 记录行选择式列表 + 内滚布局，并改写 20 个 e2e 与 ui/ux 契约。" }
       ]
     }
   ]
