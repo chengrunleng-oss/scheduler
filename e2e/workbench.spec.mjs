@@ -617,27 +617,26 @@ test("task workspace autosaves Markdown description and dated work log before sw
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await expect(page.locator("#workspaceTabs")).toBeVisible();
   await page.locator("#worklogTab").click();
-  await expect(page.locator("#descriptionEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  // TEST-V10-033：长期描述区块下线，工作记录里只剩每日记录（当前记录）一个编辑器。
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  const description = page.locator("#descriptionEditor [contenteditable='true'], #descriptionEditor textarea").first();
   const daily = page.locator("#worklogEditor [contenteditable='true'], #worklogEditor textarea").first();
-  await description.fill("# 长期目标\n\n完成工作区升级");
   await daily.fill("- [x] 完成数据迁移\n- [ ] 验证附件备份");
   await page.locator("#worklogProgress").fill("65");
-  await expect(page.locator("#descriptionSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
   await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
 
   const saved = await page.evaluate(async () => {
     const task = (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks.find((item) => item.id === "task-1");
     return { description: task.descriptionMarkdown, log: (await globalThis.__workspaceBackendForTests.listWorkLogs("task-1"))[0] };
   });
-  expect(saved.description).toContain("长期目标");
+  // 长期描述字段与后端保留（老数据不丢），但界面不再有它的编辑器，因此内容不变。
+  expect(saved.description).toBe("");
   expect(saved.log.contentMarkdown).toContain("完成数据迁移");
   expect(saved.log.progressPercent).toBe(65);
 
   await page.getByRole("listitem", { name: /安排一段不被打扰的专注时间/ }).locator(".task-main").click();
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
-  await expect(page.locator("#descriptionEditor textarea")).toHaveValue(/长期目标/, { timeout: 20_000 });
+  await expect(page.locator("#worklogEditor textarea")).toHaveValue(/完成数据迁移/, { timeout: 20_000 });
   await expect(page.locator("#worklogDate")).toHaveAttribute("max", /^\d{4}-\d{2}-\d{2}$/);
   const currentDate = await page.locator("#worklogDate").inputValue();
   await page.locator("#worklogDate").evaluate((input) => { input.value = "2999-01-01"; input.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -646,11 +645,11 @@ test("task workspace autosaves Markdown description and dated work log before sw
   await page.locator("#detailClose").click();
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).getByRole("button", { name: "标记为已完成" }).click();
   await page.getByRole("listitem", { name: new RegExp(`${primaryTask}，等待确认`) }).locator(".task-main").click();
-  await expect(page.locator("#descriptionEditor textarea[readonly]")).toBeVisible();
+  await expect(page.locator("#worklogEditor textarea[readonly]")).toBeVisible();
   await page.locator("#detailClose").click();
   await page.getByRole("listitem", { name: new RegExp(`${primaryTask}，等待确认`) }).getByRole("button", { name: "撤销处理" }).click();
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
-  await expect(page.locator("#descriptionEditor textarea:not([readonly])")).toBeVisible();
+  await expect(page.locator("#worklogEditor textarea:not([readonly])")).toBeVisible();
 });
 
 test("work logs support explicit create, open, delete, IndexedDB removal, and short undo", async ({ page }) => {
@@ -1240,15 +1239,16 @@ test("files dropped anywhere in the app attach to the selected task instead of o
 test("component zoom overlays fill the viewport and Escape restores (TEST-V08-022)", async ({ page }) => {
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
-  const zoomButton = page.locator("#zoomDescription");
+  // TEST-V10-033：长期描述区块下线，用每日记录区块验证同一套放大行为。
+  const zoomButton = page.locator("#zoomDaily");
   await expect(zoomButton.locator("svg.lucide-maximize-2")).toHaveCount(1);
   await zoomButton.click();
-  const section = page.locator("#descriptionSection");
+  const section = page.locator("#dailySection");
   await expect(section).toHaveClass(/zoom-overlay/);
   await expect(zoomButton).toHaveAttribute("aria-pressed", "true");
   // TEST-V08-025：放大状态切换为“缩小”图标与恢复语义。
   await expect(zoomButton.locator("svg.lucide-minimize-2")).toHaveCount(1);
-  await expect(zoomButton).toHaveAttribute("aria-label", "恢复长期描述");
+  await expect(zoomButton).toHaveAttribute("aria-label", "恢复每日记录");
   const box = await section.boundingBox();
   expect(Math.round(box.width)).toBe(1440);
   expect(Math.round(box.height)).toBe(900);
@@ -1309,14 +1309,7 @@ test("description and daily sections collapse, and history zoom offers a date in
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  // 长期描述与每日记录折叠/展开。
-  const collapseDescription = page.locator("#collapseDescription");
-  await collapseDescription.click();
-  await expect(collapseDescription).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#descriptionEditor")).toBeHidden();
-  await collapseDescription.click();
-  await expect(collapseDescription).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#descriptionEditor")).toBeVisible();
+  // 每日记录折叠/展开（长期描述区块已按 TEST-V10-033 下线）。
   const collapseDaily = page.locator("#collapseDaily");
   await collapseDaily.click();
   await expect(page.locator("#worklogEditor")).toBeHidden();
@@ -1454,19 +1447,12 @@ test("markdown export opens a print document with embedded attachment images (TE
   expect(doc.imgSrc).toMatch(/^blob:/);
   expect(doc.imgLoaded).toBe(true);
 
-  // 历史记录条目导出：生成第二个打印文档。
+  // 历史记录条目导出：生成第二个打印文档（TEST-V10-033 起长期描述的导出随区块下线）。
   const historyExport = page.locator(".worklog-history-item").first().getByRole("button", { name: /导出 .* 的记录为 PDF/ });
   await historyExport.click();
   await expect.poll(() => page.evaluate(() => {
     const frames = Array.from(document.querySelectorAll("iframe.pdf-export-frame"));
     return frames.length >= 2 && frames[frames.length - 1].contentWindow.__printCalled === 1;
-  })).toBe(true);
-
-  // 长期描述导出：生成第三个打印文档。
-  await page.locator("#exportDescriptionPdf").click();
-  await expect.poll(() => page.evaluate(() => {
-    const frames = Array.from(document.querySelectorAll("iframe.pdf-export-frame"));
-    return frames.length >= 3 && frames[frames.length - 1].contentWindow.__printCalled === 1;
   })).toBe(true);
 });
 
@@ -1546,17 +1532,17 @@ test("section headings toggle collapse on the whole row and stick while scrollin
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  // 030：点击表头非交互区域（标题文字）折叠/展开；点表头内的按钮不误触折叠。
-  const heading = page.locator("#descriptionSection .workspace-section-heading");
+  // 030：点击表头非交互区域（标题文字）折叠/展开；点表头内的按钮不误触折叠（TEST-V10-033：用每日记录区块）。
+  const heading = page.locator("#dailySection .workspace-section-heading");
   await heading.locator("h3").click();
-  await expect(page.locator("#collapseDescription")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#descriptionEditor")).toBeHidden();
+  await expect(page.locator("#collapseDaily")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#worklogEditor")).toBeHidden();
   await heading.locator("h3").click();
-  await expect(page.locator("#collapseDescription")).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#descriptionEditor")).toBeVisible();
-  await page.locator("#zoomDescription").click();
-  await expect(page.locator("#collapseDescription")).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#descriptionSection")).toHaveClass(/zoom-overlay/);
+  await expect(page.locator("#collapseDaily")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#worklogEditor")).toBeVisible();
+  await page.locator("#zoomDaily").click();
+  await expect(page.locator("#collapseDaily")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#dailySection")).toHaveClass(/zoom-overlay/);
   await page.keyboard.press("Escape");
 
   // 035：滚动工作区面板时，历史记录区块标题栏吸顶保持可见。
@@ -1646,7 +1632,7 @@ test("zoom buttons sit right of the preview toggle and the source pane fills the
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  // 033：放大按钮在编辑器工具栏内、位于“源码/预览”切换键右侧。
+  // 033：放大按钮在编辑器工具栏内、位于“源码/预览”切换键右侧（TEST-V10-033：只剩每日记录编辑器）。
   const order = await page.evaluate(() => {
     const toggle = document.querySelector("#dailySection .markdown-preview-toggle");
     const zoom = document.querySelector("#zoomDaily");
@@ -1654,13 +1640,11 @@ test("zoom buttons sit right of the preview toggle and the source pane fills the
       zoomParent: zoom.parentElement?.className ?? null,
       nextIsZoom: toggle.nextElementSibling === zoom,
       zoomInWorklogEditor: Boolean(zoom.closest("#worklogEditor")),
-      descriptionZoomParent: document.querySelector("#zoomDescription").parentElement?.className ?? null,
     };
   });
   expect(order.zoomParent).toBe("markdown-toolbar");
   expect(order.nextIsZoom).toBe(true);
   expect(order.zoomInWorklogEditor).toBe(true);
-  expect(order.descriptionZoomParent).toBe("markdown-toolbar");
 
   // 034：放大后源码区铺展到底（覆盖用户手动 resize 的内联高度）且禁用手动 resize。
   await page.evaluate(() => {
@@ -1684,18 +1668,19 @@ test("collapse buttons switch to an expand chevron when collapsed (TEST-V08-036)
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
-  const collapse = page.locator("#collapseDescription");
-  await expect(collapse).toHaveAttribute("aria-label", "折叠长期描述");
+  // TEST-V10-033：用每日记录区块验证折叠按钮的图标切换（长期描述区块已下线）。
+  const collapse = page.locator("#collapseDaily");
+  await expect(collapse).toHaveAttribute("aria-label", "折叠每日记录");
   await collapse.click();
   await expect(collapse).toHaveAttribute("aria-pressed", "true");
-  await expect(collapse).toHaveAttribute("aria-label", "展开长期描述");
+  await expect(collapse).toHaveAttribute("aria-label", "展开每日记录");
   await expect(collapse.locator("[data-collapse-glyph='expand']")).toHaveCount(1);
-  await expect(page.locator("#descriptionEditor")).toBeHidden();
+  await expect(page.locator("#worklogEditor")).toBeHidden();
   await collapse.click();
   await expect(collapse).toHaveAttribute("aria-pressed", "false");
-  await expect(collapse).toHaveAttribute("aria-label", "折叠长期描述");
+  await expect(collapse).toHaveAttribute("aria-label", "折叠每日记录");
   await expect(collapse.locator("[data-collapse-glyph='collapse']")).toHaveCount(1);
-  await expect(page.locator("#descriptionEditor")).toBeVisible();
+  await expect(page.locator("#worklogEditor")).toBeVisible();
 });
 
 test("history collapses, three collapse buttons align left, zoom TOC never slides under the heading (TEST-V08-039/040/041)", async ({ page }) => {
@@ -1713,9 +1698,9 @@ test("history collapses, three collapse buttons align left, zoom TOC never slide
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  // 040：三个折叠按钮都是各自标题头的第一个元素，x 坐标一致（左对齐）。
+  // 040：每个折叠按钮都是各自标题头的第一个元素，x 坐标一致（左对齐）。TEST-V10-033：长期描述区块已下线。
   const alignment = await page.evaluate(() => {
-    return ["collapseDescription", "collapseDaily", "collapseHistory"].map((id) => {
+    return ["collapseDaily", "collapseHistory"].map((id) => {
       const button = document.querySelector(`#${id}`);
       const heading = button.closest(".workspace-section-heading");
       return { id, first: heading.firstElementChild === button, x: Math.round(button.getBoundingClientRect().x) };
@@ -1947,17 +1932,17 @@ test("worklog sections render as sticky notes with nested history records (TEST-
     const bg = (selector) => getComputedStyle(document.querySelector(selector)).backgroundColor;
     const radius = (selector) => getComputedStyle(document.querySelector(selector)).borderRadius;
     return {
-      description: { bg: bg("#descriptionSection"), radius: radius("#descriptionSection") },
+      // TEST-V10-033：长期描述区块已下线，父便利贴表面改由每日记录与历史记录两个区块体现。
       daily: { bg: bg("#dailySection"), radius: radius("#dailySection") },
       history: { bg: bg("#worklogHistorySection"), radius: radius("#worklogHistorySection") },
       item: { bg: bg("#worklogHistory .worklog-history-item"), radius: radius("#worklogHistory .worklog-history-item") },
       collapsedItemHeight: Math.round(document.querySelectorAll("#worklogHistory .worklog-history-item")[2].getBoundingClientRect().height),
     };
   });
-  // 浅色：三个区块都是暖纸白父便利贴，历史条目是纯白子便利贴（嵌套层次分明）。
+  // 浅色：工作记录区块都是暖纸白父便利贴，历史条目是纯白子便利贴（嵌套层次分明）。
   await page.locator("#themeSelect").selectOption("light");
   const light = await read();
-  for (const section of [light.description, light.daily, light.history]) {
+  for (const section of [light.daily, light.history]) {
     expect(section.bg).toBe("rgb(253, 252, 244)");
     expect(section.radius).toBe("10px");
   }
@@ -1968,7 +1953,7 @@ test("worklog sections render as sticky notes with nested history records (TEST-
   // 深色：父便利贴为提亮冷灰，子便利贴为更深的嵌套色。
   await page.locator("#themeSelect").selectOption("dark");
   const dark = await read();
-  for (const section of [dark.description, dark.daily, dark.history]) {
+  for (const section of [dark.daily, dark.history]) {
     expect(section.bg).toBe("rgb(36, 42, 47)");
     expect(section.radius).toBe("10px");
   }
@@ -2368,8 +2353,9 @@ test("attachments persist blobs, preview text, and insert image references into 
   await textRow.getByRole("button", { name: "预览附件" }).click();
   await expect(page.locator("#attachmentPreview")).toContainText("all checks passed");
   const imageRow = page.locator(".attachment-row").filter({ hasText: "截图.png" });
-  await imageRow.getByRole("button", { name: "插入长期描述" }).click();
-  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks.find((task) => task.id === "task-1").descriptionMarkdown)).toContain("attachment:");
+  // TEST-V10-033：附件面板的「插入图片引用」写入当前记录（长期描述区块已下线）。
+  await imageRow.getByRole("button", { name: "插入到当前记录" }).click();
+  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listWorkLogs("task-1")).some((log) => log.contentMarkdown.includes("attachment:")))).toBe(true);
   const blobCount = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length);
   expect(blobCount).toBe(2);
 

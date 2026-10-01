@@ -80,9 +80,12 @@ test("顶栏数据动作与附件一次性动作收进菜单（TEST-V10-009）",
     assert.match(taskBoard, new RegExp(`id="${id}"`), `数据菜单缺少 ${id}`);
   }
   assert.match(taskWorkspace, /class="attachment-more"/);
-  for (const id of ["importDescription", "importWorklog", "migrateEmbeddedImages"]) {
+  // TEST-V10-033：「导入长期描述」随长期描述区块下线，只剩「导入到当前记录」与「整理内嵌图片」。
+  for (const id of ["importWorklog", "migrateEmbeddedImages"]) {
     assert.match(taskWorkspace, new RegExp(`id="${id}"`), `更多菜单缺少 ${id}`);
   }
+  assert.doesNotMatch(taskWorkspace, /importDescription/);
+  assert.match(taskWorkspace, /导入到当前记录/);
   assert.match(selectorsTs, /dataMenu: requiredElement\("#dataMenu"\)/);
   assert.match(eventsTs, /els\.dataMenu\.addEventListener\("click"/);
   assert.match(layoutCss, /\.topbar-menu-popup/);

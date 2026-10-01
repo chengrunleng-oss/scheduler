@@ -28,8 +28,6 @@ import { ZOOM_DOC_WIDTH_DEFAULT, clampZoomDocWidth, zoomDocWidthFromPointer } fr
 import { exportHtmlAsPdf } from "./pdf-export.js";
 import type { Elements } from "./selectors.js";
 
-type SaveKind = "description" | "worklog";
-
 export interface WorkspaceController {
   activateTask(taskId: string | null, tab: WorkspaceTab): Promise<void>;
   setTab(tab: WorkspaceTab): Promise<void>;
@@ -51,13 +49,9 @@ export function createWorkspaceController(
   let activeWorkDate = toISODate();
   let activeWorkLogId: string | null = null;
   let activeWorkLogConflictOrigin: WorkLog["conflictOrigin"];
-  let descriptionEditor: MarkdownEditorHandle | null = null;
   let worklogEditor: MarkdownEditorHandle | null = null;
-  let descriptionDirty = false;
   let worklogDirty = false;
-  let savedDescriptionMarkdown = "";
   let savedWorklogMarkdown = "";
-  let descriptionTimer = 0;
   let worklogTimer = 0;
   let attachmentPreviewUrl = "";
   const selectedAttachmentIds = new Set<string>();
@@ -94,31 +88,21 @@ export function createWorkspaceController(
     return store.getState().tasks.find((item) => item.id === activeTaskId) ?? null;
   }
 
-  function setSaveStatus(kind: SaveKind, state: "saved" | "dirty" | "saving" | "error", message?: string): void {
-    const status = kind === "description" ? els.descriptionSaveStatus : els.worklogSaveStatus;
-    const retry = kind === "description" ? els.descriptionRetry : els.worklogRetry;
-    status.className = `save-status ${state}`;
-    status.textContent = message ?? ({ saved: "已保存", dirty: "未保存", saving: "保存中…", error: "保存失败" })[state];
-    retry.hidden = state !== "error";
+  function setSaveStatus(state: "saved" | "dirty" | "saving" | "error", message?: string): void {
+    els.worklogSaveStatus.className = `save-status ${state}`;
+    els.worklogSaveStatus.textContent = message ?? ({ saved: "已保存", dirty: "未保存", saving: "保存中…", error: "保存失败" })[state];
+    els.worklogRetry.hidden = state !== "error";
   }
 
-  function scheduleSave(kind: SaveKind): void {
-    if (kind === "description") {
-      descriptionDirty = true;
-      setSaveStatus(kind, "dirty");
-      window.clearTimeout(descriptionTimer);
-      descriptionTimer = window.setTimeout(() => { void saveDescription(); }, 700);
-    } else {
-      worklogDirty = true;
-      setSaveStatus(kind, "dirty");
-      window.clearTimeout(worklogTimer);
-      worklogTimer = window.setTimeout(() => { void saveWorklog(); }, 700);
-    }
+  function scheduleSave(): void {
+    worklogDirty = true;
+    setSaveStatus("dirty");
+    window.clearTimeout(worklogTimer);
+    worklogTimer = window.setTimeout(() => { void saveWorklog(); }, 700);
   }
 
   async function reloadExternalVersion(message: string): Promise<void> {
     const refreshed = await backend.loadWorkspace();
-    descriptionDirty = false;
     worklogDirty = false;
     store.dispatch({ type: "replace-state", state: refreshed.state });
     await destroyEditors();
@@ -139,32 +123,6 @@ export function createWorkspaceController(
     return true;
   }
 
-  async function saveDescription(): Promise<boolean> {
-    window.clearTimeout(descriptionTimer);
-    if (!activeTaskId || !descriptionEditor) return true;
-    // TEST-V08-017：输入法合成中跳过保存并稍后重试，避免拼音中间态被持久化。
-    if (descriptionEditor.isComposing()) { descriptionTimer = window.setTimeout(() => { void saveDescription(); }, 400); return true; }
-    const markdown = descriptionEditor.getMarkdown();
-    if (!descriptionDirty && normalizeMarkdown(markdown) === normalizeMarkdown(savedDescriptionMarkdown)) return true;
-    setSaveStatus("description", "saving");
-    try {
-      await backend.saveDescription(activeTaskId, markdown);
-      store.dispatch({ type: "set-task-description", id: activeTaskId, descriptionMarkdown: markdown });
-      if (!(await persistState())) throw new Error("本地任务存储不可用。");
-      descriptionDirty = false;
-      savedDescriptionMarkdown = markdown;
-      setSaveStatus("description", "saved");
-      return true;
-    } catch (error) {
-      if (error instanceof WorkspaceConflictError) {
-        const resolved = await resolveConflict(error, new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
-        if (resolved) return true;
-      }
-      setSaveStatus("description", "error", error instanceof Error ? error.message : undefined);
-      return false;
-    }
-  }
-
   async function saveWorklog(): Promise<boolean> {
     window.clearTimeout(worklogTimer);
     if (!activeTaskId || !worklogEditor) return true;
@@ -173,10 +131,10 @@ export function createWorkspaceController(
     const markdown = worklogEditor.getMarkdown();
     if (!worklogDirty && normalizeMarkdown(markdown) === normalizeMarkdown(savedWorklogMarkdown)) return true;
     if (!backend.available) {
-      setSaveStatus("worklog", "error", backend.errorMessage);
+      setSaveStatus("error", backend.errorMessage);
       return false;
     }
-    setSaveStatus("worklog", "saving");
+    setSaveStatus("saving");
     try {
       const progress = els.worklogProgress.value === "" ? null : Number(els.worklogProgress.value);
       await backend.saveWorkLog({
@@ -189,7 +147,7 @@ export function createWorkspaceController(
       });
       worklogDirty = false;
       savedWorklogMarkdown = markdown;
-      setSaveStatus("worklog", "saved");
+      setSaveStatus("saved");
       await renderWorklogHistory();
       onActivityChanged?.();
       return true;
@@ -198,7 +156,7 @@ export function createWorkspaceController(
         const resolved = await resolveConflict(error, new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
         if (resolved) return true;
       }
-      setSaveStatus("worklog", "error", error instanceof Error ? error.message : undefined);
+      setSaveStatus("error", error instanceof Error ? error.message : undefined);
       return false;
     }
   }
@@ -207,8 +165,7 @@ export function createWorkspaceController(
     editorGeneration += 1;
     markdownRenderer?.release();
     markdownRenderer = null;
-    await Promise.all([descriptionEditor?.destroy(), worklogEditor?.destroy()]);
-    descriptionEditor = null;
+    await worklogEditor?.destroy();
     worklogEditor = null;
   }
 
@@ -216,15 +173,13 @@ export function createWorkspaceController(
     // 换任务时重置「全部折叠」状态，新任务的当天记录仍默认展开。
     historyCollapseAll = false;
     const task = currentTask();
-    if (!task || activeTab !== "worklog" || descriptionEditor || worklogEditor) return;
+    if (!task || activeTab !== "worklog" || worklogEditor) return;
     const generation = ++editorGeneration;
     const readOnly = task.status !== "active" || !backend.available;
     const log = backend.available ? await backend.getWorkLog(task.id, activeWorkDate, activeWorkLogId ?? undefined) : null;
     if (generation !== editorGeneration) return;
     els.worklogProgress.value = log?.progressPercent === null || log?.progressPercent === undefined ? "" : String(log.progressPercent);
-    descriptionDirty = false;
     worklogDirty = false;
-    savedDescriptionMarkdown = task.descriptionMarkdown;
     savedWorklogMarkdown = log?.contentMarkdown ?? "";
     activeWorkLogId = log?.id ?? null;
     activeWorkLogConflictOrigin = log?.conflictOrigin;
@@ -232,27 +187,12 @@ export function createWorkspaceController(
     markdownRenderer = createMarkdownRenderer(backend, task.id);
     const render = (markdown: string) => markdownRenderer!.render(markdown);
     const uploadFiles = readOnly ? undefined : uploadEditorFiles;
-    descriptionEditor = await createMarkdownEditor({
-      host: els.descriptionEditor,
-      value: task.descriptionMarkdown,
-      placeholder: "记录长期目标、背景与协作信息",
-      readonly: readOnly,
-      onChange: () => scheduleSave("description"),
-      onSave: () => { void saveDescription(); },
-      render,
-      uploadFiles,
-      // TEST-V08-033：放大按钮移到编辑器工具栏“源码/预览”切换键右侧。
-      toolbarExtras: [els.zoomDescription],
-      splitRatio: store.getState().preferences.markdownSplitRatio,
-      onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
-    });
-    if (generation !== editorGeneration) { await descriptionEditor.destroy(); descriptionEditor = null; return; }
     worklogEditor = await createMarkdownEditor({
       host: els.worklogEditor,
       value: log?.contentMarkdown ?? "",
       placeholder: "记录今天的进展、结论与下一步",
       readonly: readOnly,
-      onChange: () => scheduleSave("worklog"),
+      onChange: () => scheduleSave(),
       onSave: () => { void saveWorklog(); },
       render,
       uploadFiles,
@@ -260,8 +200,7 @@ export function createWorkspaceController(
       splitRatio: store.getState().preferences.markdownSplitRatio,
       onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
-    setSaveStatus("description", backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
-    setSaveStatus("worklog", backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
+    setSaveStatus(backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
     await renderWorklogHistory();
   }
 
@@ -296,7 +235,7 @@ export function createWorkspaceController(
       value: log?.contentMarkdown ?? "",
       placeholder: "记录当天的进展、结论与下一步",
       readonly: readOnly,
-      onChange: () => scheduleSave("worklog"),
+      onChange: () => scheduleSave(),
       onSave: () => { void saveWorklog(); },
       render: (markdown) => markdownRenderer?.render(markdown) ?? Promise.resolve(markdown),
       uploadFiles: readOnly ? undefined : uploadEditorFiles,
@@ -304,7 +243,7 @@ export function createWorkspaceController(
       splitRatio: store.getState().preferences.markdownSplitRatio,
       onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
-    setSaveStatus("worklog", backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
+    setSaveStatus(backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
     await renderWorklogHistory();
   }
 
@@ -427,19 +366,6 @@ export function createWorkspaceController(
     worklogEditor?.focus();
   }
 
-  async function importIntoDescription(file: File): Promise<void> {
-    const task = currentTask();
-    if (!task || task.status !== "active") return;
-    if (activeTab === "worklog") await mountEditors();
-    const text = await file.text();
-    const current = descriptionEditor?.getMarkdown() ?? task.descriptionMarkdown;
-    store.dispatch({ type: "set-task-description", id: task.id, descriptionMarkdown: appendMarkdown(current, text) });
-    if (descriptionEditor) { await descriptionEditor.destroy(); descriptionEditor = null; await mountEditors(); }
-    descriptionDirty = false;
-    if (!(await persistState())) setSaveStatus("description", "error");
-    else setSaveStatus("description", "saved");
-  }
-
   async function importIntoWorklog(file: File): Promise<void> {
     const task = currentTask();
     if (!task || task.status !== "active" || !backend.available) return;
@@ -482,7 +408,6 @@ export function createWorkspaceController(
     const editable = Boolean(task && task.status === "active" && backend.available);
     els.addAttachment.disabled = !editable;
     els.newAttachmentFolder.disabled = !editable;
-    els.importDescription.disabled = !editable;
     els.importWorklog.disabled = !editable;
     if (!task || !backend.available) {
       attachmentFolderPath = "";
@@ -588,7 +513,7 @@ export function createWorkspaceController(
     }
     actions.append(attachmentButton("download", "Download", "导出附件"));
     if (meta.kind === "text" && editable) actions.append(attachmentButton("edit", "FilePenLine", "编辑文本附件"));
-    if (meta.kind === "image" && editable) actions.append(attachmentButton("insert-image", "ImagePlus", "插入长期描述"));
+    if (meta.kind === "image" && editable) actions.append(attachmentButton("insert-image", "ImagePlus", "插入到当前记录"));
     if (editable) actions.append(attachmentButton("move", "FolderInput", `移动附件 ${meta.name}`), attachmentButton("rename", "Pencil", `重命名附件 ${meta.name}`), attachmentButton("delete", "Trash2", `删除附件 ${meta.name}`, true));
     row.append(info, actions);
     return row;
@@ -710,13 +635,19 @@ export function createWorkspaceController(
 
   async function insertImage(id: string): Promise<void> {
     const task = currentTask();
-    if (!task || task.status !== "active") return;
+    if (!task || task.status !== "active" || !backend.available) return;
     const meta = (await backend.listAttachments(task.id)).find((item) => item.id === id);
     if (!meta) return;
-    store.dispatch({ type: "set-task-description", id: task.id, descriptionMarkdown: appendMarkdown(task.descriptionMarkdown, `![${meta.name}](attachment:${meta.id})`) });
-    await persistState();
-    dialogs.toast("图片引用已插入长期描述。");
-    if (descriptionEditor) { await descriptionEditor.destroy(); descriptionEditor = null; await mountEditors(); }
+    // TEST-V10-033：长期描述区块下线后，附件面板的「插入图片引用」写入当前记录（与编辑器内拖入同一个落点）。
+    if (activeTab === "worklog") await mountEditors();
+    const existing = await backend.getWorkLog(task.id, activeWorkDate, activeWorkLogId ?? undefined);
+    const current = worklogEditor?.getMarkdown() ?? existing?.contentMarkdown ?? "";
+    if (worklogEditor) { await worklogEditor.destroy(); worklogEditor = null; }
+    await backend.saveWorkLog({ id: activeWorkLogId ?? undefined, taskId: task.id, workDate: activeWorkDate, contentMarkdown: appendMarkdown(current, `![${meta.name}](attachment:${meta.id})`), progressPercent: els.worklogProgress.value === "" ? null : Number(els.worklogProgress.value), conflictOrigin: activeWorkLogConflictOrigin });
+    worklogDirty = false;
+    onActivityChanged?.();
+    if (activeTab === "worklog") await changeWorkDate(activeWorkDate);
+    dialogs.toast("图片引用已插入当前记录。");
   }
 
   // 编辑器内拖入/粘贴的文件自动入库为附件，并返回插入光标处的 Markdown 引用片段。
@@ -779,7 +710,7 @@ export function createWorkspaceController(
     return snippets.length ? snippets.join("\n\n") : null;
   }
 
-  // 把长期描述与工作记录中内嵌的 data: URI 图片提取为附件，替换为 attachment: 引用。
+  // 把长期描述（TEST-V10-033 起界面不再展示，数据仍保留）与工作记录中内嵌的 data: URI 图片提取为附件，替换为 attachment: 引用。
   const DATA_IMAGE_PATTERN = /!\[([^\]]*)\]\((data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+)\)/g;
 
   function dataUriToFile(uri: string, fallbackName: string): File | null {
@@ -860,12 +791,10 @@ export function createWorkspaceController(
   // TEST-V08-022：组件级放大。每个需要放大查看的组件各自提供按钮，打开后该组件全屏阅读，Esc 或按钮恢复。
   // TEST-V08-025：按钮图标随状态切换（放大 Maximize2 ↔ 恢复 Minimize2），历史记录放大时自动展开全部条目。
   const zoomSections = new Map<HTMLButtonElement, HTMLElement>([
-    [els.zoomDescription, els.descriptionSection],
     [els.zoomDaily, els.dailySection],
     [els.zoomHistory, els.worklogHistorySection],
   ]);
   const zoomLabels = new Map<HTMLButtonElement, string>([
-    [els.zoomDescription, "长期描述"],
     [els.zoomDaily, "每日记录"],
     [els.zoomHistory, "历史记录"],
   ]);
@@ -883,16 +812,14 @@ export function createWorkspaceController(
       button.setAttribute("aria-pressed", String(zoomed));
     }
   }
-  // TEST-V08-026：长期描述与每日记录的折叠开关（会话内状态）。
+  // TEST-V08-026：每日记录的折叠开关（会话内状态）。
   // TEST-V08-030：折叠热区扩展到整个区块表头（按钮、输入、标签等交互元素除外）。
-  // TEST-V08-039：历史记录区新增总折叠开关；三个区块折叠按钮统一排在标题头最左并左对齐。
+  // TEST-V08-039：历史记录区新增总折叠开关；各区块折叠按钮统一排在标题头最左并左对齐。
   const collapseSections = new Map<HTMLButtonElement, HTMLElement>([
-    [els.collapseDescription, els.descriptionSection],
     [els.collapseDaily, els.dailySection],
     [els.collapseHistory, els.worklogHistorySection],
   ]);
   const collapseLabels = new Map<HTMLButtonElement, string>([
-    [els.collapseDescription, "长期描述"],
     [els.collapseDaily, "每日记录"],
     [els.collapseHistory, "历史记录"],
   ]);
@@ -1152,8 +1079,7 @@ export function createWorkspaceController(
   });
 
   els.worklogDate.addEventListener("change", () => { void changeWorkDate(els.worklogDate.value); });
-  els.worklogProgress.addEventListener("input", () => scheduleSave("worklog"));
-  els.descriptionRetry.addEventListener("click", () => { void saveDescription(); });
+  els.worklogProgress.addEventListener("input", () => scheduleSave());
   els.worklogRetry.addEventListener("click", () => { void saveWorklog(); });
   els.newWorklog.addEventListener("click", () => { void openOrCreateTodayWorklog(); });
 
@@ -1173,15 +1099,6 @@ export function createWorkspaceController(
     const html = await (markdownRenderer?.render(target.contentMarkdown) ?? Promise.resolve(renderPlainMarkdown(target.contentMarkdown)));
     exportHtmlAsPdf({ title: `${task.title} ${formatDate(target.workDate)} 工作记录`, subtitle: exportSubtitle(target), bodyHtml: html });
   }
-  async function exportDescriptionAsPdf(): Promise<void> {
-    const task = currentTask();
-    if (!task || !backend.available) return;
-    if (!(await saveDescription())) { dialogs.toast("长期描述保存失败，导出已取消。"); return; }
-    const markdown = descriptionEditor?.getMarkdown() ?? task.descriptionMarkdown;
-    const html = await (markdownRenderer?.render(markdown) ?? Promise.resolve(renderPlainMarkdown(markdown)));
-    exportHtmlAsPdf({ title: `${task.title} 长期描述`, subtitle: `更新于 ${formatDateTime(task.updatedAt)}`, bodyHtml: html });
-  }
-  els.exportDescriptionPdf.addEventListener("click", () => { void exportDescriptionAsPdf(); });
   els.exportWorklogPdf.addEventListener("click", () => { void exportWorklogAsPdf(null, true); });
 
   els.undoWorklogDelete.addEventListener("click", async () => {
@@ -1239,7 +1156,6 @@ export function createWorkspaceController(
     els.attachmentFolder.value = "";
     await uploadAttachments(files.map((file) => makePathFile(file, file.webkitRelativePath || file.name)));
   });
-  els.importDescription.addEventListener("click", () => els.descriptionImportFile.click());
   els.importWorklog.addEventListener("click", () => els.worklogImportFile.click());
   // TEST-V08-019：文件选择器与拖拽共用同一套入库流程（20 MB 限制、逐项错误提示、刷新列表与空间）。
   // TEST-V10-020：上传目标是当前所在目录；文件夹上传按相对层级落成真实目录。
@@ -1372,15 +1288,14 @@ export function createWorkspaceController(
   }
 
   // TEST-V10-021：重命名附件后同步 Markdown 链接文字（id 不变，引用不断）。
-  // 扫描范围限定该任务的长期描述 + 全部工作记录；围栏代码块内不动。
-  async function countAttachmentReferencesInTask(taskId: string, attachmentId: string): Promise<{ total: number; description: number }> {
+  // 扫描范围限定该任务的长期描述（TEST-V10-033 起界面不再展示，但数据仍要同步）+ 全部工作记录；围栏代码块内不动。
+  async function countAttachmentReferencesInTask(taskId: string, attachmentId: string): Promise<number> {
     const task = currentTask();
     let total = task && task.id === taskId ? countAttachmentReferences(task.descriptionMarkdown, attachmentId) : 0;
-    const description = total;
     for (const record of await backend.listWorkLogs(taskId)) {
       total += countAttachmentReferences(record.contentMarkdown, attachmentId);
     }
-    return { total, description };
+    return total;
   }
 
   async function syncAttachmentReferences(taskId: string, attachmentId: string, nextLabel: string): Promise<{ synced: number; failed: number; error: string }> {
@@ -1432,10 +1347,10 @@ export function createWorkspaceController(
       value: meta.name,
       confirmText: "保存",
       validate: (value) => (value ? null : "文件名不能为空。"),
-      ...(references.total
+      ...(references
         ? {
             toggle: {
-              label: `同时更新 Markdown 引用（${references.total} 处${references.description ? `，其中长期描述 ${references.description} 处` : ""}）`,
+              label: `同时更新 Markdown 引用（${references} 处）`,
               checked: true,
               describe: (value: string) => (value && value !== meta.name
                 ? `引用文字将改为“${value}”；附件标识不变，代码块内的示例不受影响。`
@@ -1448,7 +1363,7 @@ export function createWorkspaceController(
     const nextName = result.value;
     if (!nextName || nextName === meta.name) return;
     // 顺序要求：先 flush 编辑器（否则 700ms 自动保存会用旧文字覆盖同步结果）→ 改文件名 → 回写引用 → 重载编辑器缓冲。
-    const flushed = (await saveDescription()) && (await saveWorklog());
+    const flushed = await saveWorklog();
     if (!flushed) {
       dialogs.toast("编辑器内容尚未保存成功，已取消重命名。");
       return;
@@ -1736,9 +1651,6 @@ export function createWorkspaceController(
     const files = Array.from(els.attachmentFile.files ?? []); els.attachmentFile.value = "";
     await uploadAttachments(files);
   });
-  els.descriptionImportFile.addEventListener("change", async () => {
-    const file = els.descriptionImportFile.files?.[0]; els.descriptionImportFile.value = ""; if (file) await importIntoDescription(file);
-  });
   els.worklogImportFile.addEventListener("change", async () => {
     const file = els.worklogImportFile.files?.[0]; els.worklogImportFile.value = ""; if (file) await importIntoWorklog(file);
   });
@@ -1828,13 +1740,10 @@ export function createWorkspaceController(
       if (tab === "attachments") await renderAttachments();
     },
     async beforeTaskChange() {
-      const descriptionSaved = await saveDescription();
-      const worklogSaved = await saveWorklog();
-      return descriptionSaved && worklogSaved;
+      return saveWorklog();
     },
     syncTaskState() {
       const readOnly = currentTask()?.status !== "active" || !backend.available;
-      descriptionEditor?.setReadonly(readOnly);
       worklogEditor?.setReadonly(readOnly);
       els.newWorklog.disabled = readOnly;
     },

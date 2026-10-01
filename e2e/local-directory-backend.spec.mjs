@@ -687,7 +687,7 @@ test("createWritable, write, and close failures roll back the original file", as
   }
 });
 
-test("description conflicts offer cancel, conflict copy, and external reload", async ({ page }) => {
+test("worklog conflicts offer cancel, conflict copy, and external reload (TEST-V10-033)", async ({ page }) => {
   await page.addInitScript(() => {
     window.showDirectoryPicker = async () => {
       const root = await navigator.storage.getDirectory();
@@ -706,47 +706,58 @@ test("description conflicts offer cancel, conflict copy, and external reload", a
   await expect(page.locator("#workspaceStorageStatus")).toHaveText("本地目录：conflict-ui-workspace");
   await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
-  await expect(page.locator("#descriptionEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  // TEST-V10-033：长期描述区块（description.md 编辑器）下线，外部修改冲突流程改由每日记录（worklogs/<date>.md）覆盖。
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  const writeExternalDescription = (content) => page.evaluate(async (value) => {
+  const worklogName = await page.evaluate(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}.md`;
+  });
+  const writeExternalWorklog = (content) => page.evaluate(async ({ name, value }) => {
     const root = await navigator.storage.getDirectory();
     const workspace = await root.getDirectoryHandle("conflict-ui-workspace");
     const task = await (await workspace.getDirectoryHandle("tasks")).getDirectoryHandle(encodeURIComponent("task-1"));
-    const writable = await (await task.getFileHandle("description.md")).createWritable();
+    const worklogs = await task.getDirectoryHandle("worklogs", { create: true });
+    const writable = await (await worklogs.getFileHandle(name, { create: true })).createWritable();
     await writable.write(value);
     await writable.close();
-  }, content);
-  const editor = page.locator("#descriptionEditor [contenteditable='true'], #descriptionEditor textarea").first();
+  }, { name: worklogName, value: content });
+  const editor = page.locator("#worklogEditor [contenteditable='true'], #worklogEditor textarea").first();
 
-  await writeExternalDescription("external-one");
+  // 先落一版本地内容，让 worklogs/<date>.md 真的存在，再制造外部修改。
+  await editor.fill("browser-draft-zero");
+  await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 10_000 });
+
+  await writeExternalWorklog("external-one");
   await editor.fill("browser-draft-one");
   await expect(page.locator("#conflictDialog")).toBeVisible({ timeout: 5_000 });
   await page.locator("#conflictCancel").click();
-  await expect(page.locator("#descriptionSaveStatus")).toContainText("已被其它程序修改");
+  await expect(page.locator("#worklogSaveStatus")).toContainText("已被其它程序修改");
   await expect(editor).toHaveValue("browser-draft-one");
 
-  await page.locator("#descriptionRetry").click();
+  await page.locator("#worklogRetry").click();
   await expect(page.locator("#conflictDialog")).toBeVisible();
   await page.locator("#conflictCopy").click();
-  await expect(page.locator("#toast")).toContainText("已保存为 description.conflict-");
-  await expect(page.locator("#descriptionEditor textarea")).toHaveValue("external-one", { timeout: 20_000 });
+  await expect(page.locator("#toast")).toContainText(/已保存为 worklogs\/.*conflict-/);
+  await expect(page.locator("#worklogEditor textarea")).toHaveValue("external-one", { timeout: 20_000 });
   const copy = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const workspace = await root.getDirectoryHandle("conflict-ui-workspace");
     const task = await (await workspace.getDirectoryHandle("tasks")).getDirectoryHandle(encodeURIComponent("task-1"));
-    for await (const [name, handle] of task.entries()) {
-      if (handle.kind === "file" && name.startsWith("description.conflict-")) return (await handle.getFile()).text();
+    const worklogs = await task.getDirectoryHandle("worklogs");
+    for await (const [name, handle] of worklogs.entries()) {
+      if (handle.kind === "file" && name.includes(".conflict-")) return (await handle.getFile()).text();
     }
     return "";
   });
   expect(copy.trimEnd()).toBe("browser-draft-one");
 
-  await writeExternalDescription("external-two");
-  const refreshedEditor = page.locator("#descriptionEditor [contenteditable='true'], #descriptionEditor textarea").first();
+  await writeExternalWorklog("external-two");
+  const refreshedEditor = page.locator("#worklogEditor [contenteditable='true'], #worklogEditor textarea").first();
   await refreshedEditor.fill("browser-draft-two");
   await expect(page.locator("#conflictDialog")).toBeVisible({ timeout: 5_000 });
   await page.locator("#conflictReload").click();
-  await expect(page.locator("#descriptionEditor textarea")).toHaveValue("external-two", { timeout: 20_000 });
+  await expect(page.locator("#worklogEditor textarea")).toHaveValue("external-two", { timeout: 20_000 });
 });
 
 test("task delete, UI undo, and reload restore all local task files", async ({ page }) => {

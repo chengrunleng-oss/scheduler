@@ -52,17 +52,13 @@ export interface Elements {
   // TEST-V10-032：任务工作区全屏开关。
   detailFullscreen: HTMLButtonElement;
   detailEmpty: HTMLElement;
-  zoomDescription: HTMLButtonElement;
   zoomDaily: HTMLButtonElement;
   zoomHistory: HTMLButtonElement;
-  collapseDescription: HTMLButtonElement;
   collapseDaily: HTMLButtonElement;
   collapseHistory: HTMLButtonElement;
   historyExpandAll: HTMLButtonElement;
   historyZoomToc: HTMLElement;
-  exportDescriptionPdf: HTMLButtonElement;
   exportWorklogPdf: HTMLButtonElement;
-  descriptionSection: HTMLElement;
   dailySection: HTMLElement;
   worklogHistorySection: HTMLElement;
   worklogDateDialog: HTMLDialogElement;
@@ -88,9 +84,6 @@ export interface Elements {
   rescheduleTimeline: HTMLOListElement;
   cancelDetail: HTMLButtonElement;
   overviewSaveStatus: HTMLElement;
-  descriptionSaveStatus: HTMLElement;
-  descriptionRetry: HTMLButtonElement;
-  descriptionEditor: HTMLElement;
   worklogDate: HTMLInputElement;
   worklogProgress: HTMLInputElement;
   worklogSaveStatus: HTMLElement;
@@ -102,7 +95,6 @@ export interface Elements {
   worklogUndoText: HTMLElement;
   undoWorklogDelete: HTMLButtonElement;
   attachmentFile: HTMLInputElement;
-  descriptionImportFile: HTMLInputElement;
   worklogImportFile: HTMLInputElement;
   addAttachment: HTMLButtonElement;
   uploadFolder: HTMLButtonElement;
@@ -115,7 +107,6 @@ export interface Elements {
   attachmentDropHint: HTMLElement;
   attachmentBreadcrumb: HTMLElement;
   attachmentUp: HTMLButtonElement;
-  importDescription: HTMLButtonElement;
   importWorklog: HTMLButtonElement;
   migrateEmbeddedImages: HTMLButtonElement;
   storageUsage: HTMLElement;
@@ -229,19 +220,19 @@ export function queryElements(): Elements {
     workspaceStorageStatus: requiredElement("#workspaceStorageStatus"), workspaceStorageIndicator: requiredElement("#workspaceStorageIndicator"), chooseWorkspaceDirectory: requiredElement("#chooseWorkspaceDirectory"), reauthorizeWorkspaceDirectory: requiredElement("#reauthorizeWorkspaceDirectory"),
     undoAction: requiredElement("#undoAction"), redoAction: requiredElement("#redoAction"), themeSelect: requiredElement("#themeSelect"),
     taskDetail: requiredElement("#taskDetail"), detailResizer: requiredElement("#detailResizer"), sidebarResizer: requiredElement("#sidebarResizer"), zoomEdgeLeft: requiredElement("#zoomEdgeLeft"), zoomEdgeRight: requiredElement("#zoomEdgeRight"), detailClose: requiredElement("#detailClose"), detailFullscreen: requiredElement("#detailFullscreen"), detailEmpty: requiredElement("#detailEmpty"),
-    zoomDescription: requiredElement("#zoomDescription"), zoomDaily: requiredElement("#zoomDaily"), zoomHistory: requiredElement("#zoomHistory"), collapseDescription: requiredElement("#collapseDescription"), collapseDaily: requiredElement("#collapseDaily"), collapseHistory: requiredElement("#collapseHistory"), historyExpandAll: requiredElement("#historyExpandAll"), historyZoomToc: requiredElement("#historyZoomToc"),
-    exportDescriptionPdf: requiredElement("#exportDescriptionPdf"), exportWorklogPdf: requiredElement("#exportWorklogPdf"),
-    descriptionSection: requiredElement("#descriptionSection"), dailySection: requiredElement("#dailySection"), worklogHistorySection: requiredElement("#worklogHistorySection"),
+    zoomDaily: requiredElement("#zoomDaily"), zoomHistory: requiredElement("#zoomHistory"), collapseDaily: requiredElement("#collapseDaily"), collapseHistory: requiredElement("#collapseHistory"), historyExpandAll: requiredElement("#historyExpandAll"), historyZoomToc: requiredElement("#historyZoomToc"),
+    exportWorklogPdf: requiredElement("#exportWorklogPdf"),
+    dailySection: requiredElement("#dailySection"), worklogHistorySection: requiredElement("#worklogHistorySection"),
     worklogDateDialog: requiredElement("#worklogDateDialog"), worklogDateForm: requiredElement("#worklogDateForm"), worklogDatePrompt: requiredElement("#worklogDatePrompt"), worklogNewDate: requiredElement("#worklogNewDate"),
     workspaceTabs: requiredElement("#workspaceTabs"), workspaceTabButtons: document.querySelectorAll(".workspace-tab"), workspaceContent: requiredElement("#workspaceContent"), workspacePanels: document.querySelectorAll(".workspace-panel"), detailForm: requiredElement("#detailForm"),
     detailStatusBadge: requiredElement("#detailStatusBadge"), detailTitle: requiredElement("#detailTitle"), detailNotes: requiredElement("#detailNotes"),
     detailPriority: requiredElement("#detailPriority"), detailFolder: requiredElement("#detailFolder"), detailDueDate: requiredElement("#detailDueDate"),
     detailTag: requiredElement("#detailTag"), detailRescheduleReason: requiredElement("#detailRescheduleReason"), detailCreatedAt: requiredElement("#detailCreatedAt"),
     detailUpdatedAt: requiredElement("#detailUpdatedAt"), timelineSection: requiredElement("#timelineSection"), rescheduleTimeline: requiredElement("#rescheduleTimeline"), cancelDetail: requiredElement("#cancelDetail"),
-    overviewSaveStatus: requiredElement("#overviewSaveStatus"), descriptionSaveStatus: requiredElement("#descriptionSaveStatus"), descriptionRetry: requiredElement("#descriptionRetry"), descriptionEditor: requiredElement("#descriptionEditor"),
+    overviewSaveStatus: requiredElement("#overviewSaveStatus"),
     worklogDate: requiredElement("#worklogDate"), worklogProgress: requiredElement("#worklogProgress"), worklogSaveStatus: requiredElement("#worklogSaveStatus"), worklogRetry: requiredElement("#worklogRetry"), worklogEditor: requiredElement("#worklogEditor"), worklogHistory: requiredElement("#worklogHistory"),
     newWorklog: requiredElement("#newWorklog"), worklogUndo: requiredElement("#worklogUndo"), worklogUndoText: requiredElement("#worklogUndoText"), undoWorklogDelete: requiredElement("#undoWorklogDelete"),
-    attachmentFile: requiredElement("#attachmentFile"), attachmentFolder: requiredElement("#attachmentFolder"), descriptionImportFile: requiredElement("#descriptionImportFile"), worklogImportFile: requiredElement("#worklogImportFile"), addAttachment: requiredElement("#addAttachment"), uploadFolder: requiredElement("#uploadFolder"), newAttachmentFolder: requiredElement("#newAttachmentFolder"), deleteSelectedAttachments: requiredElement("#deleteSelectedAttachments"), attachmentLoading: requiredElement("#attachmentLoading"), openTaskFolder: requiredElement("#openTaskFolder"), attachmentsPanel: requiredElement("#attachmentsPanel"), attachmentDropHint: requiredElement("#attachmentDropHint"), attachmentBreadcrumb: requiredElement("#attachmentBreadcrumb"), attachmentUp: requiredElement("#attachmentUp"), importDescription: requiredElement("#importDescription"), importWorklog: requiredElement("#importWorklog"), migrateEmbeddedImages: requiredElement("#migrateEmbeddedImages"),
+    attachmentFile: requiredElement("#attachmentFile"), attachmentFolder: requiredElement("#attachmentFolder"), worklogImportFile: requiredElement("#worklogImportFile"), addAttachment: requiredElement("#addAttachment"), uploadFolder: requiredElement("#uploadFolder"), newAttachmentFolder: requiredElement("#newAttachmentFolder"), deleteSelectedAttachments: requiredElement("#deleteSelectedAttachments"), attachmentLoading: requiredElement("#attachmentLoading"), openTaskFolder: requiredElement("#openTaskFolder"), attachmentsPanel: requiredElement("#attachmentsPanel"), attachmentDropHint: requiredElement("#attachmentDropHint"), attachmentBreadcrumb: requiredElement("#attachmentBreadcrumb"), attachmentUp: requiredElement("#attachmentUp"), importWorklog: requiredElement("#importWorklog"), migrateEmbeddedImages: requiredElement("#migrateEmbeddedImages"),
     storageUsage: requiredElement("#storageUsage"), storageProgress: requiredElement("#storageProgress"), attachmentList: requiredElement("#attachmentList"), attachmentPreview: requiredElement("#attachmentPreview"),
     textPromptDialog: requiredElement("#textPromptDialog"), textPromptForm: requiredElement("#textPromptForm"), textPromptTitle: requiredElement("#textPromptTitle"), textPromptLabel: requiredElement("#textPromptLabel"), textPromptInput: requiredElement("#textPromptInput"), textPromptToggleField: requiredElement("#textPromptToggleField"), textPromptToggle: requiredElement("#textPromptToggle"), textPromptToggleLabel: requiredElement("#textPromptToggleLabel"), textPromptHint: requiredElement("#textPromptHint"), textPromptError: requiredElement("#textPromptError"), textPromptConfirm: requiredElement("#textPromptConfirm"),
     choiceDialog: requiredElement("#choiceDialog"), choiceForm: requiredElement("#choiceForm"), choiceTitle: requiredElement("#choiceTitle"), choiceLabel: requiredElement("#choiceLabel"), choiceSelect: requiredElement("#choiceSelect"),

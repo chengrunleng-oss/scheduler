@@ -304,7 +304,11 @@ test("workspace-open keeps a mirrored header and animates the wide layout in", (
 test("work logs edit Markdown source with rendered history, attachment insertion, and ZIP backup", () => {
   assert.match(workspaceDb, /indexedDB\.open/);
   for (const store of ["workLogs", "attachments", "attachmentBlobs"]) assert.match(workspaceDb, new RegExp(`"${store}"`));
-  assert.match(workspace, /setTimeout\(\(\) => \{ void saveDescription\(\); \}, 700\)/);
+  // TEST-V10-033：长期描述区块下线后只剩每日记录（当前记录）一个编辑器，防抖保存只针对它。
+  assert.match(workspace, /setTimeout\(\(\) => \{ void saveWorklog\(\); \}, 700\)/);
+  // 编辑器/状态变量必须消失；backend.saveDescription 是数据层（老数据仍要能被引用同步与内嵌图片整理写回），保留。
+  assert.doesNotMatch(workspace, /descriptionEditor|descriptionDirty|descriptionTimer|savedDescriptionMarkdown|els\.description/);
+  assert.doesNotMatch(taskWorkspace, /descriptionSection|descriptionEditor|zoomDescription|collapseDescription|exportDescriptionPdf/);
   assert.match(workspace, /workDate/);
   // 源码 + 预览编辑器取代 Crepe：textarea 源码、渲染预览、拖放/粘贴入库回调与工具栏。
   assert.match(markdownEditor, /markdown-source/);
@@ -331,8 +335,8 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   assert.match(layoutCss, /markdown-lightbox-close/);
   assert.match(workspace, /Minimize2/);
   assert.match(responsiveCss, /\.zoom-overlay \.worklog-history-item\.expanded \.history-content[^}]*max-height:\s*none/s);
-  // TEST-V08-026：长期描述/每日记录折叠、历史放大左侧日期目录与丝滑跳转、折叠不残留空白。
-  assert.match(taskWorkspace, /id="collapseDescription"/);
+  // TEST-V08-026：每日记录折叠、历史放大左侧日期目录与丝滑跳转、折叠不残留空白（长期描述区块已按 TEST-V10-033 下线）。
+  assert.doesNotMatch(taskWorkspace, /collapseDescription/);
   assert.match(taskWorkspace, /id="collapseDaily"/);
   assert.match(taskWorkspace, /id="historyZoomToc"/);
   assert.match(workspace, /section-collapsed/);
@@ -345,8 +349,8 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   assert.match(taskWorkspace, /section-collapse-toggle" id="collapseHistory"/);
   assert.match(workspace, /\[els\.collapseHistory, els\.worklogHistorySection\]/);
   assert.match(layoutCss, /\.worklog-history-section\.section-collapsed > :not\(\.workspace-section-heading\)/);
-  // TEST-V08-040：三个标题头折叠按钮统一排在 h3 之前（靠左对齐），标题右侧弹性留白推走其余操作。
-  assert.match(taskWorkspace, /section-collapse-toggle" id="collapseDescription"[^]*?<\/button><h3>长期描述<\/h3>/);
+  // TEST-V08-040：标题头折叠按钮统一排在 h3 之前（靠左对齐），标题右侧弹性留白推走其余操作。
+  assert.doesNotMatch(taskWorkspace, /collapseDescription/);
   assert.match(taskWorkspace, /section-collapse-toggle" id="collapseDaily"[^]*?<\/button><h3>每日记录<\/h3>/);
   assert.match(taskWorkspace, /section-collapse-toggle" id="collapseHistory"[^]*?<\/button><h3 id="worklogHistoryTitle">历史记录<\/h3>/);
   assert.match(layoutCss, /\.workspace-section-heading > h3 \{ margin: 0 auto 0 0; \}/);
@@ -503,7 +507,9 @@ test("attachments accept drag-and-drop upload and can reveal the task folder (TE
 });
 
 test("component zoom overlays and recent-activity ribbons are wired (TEST-V08-022/023)", () => {
-  for (const id of ["zoomDescription", "zoomDaily", "zoomHistory", "descriptionSection", "dailySection", "worklogHistorySection"]) assert.match(taskWorkspace, new RegExp(`id="${id}"`));
+  // TEST-V10-033：长期描述区块下线，放大开关只剩每日记录与历史记录两个区块。
+  for (const id of ["zoomDaily", "zoomHistory", "dailySection", "worklogHistorySection"]) assert.match(taskWorkspace, new RegExp(`id="${id}"`));
+  assert.doesNotMatch(taskWorkspace, /zoomDescription|descriptionSection/);
   assert.doesNotMatch(taskWorkspace, /workspaceZoomToggle|reading-mode/);
   assert.match(icons, /Maximize2/);
   assert.match(icons, /Minimize2/);
@@ -570,10 +576,11 @@ test("Vite uses the TypeScript source entry without manual asset versions", () =
 
 test("markdown documents export to PDF through native print with embedded images (TEST-V08-027)", () => {
   assert.match(taskWorkspace, /id="exportWorklogPdf"/);
-  assert.match(taskWorkspace, /id="exportDescriptionPdf"/);
+  // TEST-V10-033：长期描述的导出随区块下线，记录本身的导出（区块按钮 + 每条记录行）保留。
+  assert.doesNotMatch(taskWorkspace, /exportDescriptionPdf/);
   assert.match(workspace, /exportHtmlAsPdf/);
   assert.match(workspace, /exportWorklogAsPdf/);
-  assert.match(workspace, /exportDescriptionAsPdf/);
+  assert.doesNotMatch(workspace, /exportDescriptionAsPdf/);
   assert.match(workspace, /dataset\.worklogAction = "export-pdf"/);
   assert.match(workspace, /markdownRenderer\?\.render/);
   assert.match(pdfExport, /iframe/);
@@ -612,11 +619,11 @@ test("feedback round improvements are wired (TEST-V08-029/030/031/032/033/034/03
   assert.match(css, /\.rendered-markdown video\.attachment-video/);
   assert.match(css, /\.attachment-preview video/);
   assert.match(icons, /Film/);
-  // 033：放大按钮进入编辑器工具栏。
+  // 033：放大按钮进入编辑器工具栏（TEST-V10-033 起长期描述编辑器下线，只剩每日记录）。
   assert.match(markdownEditor, /toolbarExtras/);
   assert.match(markdownEditor, /toolbar\.append\(toggle\)/);
-  assert.match(workspace, /toolbarExtras: \[els\.zoomDescription\]/);
   assert.match(workspace, /toolbarExtras: \[els\.zoomDaily\]/);
+  assert.doesNotMatch(workspace, /toolbarExtras: \[els\.zoomDescription\]/);
   // 034：放大后源码区铺展到底并禁用 resize。
   assert.match(responsiveCss, /\.zoom-overlay \.markdown-source \{\s*min-height:\s*0;\s*resize:\s*none;\s*height:\s*auto !important/);
   // 035：区块标题栏吸顶。
