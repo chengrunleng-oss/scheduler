@@ -1,7 +1,7 @@
 {
   "document_type": "scheduler_findings_registry",
   "format_version": 1,
-  "updated": "2026-09-18",
+  "updated": "2026-10-01",
   "release_gate": {
     "target_release": "v0.8-merge-import",
     "status": "blocked",
@@ -612,6 +612,16 @@
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-031 登记并修复：用户要求去掉设置抽屉头部的「任」方块、把「设置」二字放到抽屉顶部靠右。改动：AppSidebar 头部只保留 [关闭 40px][设置 1fr]，.brand 网格改 40px minmax(0,1fr)，.brand-copy 用 justify-self: end + text-align: right 贴右上角（与右侧 20px 内边距对齐），删除 .brand-mark 样式；关闭按钮与顶栏「打开设置」按钮的位置重合保持不变。单测 157 项、e2e 120 项全绿，视觉基线无变化（抽屉不在截图范围内）。另：用户同时提到的「本软件优化建议栏」并不存在于本应用 UI（代码里没有该文案），只出现在 docs/improvement-plan-2026-09.md 的来源说明与 registry 的历史 evidence 里，推测用户看到的是其工作区数据里的同名任务文件夹，已向用户说明并等待确认处理范围。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-10-01",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "2e8d8b2",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-032 登记并修复（三阶段改造的第 1 阶段）：任务工作区新增全屏开关——表头关闭按钮左侧 #detailFullscreen，状态为 #appShell 上的 .workspace-full（会话内、不写偏好），全屏时面板 fixed/inset 0/100vw×100dvh、侧栏与任务区 visibility:hidden、分隔条隐藏、--workspace-width 原样保留；Esc 分层插入「面板全屏」（放大视图之后、关闭工作区之前，一次只退一层），F 快捷键同步进帮助弹窗；关闭工作区与切换任务复位；≤560px 隐藏按钮。新增 e2e 1 项（118 项，117 通过 + TEST-V10-021 已知 flaky 单独重跑通过）、ui/ux 契约断言、visual 的 workspace-fullscreen 基线与全屏几何断言。npm test（build + node --test 122 项）、validate:feedback、vue-tsc、check:dist 全绿。视觉基线仅 workspace-overview 重采（表头多一个按钮，同名截图另含 fixture 日期变化）。后续阶段：删除长期描述区块、工作记录两栏工作台。"
     }
   ],
   "findings": [
@@ -2428,6 +2438,31 @@
       "history": [
         { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴图要求删掉「任」方块，并把「设置」二字放到抽屉顶部靠右。" },
         { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 0f75794：头部只留关闭按钮与靠右的「设置」标题，删除 .brand-mark 标记与样式；单测 157 项、e2e 120 项全绿。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-032",
+      "severity": "P2",
+      "category": "task-workspace-fullscreen",
+      "kind": "enhancement",
+      "title": "任务工作区缺少全屏模式（面板只能靠拖拽分隔条加宽）",
+      "status": "fixed",
+      "fix_commit": "2e8d8b2",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「task workspace toggles full screen and restores the panel width (TEST-V10-032)」：点按钮进入全屏后 #taskDetail 的 rect 为 (0,0,视口宽,视口高)、position=fixed、侧栏与 main.workspace visibility=hidden、分隔条 display:none、按钮 aria-pressed=true 且图标切到 minimize-2、--workspace-width 不变；按 F 退出后面板宽度与 x 与进入前完全一致；再按 F 进入后 Esc 只退一层（面板仍打开）、再 Esc 才关闭且 #appShell 类回到 app-shell；输入框内按 F 不触发全屏。",
+        "tests/ui.test.mjs「任务工作区全屏开关与会话内复位（TEST-V10-032）」：模板/selectors/事件接线、.workspace-full 状态类、图标与文案切换、Esc 顺序、关闭工作区与切换任务复位、CSS 定位与让位规则、≤560px 隐藏按钮。",
+        "tests/ux.test.mjs 快捷键契约：帮助弹窗新增 F 一行且与 events.ts 绑定一一对应，Esc 那行补上「全屏」；TEST-V10-011 用例补 Esc 顺序断言。",
+        "scripts/capture-visuals.mjs：新增 workspace-fullscreen 基线（1440×900 全屏）与全屏几何断言（铺满视口、侧栏/任务区让位、分隔条隐藏、按钮按下）。",
+        "2026-10-01 门禁：validate:feedback、vue-tsc --noEmit、npm test（build + node --test 122 项）、check:dist 全绿；Playwright e2e 118 项中 117 通过，唯一失败的 TEST-V10-021 是已知 flaky（单独重跑 2/2 通过）。"
+      ],
+      "evidence": [
+        "用户要求：为任务工作区增加覆盖全屏模式的功能按钮。",
+        "现状：面板宽度只能靠 #detailResizer 在 360–1600 之间拖拽（TEST-V10-013），没有「铺满视口」的开关；区块级放大（.zoom-overlay，TEST-V08-022）只放大单个区块，不隐藏侧栏与任务区。"
+      ],
+      "resolution": "① 面板表头关闭按钮左侧新增 #detailFullscreen（Maximize2 ↔ Minimize2、aria-pressed 同步，做法与区块放大按钮一致）。② 状态挂在 #appShell 的 .workspace-full 类上（会话内状态，不写入偏好）：全屏时面板 position: fixed; z-index: 30; inset: 0; 100vw×100dvh，去边框圆角阴影，侧栏与任务区 visibility: hidden 让位，任务工作区分隔条隐藏；--workspace-width 偏好原样保留，退出全屏后宽度与位置完全不变。③ Esc 分层插入「面板全屏」（原生弹窗 → 图片灯箱 → 区块放大 → 面板全屏 → 关闭工作区），一次只退一层；关闭工作区与切换任务时复位。④ 新增 F 快捷键（输入控件内与工作区未打开时不拦截），并同步到快捷键帮助。⑤ ≤560px 面板本来就是整屏浮层，全屏按钮隐藏。",
+      "history": [
+        { "date": "2026-10-01", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求：任务工作区增加覆盖全屏模式的功能按钮。" },
+        { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2e8d8b2：表头全屏按钮 + .workspace-full 全屏态 + F 快捷键 + Esc 只退一层，并补 ui/ux 契约、e2e 与视觉基线几何断言。" }
       ]
     }
   ]
