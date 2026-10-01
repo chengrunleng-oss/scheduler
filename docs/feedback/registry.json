@@ -2530,10 +2530,11 @@
         "现状：工作记录是「长期描述 / 每日记录（编辑器，自带源码-预览切换）/ 历史记录（每条就地展开渲染 md）」三段式，记录的源码与编译稿分散在编辑器与列表两处，新建记录与补记日期在编辑器标题头里。",
         "建立在旧三段式之上的历史契约：TEST-V08-024（就地展开动画）、TEST-V08-025（放大时展开全部条目）、TEST-V08-035/037/042/043（面板整页滚动的吸顶与滚动条脚手架）、TEST-V09-011（全部展开/收起）、TEST-V10-023（历史 md 与每日预览排版一致）、TEST-V08-033（放大按钮在编辑器工具栏内）。"
       ],
-      "resolution": "① 两栏工作台：#worklogPanel 内 .worklog-workbench 两列——左列 #worklogHistorySection.worklog-records「记录」（新建记录 + 补记日期 + 记录行列表），右列 #dailySection.record-section「当前记录」（日期/进度/保存态/导出 PDF/放大 + 编辑器）。② 源码与编译稿常驻：编辑器 .markdown-fallback 始终 preview-mode，按自身宽度用容器查询决定上下分栏（< 900px，横向分隔条、↑/↓）或左右分栏（≥ 900px，纵向分隔条、←/→）并沿用 markdownSplitRatio；工具栏按钮语义改为「收起/展开编译稿」。③ 记录行只做选择（日期 + 进度 + 首行摘要，选中行才显示操作），就地展开与「全部展开/收起」整体下线。④ 面板不再整页滚动，两列各自内滚；窄面板（< 520px）容器查询把两块改成上下两段、列表变横向日期条。⑤ 同步 ui/ux 契约与 e2e，视觉基线确认无实质变化。",
+      "resolution": "① 两栏工作台：#worklogPanel 内 .worklog-workbench 两列——左列 #worklogHistorySection.worklog-records「记录」（新建记录 + 补记日期 + 记录行列表），右列 #dailySection.record-section「当前记录」（日期/进度/保存态/导出 PDF/放大 + 编辑器）。② 源码与编译稿常驻：编辑器 .markdown-fallback 始终 preview-mode，按自身宽度用容器查询决定上下分栏（< 900px，横向分隔条、↑/↓）或左右分栏（≥ 900px，纵向分隔条、←/→）并沿用 markdownSplitRatio；工具栏按钮语义改为「收起/展开编译稿」。③ 记录行只做选择（日期 + 进度 + 首行摘要，选中行才显示操作），就地展开与「全部展开/收起」整体下线。④ 面板不再整页滚动，两列各自内滚；窄面板（< 520px）容器查询把两块改成上下两段、列表变横向日期条。⑤ 两块窗格更名「记录源码 / 编译稿」：markdown 编辑器新增 sourceLabel/previewLabel（工具栏左侧 .markdown-pane-label 显示块名，切换键、预览与分隔条的 aria-label、源码 textarea 的 aria-label 一律用块名拼出），工作记录侧传入「记录源码 / 编译稿」。⑥ 同步 ui/ux 契约与 e2e，视觉基线确认无实质变化。",
       "history": [
         { "date": "2026-10-01", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求把每日记录改成选中历史记录后的源码区、历史记录显示编译稿，并把新建记录搬到记录区后重新排版。" },
-        { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 555b9a2：两栏工作台 + 源码/编译稿常驻与容器查询分栏 + 记录行选择式列表 + 内滚布局，并改写 20 个 e2e 与 ui/ux 契约。" }
+        { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 555b9a2：两栏工作台 + 源码/编译稿常驻与容器查询分栏 + 记录行选择式列表 + 内滚布局，并改写 20 个 e2e 与 ui/ux 契约。" },
+        { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit f6333a7（阶段 3 收尾）：两块窗格更名「记录源码 / 编译稿」——编辑器新增 sourceLabel/previewLabel 与 .markdown-pane-label，切换键/预览/分隔条/源码 aria-label 一律用块名拼出；npm run verify 全绿（122 项 node 测试 + 118 项 e2e），视觉基线重采确认无实质变化。" }
       ]
     }
   ]
