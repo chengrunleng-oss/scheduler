@@ -2930,6 +2930,98 @@ test("narrow task boards stack the row instead of crushing the title (TEST-V10-0
   expect(Math.abs(tight.dateLeft - tight.titleLeft)).toBeLessThanOrEqual(60);
 });
 
+test("task workspace toggles full screen and restores the panel width (TEST-V10-032)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await persistDefaultState(page);
+  const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
+  await row.locator(".task-main").click();
+  await expect(page.locator("#taskDetail.is-open")).toBeVisible();
+  await page.waitForTimeout(260);
+
+  const measure = () => page.evaluate(() => {
+    const round = (value) => Math.round(value * 100) / 100;
+    const box = (selector) => {
+      const element = document.querySelector(selector);
+      const rect = element.getBoundingClientRect();
+      return { x: round(rect.x), y: round(rect.y), w: round(rect.width), h: round(rect.height), visibility: getComputedStyle(element).visibility, display: getComputedStyle(element).display };
+    };
+    const button = document.querySelector("#detailFullscreen");
+    return {
+      viewport: [window.innerWidth, window.innerHeight],
+      fullscreen: document.querySelector("#appShell").classList.contains("workspace-full"),
+      panel: box("#taskDetail"),
+      sidebar: box("#sidebar"),
+      board: box("main.workspace"),
+      resizer: box("#detailResizer"),
+      pressed: button.getAttribute("aria-pressed"),
+      label: button.getAttribute("title"),
+      minimize: button.querySelector("svg")?.classList.contains("lucide-minimize-2") ?? false,
+      hiddenAsMobile: getComputedStyle(button).display === "none",
+      widthPreference: getComputedStyle(document.documentElement).getPropertyValue("--workspace-width").trim(),
+    };
+  });
+
+  const normal = await measure();
+  expect(normal.fullscreen).toBe(false);
+  expect(normal.pressed).toBe("false");
+  expect(normal.sidebar.visibility).toBe("visible");
+  expect(normal.board.visibility).toBe("visible");
+  expect(normal.minimize).toBe(false);
+
+  // 按钮进入全屏：面板铺满视口，侧栏与任务区让位，分隔条隐藏（宽度偏好原样保留）。
+  await page.locator("#detailFullscreen").click();
+  await page.waitForTimeout(220);
+  const full = await measure();
+  expect(full.fullscreen).toBe(true);
+  expect(full.panel.x).toBe(0);
+  expect(full.panel.y).toBe(0);
+  expect(Math.abs(full.panel.w - full.viewport[0])).toBeLessThanOrEqual(1);
+  expect(Math.abs(full.panel.h - full.viewport[1])).toBeLessThanOrEqual(1);
+  expect(full.sidebar.visibility).toBe("hidden");
+  expect(full.board.visibility).toBe("hidden");
+  expect(full.resizer.display).toBe("none");
+  expect(full.pressed).toBe("true");
+  expect(full.label).toBe("退出全屏");
+  expect(full.minimize).toBe(true);
+  expect(full.widthPreference).toBe(normal.widthPreference);
+
+  // F 键退出全屏，面板回到原来的宽度与位置。
+  await page.keyboard.press("f");
+  await page.waitForTimeout(200);
+  const restored = await measure();
+  expect(restored.fullscreen).toBe(false);
+  expect(restored.panel.w).toBe(normal.panel.w);
+  expect(restored.panel.x).toBe(normal.panel.x);
+  expect(restored.sidebar.visibility).toBe("visible");
+  expect(restored.minimize).toBe(false);
+  expect(restored.widthPreference).toBe(normal.widthPreference);
+
+  // F 进入全屏后 Esc 只退一层：全屏退出但工作区仍打开；再 Esc 才关闭并复位。
+  await page.keyboard.press("f");
+  await page.waitForTimeout(200);
+  expect((await measure()).fullscreen).toBe(true);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  const afterEsc = await measure();
+  expect(afterEsc.fullscreen).toBe(false);
+  expect(await page.locator("#taskDetail").evaluate((node) => node.classList.contains("is-open"))).toBe(true);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(240);
+  expect(await page.locator("#taskDetail").evaluate((node) => node.classList.contains("is-open"))).toBe(false);
+  expect(await page.evaluate(() => document.querySelector("#appShell").className)).toBe("app-shell");
+
+  // 重新打开并进入全屏：输入控件内按 F 不触发（不打断写记录）。
+  await row.locator(".task-main").click();
+  await expect(page.locator("#taskDetail.is-open")).toBeVisible();
+  await page.locator("#detailFullscreen").click();
+  await page.waitForTimeout(200);
+  expect((await measure()).fullscreen).toBe(true);
+  await page.locator("#detailTitle").click();
+  await page.keyboard.type("F");
+  await page.waitForTimeout(150);
+  expect((await measure()).fullscreen).toBe(true);
+});
+
 test("workspace and task list never overlap across target desktop and mobile viewports", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();

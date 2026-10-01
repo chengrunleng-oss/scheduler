@@ -49,6 +49,8 @@ export interface Elements {
   zoomEdgeLeft: HTMLElement;
   zoomEdgeRight: HTMLElement;
   detailClose: HTMLButtonElement;
+  // TEST-V10-032：任务工作区全屏开关。
+  detailFullscreen: HTMLButtonElement;
   detailEmpty: HTMLElement;
   zoomDescription: HTMLButtonElement;
   zoomDaily: HTMLButtonElement;
@@ -226,7 +228,7 @@ export function queryElements(): Elements {
     exportData: requiredElement("#exportData"), importData: requiredElement("#importData"), importHistory: requiredElement("#importHistory"), importFile: requiredElement("#importFile"),
     workspaceStorageStatus: requiredElement("#workspaceStorageStatus"), workspaceStorageIndicator: requiredElement("#workspaceStorageIndicator"), chooseWorkspaceDirectory: requiredElement("#chooseWorkspaceDirectory"), reauthorizeWorkspaceDirectory: requiredElement("#reauthorizeWorkspaceDirectory"),
     undoAction: requiredElement("#undoAction"), redoAction: requiredElement("#redoAction"), themeSelect: requiredElement("#themeSelect"),
-    taskDetail: requiredElement("#taskDetail"), detailResizer: requiredElement("#detailResizer"), sidebarResizer: requiredElement("#sidebarResizer"), zoomEdgeLeft: requiredElement("#zoomEdgeLeft"), zoomEdgeRight: requiredElement("#zoomEdgeRight"), detailClose: requiredElement("#detailClose"), detailEmpty: requiredElement("#detailEmpty"),
+    taskDetail: requiredElement("#taskDetail"), detailResizer: requiredElement("#detailResizer"), sidebarResizer: requiredElement("#sidebarResizer"), zoomEdgeLeft: requiredElement("#zoomEdgeLeft"), zoomEdgeRight: requiredElement("#zoomEdgeRight"), detailClose: requiredElement("#detailClose"), detailFullscreen: requiredElement("#detailFullscreen"), detailEmpty: requiredElement("#detailEmpty"),
     zoomDescription: requiredElement("#zoomDescription"), zoomDaily: requiredElement("#zoomDaily"), zoomHistory: requiredElement("#zoomHistory"), collapseDescription: requiredElement("#collapseDescription"), collapseDaily: requiredElement("#collapseDaily"), collapseHistory: requiredElement("#collapseHistory"), historyExpandAll: requiredElement("#historyExpandAll"), historyZoomToc: requiredElement("#historyZoomToc"),
     exportDescriptionPdf: requiredElement("#exportDescriptionPdf"), exportWorklogPdf: requiredElement("#exportWorklogPdf"),
     descriptionSection: requiredElement("#descriptionSection"), dailySection: requiredElement("#dailySection"), worklogHistorySection: requiredElement("#worklogHistorySection"),

@@ -18,6 +18,7 @@ import type { WorkspaceBackend } from "../workspace-backend.js";
 import type { ImportRecoveryPoint, WorkspaceSnapshot } from "../workspace-backend.js";
 import type { Dialogs } from "./dialogs.js";
 import { consumeSuppressedTaskClick } from "./drag-drop.js";
+import { icon } from "./icons.js";
 import { isLightboxOpen } from "./lightbox.js";
 import { fillFolderSelect, type InlineCreateState, type ViewState } from "./renderer.js";
 import type { Elements } from "./selectors.js";
@@ -155,6 +156,8 @@ export function bindEvents(
     selectedTaskId = taskId;
     detailPanelOpen = true;
     detailDirty = false;
+    // TEST-V10-032：换任务回到常规布局（全屏是「当前正在看的任务」的临时视图状态）。
+    setWorkspaceFullscreen(false);
     requestRender();
     await workspace.activateTask(taskId, workspaceTab);
   }
@@ -164,6 +167,7 @@ export function bindEvents(
     selectedTaskId = null;
     detailPanelOpen = false;
     detailDirty = false;
+    setWorkspaceFullscreen(false);
     requestRender();
     await workspace.activateTask(null, workspaceTab);
   }
@@ -328,6 +332,12 @@ export function bindEvents(
       event.preventDefault();
       els.searchInput.focus();
       els.searchInput.select();
+      return;
+    }
+    // TEST-V10-032：F 全屏 / 退出全屏任务工作区（工作区没打开时不拦截）。
+    if ((event.key === "f" || event.key === "F") && !typing && detailPanelOpen) {
+      event.preventDefault();
+      setWorkspaceFullscreen(!isWorkspaceFullscreen());
     }
   });
 
@@ -341,6 +351,8 @@ export function bindEvents(
     if (document.querySelector("dialog[open]")) return;
     if (isLightboxOpen()) return;
     if (document.querySelector(".zoom-overlay")) return;
+    // TEST-V10-032：区块放大之后、关闭工作区之前退出全屏——Esc 一次只退一层。
+    if (isWorkspaceFullscreen()) { event.preventDefault(); setWorkspaceFullscreen(false); return; }
     if (!detailPanelOpen || !selectedTaskId) {
       // TEST-V10-030：没有其它层时，Esc 收起主面板里的文件夹列（≥881px 的常驻模式）。
       if (window.innerWidth > FOLDER_OVERLAY_MAX_VIEWPORT && !els.workspace.classList.contains("folder-panel-collapsed")) {
@@ -615,6 +627,22 @@ export function bindEvents(
     if (target.closest("#sidebar") || target.closest("#navToggle") || target.closest("#sidebarResizer")) return;
     setSidebarOpen(false);
   });
+
+  // TEST-V10-032：任务工作区全屏（会话内状态，不写入偏好）：面板铺满视口，侧栏与任务区让位。
+  // Esc 只吃掉一层（先退出全屏，再关闭工作区）；关闭工作区或切换任务时复位。
+  function isWorkspaceFullscreen(): boolean {
+    return els.appShell.classList.contains("workspace-full");
+  }
+  function setWorkspaceFullscreen(on: boolean): void {
+    els.appShell.classList.toggle("workspace-full", on);
+    const label = on ? "退出全屏" : "全屏显示任务工作区";
+    els.detailFullscreen.setAttribute("aria-pressed", String(on));
+    els.detailFullscreen.title = label;
+    els.detailFullscreen.setAttribute("aria-label", label);
+    els.detailFullscreen.querySelector("svg, i")?.remove();
+    els.detailFullscreen.prepend(icon(on ? "Minimize2" : "Maximize2", 24));
+  }
+  els.detailFullscreen.addEventListener("click", () => setWorkspaceFullscreen(!isWorkspaceFullscreen()));
 
   // TEST-V10-028：文件夹面板——≥881px 折叠主面板里的树列；≤880px 作为从左侧滑出的覆盖层。
   function setFolderOverlayOpen(open: boolean): void {

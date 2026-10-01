@@ -39,7 +39,7 @@ await mkdir(output, { recursive: true });
 const server = await preview({ root, logLevel: "silent", preview: { host, port, strictPort: true } });
 const browser = await chromium.launch();
 
-async function capture(name, viewport, { openWorkspace = false, openImportCenter = false, theme = "light", seedWorkspace = true } = {}) {
+async function capture(name, viewport, { openWorkspace = false, openImportCenter = false, fullscreen = false, theme = "light", seedWorkspace = true } = {}) {
   const page = await browser.newPage({ viewport });
   const directoryName = `visual-${name}`;
   await page.addInitScript((workspaceName) => {
@@ -70,6 +70,11 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
   await page.locator(seedWorkspace && openWorkspace ? "#taskDetail.is-open" : seedWorkspace ? ".task-item" : "#emptyState:not([hidden])").first().waitFor();
   // TEST-V08-012：宽屏打开工作区时等待网格轨道过渡（190ms）结束，避免截图落在动画中间帧。
   if (openWorkspace) await page.waitForTimeout(240);
+  // TEST-V10-032：任务工作区全屏（面板铺满视口、侧栏与任务区让位）。
+  if (fullscreen) {
+    await page.locator("#detailFullscreen").click();
+    await page.waitForTimeout(220);
+  }
   if (openImportCenter) {
     const downloadPromise = page.waitForEvent("download");
     await page.locator("#dataMenu summary").click();
@@ -98,6 +103,21 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
       return rect.width > 1 && rect.right > 1;
     })(),
     workspaceOpen: document.querySelector("#appShell").classList.contains("workspace-open"),
+    // TEST-V10-032：全屏态下面板是否真的铺满视口、侧栏与任务区是否让位（非全屏为 null）。
+    fullscreen: (() => {
+      const shell = document.querySelector("#appShell");
+      if (!shell.classList.contains("workspace-full")) return null;
+      const panelElement = document.querySelector("#taskDetail");
+      const panel = panelElement.getBoundingClientRect();
+      return {
+        coversViewport: Math.abs(panel.x) <= 1 && Math.abs(panel.y) <= 1 && Math.abs(panel.width - window.innerWidth) <= 1 && Math.abs(panel.height - window.innerHeight) <= 1,
+        panelPosition: getComputedStyle(panelElement).position,
+        sidebarVisibility: getComputedStyle(document.querySelector("#sidebar")).visibility,
+        boardVisibility: getComputedStyle(document.querySelector("main.workspace")).visibility,
+        resizerDisplay: getComputedStyle(document.querySelector("#detailResizer")).display,
+        buttonPressed: document.querySelector("#detailFullscreen").getAttribute("aria-pressed"),
+      };
+    })(),
     importDialogOverflow: importRect ? Math.max(0, -importRect.left, importRect.right - window.innerWidth) : 0,
     importSourceName: sourceName ? {
       text: sourceName.textContent?.trim() ?? "",
@@ -183,6 +203,17 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
     if (row.flush && row.headRowOffset > 1.5) throw new Error(`${name} list header does not line up with the row columns: ${JSON.stringify(row)}`);
     if (row.flush && row.contentBoxOffset > 1) throw new Error(`${name} list header content box is offset from the row content box: ${JSON.stringify(row)}`);
   }
+  // TEST-V10-032：全屏态下面板必须铺满视口、侧栏与任务区让位、分隔条隐藏、按钮进入按下态。
+  if (fullscreen) {
+    const state = geometry.fullscreen;
+    if (!state) throw new Error(`${name} did not enter workspace full screen.`);
+    if (!state.coversViewport || state.panelPosition !== "fixed") throw new Error(`${name} full-screen panel does not cover the viewport: ${JSON.stringify(state)}`);
+    if (state.sidebarVisibility !== "hidden" || state.boardVisibility !== "hidden") throw new Error(`${name} keeps the sidebar/board visible in full screen: ${JSON.stringify(state)}`);
+    if (state.resizerDisplay !== "none") throw new Error(`${name} keeps the workspace resizer in full screen: ${JSON.stringify(state)}`);
+    if (state.buttonPressed !== "true") throw new Error(`${name} full-screen button is not pressed: ${JSON.stringify(state)}`);
+  } else if (geometry.fullscreen) {
+    throw new Error(`${name} entered full screen unexpectedly: ${JSON.stringify(geometry.fullscreen)}`);
+  }
   await page.screenshot({ path: `${output}${name}.png`, fullPage: true });
   await page.close();
   return { name, viewport, ...geometry };
@@ -192,6 +223,8 @@ try {
   const results = [];
   results.push(await capture("workspace-empty", { width: 1440, height: 900 }, { seedWorkspace: false }));
   results.push(await capture("workspace-overview", { width: 1440, height: 900 }, { openWorkspace: true, theme: "dark" }));
+  // TEST-V10-032：任务工作区全屏（浅色，面板铺满 1440×900）。
+  results.push(await capture("workspace-fullscreen", { width: 1440, height: 900 }, { openWorkspace: true, fullscreen: true }));
   results.push(await capture("workspace-standard", { width: 1024, height: 768 }));
   results.push(await capture("workspace-tablet", { width: 768, height: 1024 }));
   results.push(await capture("workspace-mobile", { width: 390, height: 844 }, { openWorkspace: true }));

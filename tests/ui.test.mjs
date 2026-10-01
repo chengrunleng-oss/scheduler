@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss, renderer, events, dragDrop, types, workspace, workspaceBackend, workspaceDb, localDirectoryBackend, backup, markdownEditor, markdownRender, lightbox, icons, pdfExport] = await Promise.all([
+const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss, renderer, events, dragDrop, types, workspace, workspaceBackend, workspaceDb, localDirectoryBackend, backup, markdownEditor, markdownRender, lightbox, icons, selectors, pdfExport] = await Promise.all([
   readFile(new URL("../index.html", import.meta.url), "utf8"),
   readFile(new URL("../src/main.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/App.vue", import.meta.url), "utf8"),
@@ -30,6 +30,7 @@ const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, toke
   readFile(new URL("../src/ui/markdown-render.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/lightbox.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/icons.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/ui/selectors.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/pdf-export.ts", import.meta.url), "utf8"),
 ]);
 const uiMarkup = [app, sidebar, board, taskWorkspace, dialogs].join("\n");
@@ -211,6 +212,28 @@ test("侧栏是覆盖式抽屉，宽度可拖拽并持久化（TEST-V10-027）",
   assert.match(types, /sidebarWidth: number/);
   // 抽屉不占布局宽度：工作区可用宽度按 0 计算（文件夹列另按预留处理）。
   assert.match(renderer, /workspaceSizeBounds\(window\.innerWidth, 0, folderReservation\)/);
+});
+
+test("任务工作区全屏开关与会话内复位（TEST-V10-032）", () => {
+  assert.match(taskWorkspace, /id="detailFullscreen"[^>]*aria-pressed="false"/);
+  assert.match(taskWorkspace, /class="icon-button detail-fullscreen" id="detailFullscreen"/);
+  assert.match(selectors, /detailFullscreen: requiredElement\("#detailFullscreen"\)/);
+  assert.match(events, /els\.detailFullscreen\.addEventListener\("click"/);
+  assert.match(events, /classList\.toggle\("workspace-full", on\)/);
+  // 图标与标签随状态切换（与区块放大按钮同一套做法）。
+  assert.match(events, /icon\(on \? "Minimize2" : "Maximize2", 24\)/);
+  assert.match(events, /on \? "退出全屏" : "全屏显示任务工作区"/);
+  // Esc 分层：区块放大之后、关闭工作区之前退出全屏——一次只退一层。
+  assert.match(events, /if \(isWorkspaceFullscreen\(\)\) \{ event\.preventDefault\(\); setWorkspaceFullscreen\(false\); return; \}/);
+  // 关闭工作区与切换任务都复位（全屏是「当前任务」的临时视图状态）。
+  assert.match(events, /setWorkspaceFullscreen\(false\);\s*\n\s*requestRender\(\);\s*\n\s*await workspace\.activateTask\(null, workspaceTab\);/);
+  // 面板铺满视口、侧栏与任务区让位、分隔条隐藏（宽度偏好保留，退出后原样）。
+  assert.match(responsiveCss, /\.app-shell\.workspace-full \.detail-panel \{\s*position:\s*fixed;\s*z-index:\s*30;\s*inset:\s*0;\s*width:\s*100vw;[^}]*height:\s*100dvh;/s);
+  assert.match(responsiveCss, /\.app-shell\.workspace-full \.sidebar,\s*\n\.app-shell\.workspace-full \.workspace \{ visibility: hidden; \}/);
+  assert.match(responsiveCss, /\.app-shell\.workspace-full \.detail-resizer \{ display: none; \}/);
+  // ≤560px 面板本来就是整屏浮层：全屏按钮隐藏。
+  assert.match(responsiveCss, /\.detail-fullscreen \{ display: none; \}/);
+  assert.match(dialogs, /<kbd>F<\/kbd>/);
 });
 
 test("文件夹树常驻主面板，Esc 优先收起抽屉（TEST-V10-028）", () => {

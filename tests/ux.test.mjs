@@ -51,7 +51,7 @@ test("任务区提供骨架与不可用提示，且提示可操作（TEST-V10-00
 
 test("快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008）", () => {
   assert.match(appDialogs, /id="shortcutDialog"/);
-  for (const key of ["↑", "↓", "Enter", "Space", "Alt", "Esc", "?", "/"]) {
+  for (const key of ["↑", "↓", "Enter", "Space", "Alt", "Esc", "?", "/", "F"]) {
     assert.match(appDialogs, new RegExp(`<kbd>${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</kbd>`), `帮助弹窗缺少 ${key}`);
   }
   assert.match(appSidebar, /id="shortcutHelp"/);
@@ -67,6 +67,11 @@ test("快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008�
   assert.match(eventsTs, /event\.key === "Enter" \|\| event\.key === " "/);
   assert.match(eventsTs, /event\.altKey && \(event\.key === "1" \|\| event\.key === "2"\)/);
   assert.match(eventsTs, /event\.key === "ArrowRight"/);
+  // TEST-V10-032：F 全屏 / 退出全屏（工作区打开时才拦截，输入控件内不拦截）。
+  assert.match(eventsTs, /event\.key === "f" \|\| event\.key === "F"/);
+  assert.match(eventsTs, /&& !typing && detailPanelOpen/);
+  assert.match(appDialogs, /全屏显示 \/ 退出任务工作区/);
+  assert.match(appDialogs, /逐层退出放大视图、全屏、弹窗与任务工作区/);
 });
 
 test("顶栏数据动作与附件一次性动作收进菜单（TEST-V10-009）", () => {
@@ -90,7 +95,9 @@ test("Esc 分层退出，最后关闭任务工作区（TEST-V10-011）", () => {
   assert.match(eventsTs, /isLightboxOpen\(\)/);
   assert.match(eventsTs, /document\.querySelector\("\.zoom-overlay"\)/);
   assert.match(eventsTs, /void closeDetail\(\)/);
-  assert.match(appDialogs, /逐层退出放大视图、弹窗与任务工作区/);
+  // TEST-V10-032：区块放大之后、关闭工作区之前退出全屏——帮助文案同步带上「全屏」。
+  assert.match(eventsTs, /if \(isWorkspaceFullscreen\(\)\) \{ event\.preventDefault\(\); setWorkspaceFullscreen\(false\); return; \}/);
+  assert.match(appDialogs, /逐层退出放大视图、全屏、弹窗与任务工作区/);
 });
 
 test("任务工作区分隔条贴在面板左缘且热区达标（TEST-V10-012）", () => {

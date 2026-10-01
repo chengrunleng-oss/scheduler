@@ -283,6 +283,8 @@
   .markdown-fallback.preview-mode .markdown-source { display: none; border-right: 0; }
   .markdown-fallback.preview-mode .markdown-preview { display: block; }
   .markdown-source { border-right: 0; border-bottom: 1px solid var(--line); }
+  /* TEST-V10-032：≤560px 面板本身就是整屏浮层，全屏开关没有增量价值，隐藏它。 */
+  .detail-fullscreen { display: none; }
   .attachment-toolbar { align-items: stretch; flex-direction: column; }
   .attachment-row { grid-template-columns: 1fr; }
   /* TEST-V10-020：窄屏下目录行与文件行一样单列，操作按钮靠右。 */
@@ -290,4 +292,29 @@
   .attachment-folder-row .attachment-info { flex-wrap: wrap; min-width: 0; }
   .attachment-folder-row .attachment-actions { justify-content: flex-end; }
   .attachment-actions { justify-content: flex-end; }
+}
+
+/* TEST-V10-032：任务工作区全屏。会话内状态（类挂在 #appShell 上，不写入偏好）：
+   面板铺满视口，侧栏与任务区让位；分隔条隐藏（--workspace-width 原样保留，退出后宽度不变）。
+   规则放在所有断点之后，靠同级更高优先级（.app-shell.workspace-full …）覆盖各断点的面板定位。 */
+.app-shell.workspace-full .sidebar,
+.app-shell.workspace-full .workspace { visibility: hidden; }
+.app-shell.workspace-full .detail-panel {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  border: 0;
+  border-top: 0;
+  border-left: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+.app-shell.workspace-full .detail-resizer { display: none; }
+/* 窄屏（≤560px）面板本来就是整屏浮层，全屏按钮不显示；这里保留同一条定位以防窗口缩到手机上时状态残留。 */
+@media (max-width: 560px) {
+  .app-shell.workspace-full .detail-panel { top: 0; right: auto; bottom: auto; left: 0; transform: none; }
 }
