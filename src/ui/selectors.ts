@@ -56,7 +56,6 @@ export interface Elements {
   zoomHistory: HTMLButtonElement;
   collapseDaily: HTMLButtonElement;
   collapseHistory: HTMLButtonElement;
-  historyExpandAll: HTMLButtonElement;
   historyZoomToc: HTMLElement;
   exportWorklogPdf: HTMLButtonElement;
   dailySection: HTMLElement;
@@ -86,6 +85,8 @@ export interface Elements {
   overviewSaveStatus: HTMLElement;
   worklogDate: HTMLInputElement;
   worklogProgress: HTMLInputElement;
+  // TEST-V10-034：右侧记录头显示当前选中的日期。
+  worklogRecordDate: HTMLTimeElement;
   worklogSaveStatus: HTMLElement;
   worklogRetry: HTMLButtonElement;
   worklogEditor: HTMLElement;
@@ -220,7 +221,7 @@ export function queryElements(): Elements {
     workspaceStorageStatus: requiredElement("#workspaceStorageStatus"), workspaceStorageIndicator: requiredElement("#workspaceStorageIndicator"), chooseWorkspaceDirectory: requiredElement("#chooseWorkspaceDirectory"), reauthorizeWorkspaceDirectory: requiredElement("#reauthorizeWorkspaceDirectory"),
     undoAction: requiredElement("#undoAction"), redoAction: requiredElement("#redoAction"), themeSelect: requiredElement("#themeSelect"),
     taskDetail: requiredElement("#taskDetail"), detailResizer: requiredElement("#detailResizer"), sidebarResizer: requiredElement("#sidebarResizer"), zoomEdgeLeft: requiredElement("#zoomEdgeLeft"), zoomEdgeRight: requiredElement("#zoomEdgeRight"), detailClose: requiredElement("#detailClose"), detailFullscreen: requiredElement("#detailFullscreen"), detailEmpty: requiredElement("#detailEmpty"),
-    zoomDaily: requiredElement("#zoomDaily"), zoomHistory: requiredElement("#zoomHistory"), collapseDaily: requiredElement("#collapseDaily"), collapseHistory: requiredElement("#collapseHistory"), historyExpandAll: requiredElement("#historyExpandAll"), historyZoomToc: requiredElement("#historyZoomToc"),
+    zoomDaily: requiredElement("#zoomDaily"), zoomHistory: requiredElement("#zoomHistory"), collapseDaily: requiredElement("#collapseDaily"), collapseHistory: requiredElement("#collapseHistory"), historyZoomToc: requiredElement("#historyZoomToc"),
     exportWorklogPdf: requiredElement("#exportWorklogPdf"),
     dailySection: requiredElement("#dailySection"), worklogHistorySection: requiredElement("#worklogHistorySection"),
     worklogDateDialog: requiredElement("#worklogDateDialog"), worklogDateForm: requiredElement("#worklogDateForm"), worklogDatePrompt: requiredElement("#worklogDatePrompt"), worklogNewDate: requiredElement("#worklogNewDate"),
@@ -230,7 +231,7 @@ export function queryElements(): Elements {
     detailTag: requiredElement("#detailTag"), detailRescheduleReason: requiredElement("#detailRescheduleReason"), detailCreatedAt: requiredElement("#detailCreatedAt"),
     detailUpdatedAt: requiredElement("#detailUpdatedAt"), timelineSection: requiredElement("#timelineSection"), rescheduleTimeline: requiredElement("#rescheduleTimeline"), cancelDetail: requiredElement("#cancelDetail"),
     overviewSaveStatus: requiredElement("#overviewSaveStatus"),
-    worklogDate: requiredElement("#worklogDate"), worklogProgress: requiredElement("#worklogProgress"), worklogSaveStatus: requiredElement("#worklogSaveStatus"), worklogRetry: requiredElement("#worklogRetry"), worklogEditor: requiredElement("#worklogEditor"), worklogHistory: requiredElement("#worklogHistory"),
+    worklogDate: requiredElement("#worklogDate"), worklogProgress: requiredElement("#worklogProgress"), worklogRecordDate: requiredElement("#worklogRecordDate"), worklogSaveStatus: requiredElement("#worklogSaveStatus"), worklogRetry: requiredElement("#worklogRetry"), worklogEditor: requiredElement("#worklogEditor"), worklogHistory: requiredElement("#worklogHistory"),
     newWorklog: requiredElement("#newWorklog"), worklogUndo: requiredElement("#worklogUndo"), worklogUndoText: requiredElement("#worklogUndoText"), undoWorklogDelete: requiredElement("#undoWorklogDelete"),
     attachmentFile: requiredElement("#attachmentFile"), attachmentFolder: requiredElement("#attachmentFolder"), worklogImportFile: requiredElement("#worklogImportFile"), addAttachment: requiredElement("#addAttachment"), uploadFolder: requiredElement("#uploadFolder"), newAttachmentFolder: requiredElement("#newAttachmentFolder"), deleteSelectedAttachments: requiredElement("#deleteSelectedAttachments"), attachmentLoading: requiredElement("#attachmentLoading"), openTaskFolder: requiredElement("#openTaskFolder"), attachmentsPanel: requiredElement("#attachmentsPanel"), attachmentDropHint: requiredElement("#attachmentDropHint"), attachmentBreadcrumb: requiredElement("#attachmentBreadcrumb"), attachmentUp: requiredElement("#attachmentUp"), importWorklog: requiredElement("#importWorklog"), migrateEmbeddedImages: requiredElement("#migrateEmbeddedImages"),
     storageUsage: requiredElement("#storageUsage"), storageProgress: requiredElement("#storageProgress"), attachmentList: requiredElement("#attachmentList"), attachmentPreview: requiredElement("#attachmentPreview"),

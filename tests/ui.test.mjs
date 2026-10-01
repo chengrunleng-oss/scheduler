@@ -334,7 +334,10 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   assert.match(layoutCss, /object-fit: contain/);
   assert.match(layoutCss, /markdown-lightbox-close/);
   assert.match(workspace, /Minimize2/);
-  assert.match(responsiveCss, /\.zoom-overlay \.worklog-history-item\.expanded \.history-content[^}]*max-height:\s*none/s);
+  // TEST-V10-034：记录行不再就地展开渲染 md，放大视图的展开覆盖规则作废；编译稿由右侧窗格承载。
+  assert.doesNotMatch(responsiveCss, /history-content-wrap/);
+  assert.doesNotMatch(taskWorkspace, /historyExpandAll/);
+  assert.match(layoutCss, /\.markdown-fallback\.preview-mode \.markdown-source \{ background: var\(--surface-muted\); \}/);
   // TEST-V08-026：每日记录折叠、历史放大左侧日期目录与丝滑跳转、折叠不残留空白（长期描述区块已按 TEST-V10-033 下线）。
   assert.doesNotMatch(taskWorkspace, /collapseDescription/);
   assert.match(taskWorkspace, /id="collapseDaily"/);
@@ -349,18 +352,21 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   assert.match(taskWorkspace, /section-collapse-toggle" id="collapseHistory"/);
   assert.match(workspace, /\[els\.collapseHistory, els\.worklogHistorySection\]/);
   assert.match(layoutCss, /\.worklog-history-section\.section-collapsed > :not\(\.workspace-section-heading\)/);
-  // TEST-V08-040：标题头折叠按钮统一排在 h3 之前（靠左对齐），标题右侧弹性留白推走其余操作。
+  // TEST-V08-040：标题头折叠按钮统一排在 h3 之前（靠左对齐）；TEST-V10-034：两个区块改名「记录」与「当前记录」。
   assert.doesNotMatch(taskWorkspace, /collapseDescription/);
-  assert.match(taskWorkspace, /section-collapse-toggle" id="collapseDaily"[^]*?<\/button><h3>每日记录<\/h3>/);
-  assert.match(taskWorkspace, /section-collapse-toggle" id="collapseHistory"[^]*?<\/button><h3 id="worklogHistoryTitle">历史记录<\/h3>/);
+  assert.match(taskWorkspace, /section-collapse-toggle" id="collapseHistory"[^]*?<\/button><h3 id="worklogHistoryTitle">记录<\/h3>/);
+  assert.match(taskWorkspace, /section-collapse-toggle" id="collapseDaily"[^]*?<\/button><h3>当前记录<\/h3>/);
   assert.match(layoutCss, /\.workspace-section-heading > h3 \{ margin: 0 auto 0 0; \}/);
   // TEST-V08-041：放大视图 TOC 不吸顶，日期条目不会被吸顶标题头遮挡。
   assert.doesNotMatch(responsiveCss, /\.worklog-history-section\.zoom-overlay \.history-zoom-toc[^{]*\{[^}]*position:\s*sticky/s);
-  // TEST-V08-042：滚动条空间常驻避免宽度跳变；每日标题头控件压缩后默认宽度单行放下。
+  // TEST-V08-042/034：附件面板仍常驻滚动条空间；工作记录改为两栏工作台（面板不再整页滚动）。
   assert.match(layoutCss, /\.worklog-panel, \.attachments-panel \{ overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;/);
-  assert.match(layoutCss, /\.daily-heading \{ flex-wrap: wrap; gap: 4px; \}/);
+  assert.match(layoutCss, /\.worklog-panel \{ display: grid; grid-template-rows: minmax\(0, 1fr\); min-height: 0; overflow: hidden;/);
+  assert.match(layoutCss, /\.worklog-workbench \{ min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax\(150px, 190px\) minmax\(0, 1fr\); gap: 12px; \}/);
+  assert.match(layoutCss, /\.record-heading \{ flex-wrap: wrap; gap: 4px; \}/);
   assert.match(layoutCss, /\.compact-field input \{ width: 112px;/);
-  assert.match(layoutCss, /\.progress-field input \{ width: 48px;/);
+  assert.match(layoutCss, /\.progress-field input \{ width: 56px;/);
+  assert.match(layoutCss, /\.worklog-records \.compact-field input \{ width: 122px; \}/);
   // TEST-V08-043：放大视图历史列表条目行按内容排列、不拉伸分摊剩余空间。
   assert.match(responsiveCss, /\.worklog-history-section\.zoom-overlay \.worklog-history[^{]*\{[^}]*align-content:\s*start/s);
   // TEST-V08-044：主题定制的文档表面令牌（浅色暖纸白、深色提亮冷灰）与 md 显示区应用。
@@ -371,7 +377,9 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   assert.match(layoutCss, /\.markdown-editor \{[^}]*border: 1px solid var\(--doc-line\);[^}]*background: var\(--doc-surface\)/);
   assert.match(layoutCss, /\.markdown-shell \{[^}]*background: var\(--doc-surface\)/);
   assert.match(layoutCss, /\.markdown-source \{[^}]*background: var\(--doc-surface\)/);
-  assert.match(responsiveCss, /\.history-content-wrap > \.history-content \{[^}]*background: var\(--note-surface\)/);
+  // TEST-V10-034：记录行不再就地渲染 md（原 .history-content 子便利贴表面作废），改用选中态描边表达层次。
+  assert.doesNotMatch(responsiveCss, /history-content-wrap/);
+  assert.match(layoutCss, /\.worklog-history-item\.active \{ border-color: var\(--teal\)/);
   // TEST-V08-045：目录高亮滚动同步（scroll-spy 与点击即时高亮）。
   assert.match(workspace, /refreshHistoryTocActive/);
   assert.match(workspace, /els\.worklogHistory\.addEventListener\("scroll"/);
@@ -382,9 +390,10 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   assert.match(layoutCss, /\.editor-section, \.worklog-history-section \{/);
   assert.match(layoutCss, /\.editor-section, \.worklog-history-section[^{]*\{[^}]*border-radius:\s*10px;[^}]*background: var\(--doc-surface\)/s);
   assert.match(layoutCss, /\.worklog-history-item \{ border: 1px solid var\(--doc-line\); border-radius: 8px; background: var\(--note-surface\);/);
-  assert.match(layoutCss, /\.worklog-history \{ display: grid; gap: 10px;/);
-  assert.match(layoutCss, /\.worklog-history-item:not\(\.expanded\) \.worklog-history-head \{ border-radius: 7px; \}/);
-  assert.match(responsiveCss, /\.worklog-history-item\.expanded \.worklog-history-head[^{]*\{[^}]*background: var\(--note-surface\)/s);
+  // TEST-V10-034：记录列是窄滚动列表，条目紧凑；行不再有展开态。
+  assert.match(layoutCss, /\.worklog-history \{ display: grid; gap: 6px; min-height: 0; overflow-y: auto;/);
+  assert.doesNotMatch(layoutCss, /worklog-history-item:not\(\.expanded\)/);
+  assert.doesNotMatch(responsiveCss, /worklog-history-item\.expanded/);
   assert.match(responsiveCss, /\.worklog-panel \.workspace-section-heading \{ background: var\(--doc-surface\); \}/);
   // TEST-V08-017：1180px 起即可拖拽调节工作区宽度。
   assert.match(responsiveCss, /min-width: 1180px/);
@@ -403,7 +412,8 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   assert.match(workspace, /putAttachment/);
   assert.match(workspace, /attachmentImageMarkdown/);
   assert.match(workspace, /createMarkdownRenderer/);
-  assert.match(workspace, /rendered-markdown/);
+  // TEST-V10-034：编译稿渲染容器在 markdown 编辑器里（.markdown-preview.rendered-markdown），不再由记录行渲染。
+  assert.match(markdownEditor, /markdown-preview rendered-markdown/);
   assert.match(workspace, /migrateEmbeddedImages/);
   assert.match(taskWorkspace, /id="migrateEmbeddedImages"/);
   assert.match(workspaceDb, /deleteWorkLog/);
@@ -541,19 +551,20 @@ test("component zoom overlays and recent-activity ribbons are wired (TEST-V08-02
   assert.match(workspace, /onActivityChanged/);
 });
 
-test("worklog history expands, collapses, and moves dates with animation (TEST-V08-024)", () => {
+test("worklog records select and move dates (TEST-V08-024/034)", () => {
   assert.match(dialogs, /id="worklogDateDialog"/);
   assert.match(dialogs, /id="worklogNewDate"/);
   assert.match(workspace, /moveWorklogDate/);
   assert.match(workspace, /changeWorkLogDate/);
-  assert.match(workspace, /expandedWorklogIds/);
-  assert.match(workspace, /dataset\.worklogAction = "toggle"/);
+  // TEST-V10-034：点击记录行 = 选中（源码与编译稿随之切换）；行内保留改日期/导出/删除，不再就地展开渲染 md。
+  assert.match(workspace, /dataset\.worklogAction = "open"/);
   assert.match(workspace, /dataset\.worklogAction = "move-date"/);
   assert.match(workspace, /CalendarClock/);
-  assert.match(workspace, /history-content-wrap/);
-  assert.match(css, /\.history-content-wrap \{\s*display:\s*grid;\s*grid-template-rows:\s*0fr;\s*transition:\s*grid-template-rows 220ms ease/);
-  assert.match(css, /\.worklog-history-item\.expanded \.history-content-wrap \{\s*grid-template-rows:\s*1fr/);
-  assert.match(css, /\.worklog-history-item\.expanded \.history-date \.lucide-icon \{\s*transform:\s*rotate\(180deg\)/);
+  assert.doesNotMatch(workspace, /expandedWorklogIds|history-content-wrap|worklogAction = "toggle"/);
+  assert.doesNotMatch(css, /history-content-wrap/);
+  assert.match(css, /\.worklog-history-item\.active \.history-actions \{ display: flex; \}/);
+  assert.match(workspace, /classList\.toggle\("active", active\)/);
+  assert.match(workspace, /recordSummary/);
   assert.match(workspaceBackend, /changeWorkLogDate\(id: string, workDate: string, now\?: number\): Promise<WorkLog>/);
   assert.match(localDirectoryBackend, /async changeWorkLogDate\(id: string, workDate: string, now = Date\.now\(\)\)/);
   assert.match(workspaceDb, /async changeWorkLogDate/);
@@ -619,21 +630,22 @@ test("feedback round improvements are wired (TEST-V08-029/030/031/032/033/034/03
   assert.match(css, /\.rendered-markdown video\.attachment-video/);
   assert.match(css, /\.attachment-preview video/);
   assert.match(icons, /Film/);
-  // 033：放大按钮进入编辑器工具栏（TEST-V10-033 起长期描述编辑器下线，只剩每日记录）。
+  // 033（TEST-V10-034 重写）：放大按钮移到「当前记录」标题头，编辑器工具栏只剩 md 工具与「收起/展开编译稿」。
   assert.match(markdownEditor, /toolbarExtras/);
   assert.match(markdownEditor, /toolbar\.append\(toggle\)/);
-  assert.match(workspace, /toolbarExtras: \[els\.zoomDaily\]/);
+  assert.match(workspace, /toolbarExtras: \[\]/);
+  assert.match(taskWorkspace, /class="workspace-section-heading record-heading"[^]*?id="zoomDaily"/);
+  assert.doesNotMatch(workspace, /toolbarExtras: \[els\.zoomDaily\]/);
   assert.doesNotMatch(workspace, /toolbarExtras: \[els\.zoomDescription\]/);
   // 034：放大后源码区铺展到底并禁用 resize。
   assert.match(responsiveCss, /\.zoom-overlay \.markdown-source \{\s*min-height:\s*0;\s*resize:\s*none;\s*height:\s*auto !important/);
-  // 035：区块标题栏吸顶。
+  // 035：区块标题栏吸顶（TEST-V10-034：工作记录改成两栏工作台后不再整页滚动，只剩放大视图/附件面板仍吸顶）。
   assert.match(responsiveCss, /\.worklog-panel \.workspace-section-heading,\s*\.zoom-overlay \.workspace-section-heading \{\s*position:\s*sticky/);
   // 036：折叠后按钮切换为展开图标（不再旋转）。
   assert.match(workspace, /ChevronRight" : "ChevronDown"/);
   assert.match(workspace, /collapseGlyph/);
   assert.doesNotMatch(css, /section-collapse-toggle\[aria-pressed="true"\]/);
-  // 037：历史记录日期表头分层吸顶。
+  // 037：吸顶高度变量仍在（放大视图的历史目录用），但记录行不再吸顶（TEST-V10-034）。
   assert.match(responsiveCss, /--sticky-heading-height/);
-  assert.match(responsiveCss, /\.worklog-history-item\.expanded \.worklog-history-head \{\s*position:\s*sticky/);
-  assert.match(responsiveCss, /top: var\(--sticky-heading-height/);
+  assert.doesNotMatch(responsiveCss, /\.worklog-history-item\.expanded \.worklog-history-head/);
 });

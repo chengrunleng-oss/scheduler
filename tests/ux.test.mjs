@@ -130,7 +130,7 @@ test("工作区宽度范围由共享模块统一计算（TEST-V10-013）", () =>
   assert.match(layoutCss, /\.detail-resizer\.is-dragging::before/);
 });
 
-test("源码 / 预览分隔条可拖拽并持久化比例（TEST-V10-015）", () => {
+test("源码 / 编译稿分隔条可拖拽并持久化比例（TEST-V10-015/034）", () => {
   assert.match(markdownEditorTs, /className = "markdown-splitter"/);
   assert.match(markdownEditorTs, /setAttribute\("role", "separator"\)/);
   assert.match(markdownEditorTs, /--md-source-ratio/);
@@ -138,7 +138,11 @@ test("源码 / 预览分隔条可拖拽并持久化比例（TEST-V10-015）", ()
   assert.match(workspaceTs, /set-markdown-split-ratio/);
   assert.match(storeTs, /case "set-markdown-split-ratio"/);
   assert.match(typesTs, /markdownSplitRatio: number/);
-  assert.match(layoutCss, /\.markdown-fallback\.preview-mode \{ grid-template-columns: minmax\(0, var\(--md-source-ratio, 50%\)\) 14px minmax\(0, 1fr\); \}/);
+  // TEST-V10-034：两块常驻——窄容器上下分栏（默认），宽容器由容器查询切成左右分栏；沿用同一个比例。
+  assert.match(layoutCss, /\.markdown-fallback \{ display: grid; grid-template-columns: minmax\(0, 1fr\); grid-template-rows: minmax\(0, var\(--md-source-ratio, 50%\)\) 12px minmax\(0, 1fr\);/);
+  assert.match(layoutCss, /@container markdown-editor \(min-width: 900px\) \{\s*\.markdown-fallback \{ grid-template-columns: minmax\(0, var\(--md-source-ratio, 50%\)\) 12px minmax\(0, 1fr\);/);
+  assert.match(markdownEditorTs, /split\.classList\.add\("preview-mode"\)/);
+  assert.match(markdownEditorTs, /收起编译稿，只看源码/);
   assert.match(layoutCss, /\.markdown-splitter:hover, \.markdown-splitter:focus-visible \{ background:/);
 });
 

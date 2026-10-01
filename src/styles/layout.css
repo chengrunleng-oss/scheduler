@@ -310,7 +310,8 @@
 .editor-section { display: grid; grid-template-rows: auto minmax(0, 1fr); transition: grid-template-rows 180ms ease, padding-bottom 180ms ease; }
 .editor-section .workspace-section-body { min-height: 0; overflow: hidden; }
 .editor-section.section-collapsed .workspace-section-body { visibility: hidden; }
-.editor-section.section-collapsed, .worklog-history-section.section-collapsed { grid-template-rows: auto 0fr; padding-bottom: 6px; }
+/* TEST-V10-034：折叠后剩余高度不再被 auto 行吸收（否则标题条会被拉成整列高度）。 */
+.editor-section.section-collapsed, .worklog-history-section.section-collapsed { grid-template-rows: auto 0fr; align-content: start; padding-bottom: 6px; }
 @media (prefers-reduced-motion: reduce) { .editor-section { transition: none; } }
 .workspace-section-heading h3, .worklog-history-section h3 { margin: 0; font-size: 14px; }
 /* TEST-V08-042/046：压缩每日记录标题头的日期/进度控件宽度与间距，配合便利贴内边距与滚动条常驻，保证默认面板宽度下单行放下全部操作。 */
@@ -318,12 +319,16 @@
 .daily-heading h3 { margin-right: auto; }
 .compact-field input { width: 112px; min-height: 34px; }
 .progress-field { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
-.progress-field input { width: 48px; min-height: 34px; }
+.progress-field input { width: 56px; min-height: 34px; }
 .editor-save-line { min-height: 28px; justify-content: flex-end; }
 /* TEST-V08-044：md 文档显示区使用主题定制的文档表面，与整体背景明确区分。 */
-.markdown-editor { min-height: 220px; margin-top: 10px; border: 1px solid var(--doc-line); border-radius: 7px; background: var(--doc-surface); overflow: hidden; }
+.markdown-editor { min-height: 220px; margin-top: 10px; border: 1px solid var(--doc-line); border-radius: 7px; background: var(--doc-surface); overflow: hidden;
+  /* TEST-V10-034：作为窗格时让内部的 .markdown-shell（工具栏 + 源码/编译稿）填满宿主高度。 */
+  display: grid; grid-template-rows: minmax(0, 1fr);
+  /* 按编辑器自身宽度切换源码/编译稿分栏方向（窄容器上下、宽容器左右）。 */
+  container-type: inline-size; container-name: markdown-editor; }
 .markdown-editor[data-editor-state="loading"] { display: grid; place-items: center; color: var(--muted); }
-.markdown-shell { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 218px; background: var(--doc-surface); }
+.markdown-shell { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; background: var(--doc-surface); }
 .markdown-shell.drag-active { outline: 2px dashed var(--teal); outline-offset: -2px; }
 .markdown-shell.drag-active .markdown-source, .markdown-shell.drag-active .markdown-preview { background: var(--teal-soft); }
 .markdown-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 5px 8px; border-bottom: 1px solid var(--line); background: var(--surface); }
@@ -331,21 +336,29 @@
 .markdown-tool:hover { background: var(--surface-muted); color: var(--text); }
 .markdown-tool:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
 .markdown-preview-toggle { display: inline-flex; margin-left: auto; }
-.markdown-fallback { display: grid; grid-template-columns: 1fr; min-height: 280px; }
-.markdown-fallback .markdown-preview { display: none; }
-.markdown-fallback.preview-mode { grid-template-columns: minmax(0, var(--md-source-ratio, 50%)) 14px minmax(0, 1fr); }
-.markdown-fallback.preview-mode .markdown-preview { display: block; }
-.markdown-source { min-width: 0; min-height: 280px; padding: 12px; border: 0; border-radius: 0; resize: vertical; background: var(--doc-surface); color: var(--text); font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace); font-size: 13px; line-height: 1.6; }
+/* TEST-V10-034：源码与编译稿两块常驻（选中的历史记录决定内容），上下分栏为默认；
+   .preview-mode 表示编译稿展开，取消它 = 专注源码（收起编译稿，由工具栏按钮切换）。 */
+.markdown-fallback { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, var(--md-source-ratio, 50%)) 12px minmax(0, 1fr); min-height: 0; }
+.markdown-fallback .markdown-preview { display: block; }
+.markdown-fallback:not(.preview-mode) { grid-template-rows: minmax(0, 1fr) 0 0; }
+.markdown-fallback:not(.preview-mode) .markdown-preview, .markdown-fallback:not(.preview-mode) .markdown-splitter { display: none; }
+.markdown-source { min-width: 0; min-height: 0; padding: 12px; border: 0; border-radius: 0; resize: none; background: var(--doc-surface); color: var(--text); font-family: var(--font-mono, ui-monospace, "Cascadia Mono", Consolas, monospace); font-size: 13px; line-height: 1.6; }
 .markdown-fallback.preview-mode .markdown-source { background: var(--surface-muted); }
-/* TEST-V10-015：源码 / 预览之间的分隔条可拖拽，放大视图与普通工作区共用。 */
-.markdown-fallback:not(.preview-mode) .markdown-splitter { display: none; }
-.markdown-splitter { position: relative; cursor: col-resize; touch-action: none; }
-.markdown-splitter::after { position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; background: var(--line-strong); content: ""; }
+/* TEST-V10-015/034：源码与编译稿之间的分隔条可拖拽（上下分栏时是横向条，左右分栏时是纵向条）。 */
+.markdown-splitter { position: relative; cursor: row-resize; touch-action: none; }
+.markdown-splitter::after { position: absolute; top: 5px; right: 0; left: 0; height: 2px; background: var(--line-strong); content: ""; }
 .markdown-splitter:hover, .markdown-splitter:focus-visible { background: color-mix(in srgb, var(--teal) 10%, transparent); }
 .markdown-splitter:hover::after, .markdown-splitter:focus-visible::after { background: var(--teal); }
 .markdown-source[readonly] { color: var(--muted); background: var(--surface-muted); }
 .markdown-preview { min-width: 0; overflow: auto; padding: 12px; line-height: 1.6; }
 .markdown-preview > :first-child { margin-top: 0; }
+/* 宽容器（全屏或宽面板）：左右分栏 + 纵向分隔条。 */
+@container markdown-editor (min-width: 900px) {
+  .markdown-fallback { grid-template-columns: minmax(0, var(--md-source-ratio, 50%)) 12px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .markdown-fallback:not(.preview-mode) { grid-template-columns: minmax(0, 1fr) 0 0; grid-template-rows: minmax(0, 1fr); }
+  .markdown-splitter { cursor: col-resize; }
+  .markdown-splitter::after { top: 0; bottom: 0; left: 5px; right: auto; width: 2px; height: auto; }
+}
 .rendered-markdown img { max-width: 100%; height: auto; border-radius: 5px; cursor: zoom-in; }
 .rendered-markdown pre { overflow: auto; padding: 10px; border-radius: 6px; background: var(--surface-muted); }
 .rendered-markdown code { font-family: var(--font-mono, ui-monospace, Consolas, monospace); }
@@ -354,12 +367,8 @@
 .rendered-markdown blockquote { margin-inline: 0; padding-inline: 12px; border-left: 3px solid var(--teal); color: var(--muted); }
 .rendered-markdown a { color: var(--teal); }
 .attachment-missing { display: inline-block; padding: 2px 8px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--muted); font-size: 12px; }
-/* 历史记录内容：折叠态不得保留内边距（否则 0fr 行残留空白条），展开态在 responsive 中补回。 */
-/* TEST-V10-023：排版与每日记录预览（.markdown-preview）对齐——不能要 pre-wrap：编译后的 HTML 块之间
-   本来就带换行，pre-wrap 会把它们当成额外空行渲染（实测段间距 16px → 57.6px、列表间距 16px → 83.2px）；
-   字号也不单独声明（原先的 `font: 13px/1.55 inherit` 是无效简写，会被整条丢弃），跟随预览的继承字号。 */
-.history-content { margin: 0; border-left: 2px solid var(--line-strong); background: var(--surface-muted); color: var(--text); line-height: 1.6; }
-.history-content > :first-child { margin-top: 0; }
+/* TEST-V10-034：记录行不再就地渲染 md（原 .history-content 规则随之下线），
+   编译稿统一由编辑器里的 .markdown-preview 承载——TEST-V10-023 的排版一致性因此由结构保证。 */
 .markdown-lightbox { position: fixed; z-index: 90; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: rgb(10 14 20 / 88%); opacity: 0; transition: opacity 140ms ease; }
 .markdown-lightbox.visible { opacity: 1; }
 .markdown-lightbox-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
@@ -372,21 +381,45 @@
 .markdown-lightbox-stage.zoomed .markdown-lightbox-image { width: auto; height: auto; max-width: none; max-height: none; object-fit: none; border-radius: 0; }
 .markdown-lightbox-caption { margin: 0 14px 12px; color: #eef2f5; font-size: 13px; text-align: center; }
 .workspace-empty { margin: 0; color: var(--muted); padding: 22px 8px; text-align: center; }
-.worklog-history { display: grid; gap: 10px; margin-top: 4px; }
-/* TEST-V08-046：历史记录条目 = 嵌套在历史便利贴里的子便利贴；不用 overflow:hidden 以免破坏展开态表头吸顶。 */
-.worklog-history-item { border: 1px solid var(--doc-line); border-radius: 8px; background: var(--note-surface); box-shadow: 0 1px 4px rgb(28 48 54 / 6%); }
-.worklog-history-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; min-height: 48px; color: var(--muted); padding: 0 10px; }
-.worklog-history-item:not(.expanded) .worklog-history-head { border-radius: 7px; }
-.history-date { min-width: 0; overflow: hidden; border: 0; background: transparent; color: var(--text); padding: 6px 0; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
-.history-progress { color: var(--teal); font-size: 12px; font-weight: 700; }
-.worklog-history-item time { font-size: 11px; }
-.history-actions { display: flex; gap: 2px; }
-.history-actions .icon-button { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
-.worklog-undo { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; border: 1px solid var(--pending); border-radius: 6px; background: var(--pending-soft); padding: 6px 10px; font-size: 12px; }
-.compact-button { min-height: 34px; padding: 5px 9px; font-size: 12px; }
-/* TEST-V08-026/036/039：折叠开关；折叠后按钮图标切换为“展开”；历史记录区同样支持总折叠。 */
+/* TEST-V10-034：工作记录 = 左「记录列表」+ 右「当前记录」。列表列放新建记录与补记日期，
+   右列是选中记录的源码（上/左）与编译稿（下/右）——两块常驻，由 markdown 编辑器承载。
+   面板本身不再整页滚动（两列各自内滚），因此 TEST-V08-035/037/042/043 的吸顶脚手架随之作废。 */
+.worklog-panel { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; overflow: hidden; padding: 0 14px 16px;
+  container-type: inline-size; container-name: worklog-workbench; }
+/* 容器查询不能改容器自身，所以两栏/单栏网格挂在这一层（.worklog-workbench 是面板的子元素）。 */
+.worklog-workbench { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); gap: 12px; }
+.worklog-records { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 6px;
+  border: 1px solid var(--doc-line); border-radius: 10px; background: var(--doc-surface); padding: 4px 10px 10px; }
+.worklog-records .workspace-section-heading { flex-wrap: wrap; gap: 4px; }
+.worklog-records .workspace-section-heading h3 { margin: 0 auto 0 0; }
+.worklog-records .compact-field input { width: 122px; }
+/* 记录列里的「新建记录 + 补记日期」工具条（折叠时随其余内容一起隐藏）。 */
+.records-create { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* TEST-V08-026/036/039：记录列折叠时只留标题条（与 .editor-section 的折叠行为一致）。 */
 .worklog-history-section.section-collapsed > :not(.workspace-section-heading) { display: none; }
-/* TEST-V08-026：历史记录放大视图的左侧日期目录。 */
+.editor-section.record-section { margin: 0; min-height: 0; }
+.record-body { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.record-body > .markdown-editor { min-height: 0; margin-top: 6px; }
+.record-body .markdown-shell { min-height: 0; }
+.record-heading { flex-wrap: wrap; gap: 4px; }
+.record-heading h3 { margin: 0 0 0 2px; }
+.record-heading time { color: var(--text); font-weight: 650; font-size: 13px; }
+.record-heading .record-spacer { margin-left: auto; }
+.worklog-history { display: grid; gap: 6px; min-height: 0; overflow-y: auto; align-content: start; margin-top: 2px; }
+/* 记录行：日期 + 进度在首行，摘要独占次行；操作只在选中行显示，避免窄列里挤成一团。 */
+.worklog-history-item { border: 1px solid var(--doc-line); border-radius: 8px; background: var(--note-surface); box-shadow: 0 1px 4px rgb(28 48 54 / 6%); }
+.worklog-history-item.active { border-color: var(--teal); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--teal) 34%, transparent); }
+.worklog-history-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 6px; min-height: 34px; color: var(--muted); padding: 4px 8px 6px; }
+.history-date { min-width: 0; overflow: hidden; border: 0; background: transparent; color: var(--text); padding: 4px 0; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.history-progress { color: var(--teal); font-size: 12px; font-weight: 700; }
+.history-summary { grid-column: 1 / -1; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.history-summary.is-empty { opacity: 0.7; }
+.history-actions { display: none; grid-column: 1 / -1; gap: 2px; justify-content: flex-end; }
+.worklog-history-item.active .history-actions { display: flex; }
+.history-actions .icon-button { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+.worklog-undo { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--pending); border-radius: 6px; background: var(--pending-soft); padding: 6px 10px; font-size: 12px; }
+.compact-button { min-height: 34px; padding: 5px 9px; font-size: 12px; }
+/* TEST-V08-026：历史记录放大视图的左侧日期目录（列表列放大时仍可跳转）。 */
 .history-zoom-toc { display: flex; flex-direction: column; gap: 4px; }
 .history-zoom-toc-entry { display: flex; min-width: 0; min-height: 36px; align-items: center; gap: 7px; border: 0; border-radius: 6px; background: transparent; color: var(--text); padding: 6px 10px; text-align: left; font-size: 13px; }
 .history-zoom-toc-entry:hover { background: var(--surface-muted); }

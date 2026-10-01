@@ -65,8 +65,13 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   toggle.type = "button";
   toggle.className = "markdown-preview-toggle";
   toggle.dataset.previewToggle = "true";
+  toggle.setAttribute("aria-pressed", "true");
+  // TEST-V10-034：源码与编译稿两块常驻（历史记录选中哪条就显示哪条的源码与编译稿），
+  // 这个按钮从「源码/预览切换」改为「专注源码：收起/展开编译稿」。
+  toggle.title = "收起编译稿，只看源码";
+  toggle.setAttribute("aria-label", "收起编译稿，只看源码");
   toggle.append(icon("Eye", 15));
-  toggle.append(document.createTextNode("预览"));
+  toggle.append(document.createTextNode("编译稿"));
 
   const split = document.createElement("div");
   split.className = "markdown-fallback";
@@ -83,12 +88,13 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   const splitter = document.createElement("div");
   splitter.className = "markdown-splitter";
   splitter.setAttribute("role", "separator");
-  splitter.setAttribute("aria-orientation", "vertical");
-  splitter.setAttribute("aria-label", "调整源码与预览宽度");
+  splitter.setAttribute("aria-label", "调整源码与编译稿的大小");
   splitter.tabIndex = 0;
   split.append(textarea, splitter, preview);
   shell.append(toolbar, split);
   options.host.append(shell);
+  // TEST-V10-034：两块常驻，默认展开（窄容器里上下分栏、宽容器里左右分栏，由 CSS 容器查询决定）。
+  split.classList.add("preview-mode");
 
   const clampSplitRatio = (value: number): number => Math.max(0.2, Math.min(0.8, value));
   let splitRatio = clampSplitRatio(options.splitRatio ?? 0.5);
@@ -98,18 +104,25 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   }
   applySplitRatio(splitRatio);
 
+  // TEST-V10-034：分栏方向由 CSS 容器查询决定（同一容器宽度下左右/上下分栏）——
+  // 这里读实际生效的 grid-template-columns 判断轴向，拖拽与方向键按轴向换算比例。
+  const isSideBySide = (): boolean => getComputedStyle(split).gridTemplateColumns.split(" ").length > 1;
+
   splitter.addEventListener("pointerdown", (event) => {
     if (!split.classList.contains("preview-mode")) return;
     event.preventDefault();
     splitter.setPointerCapture(event.pointerId);
     splitter.classList.add("is-dragging");
-    const apply = (clientX: number) => {
+    const apply = (clientX: number, clientY: number) => {
       const rect = split.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      applySplitRatio((clientX - rect.left) / rect.width);
+      const sideBySide = isSideBySide();
+      const size = sideBySide ? rect.width : rect.height;
+      if (size <= 0) return;
+      const position = (sideBySide ? clientX - rect.left : clientY - rect.top) / size;
+      applySplitRatio(position);
     };
-    apply(event.clientX);
-    const move = (moveEvent: PointerEvent) => apply(moveEvent.clientX);
+    apply(event.clientX, event.clientY);
+    const move = (moveEvent: PointerEvent) => apply(moveEvent.clientX, moveEvent.clientY);
     const end = (endEvent: PointerEvent) => {
       splitter.releasePointerCapture(endEvent.pointerId);
       splitter.removeEventListener("pointermove", move);
@@ -126,10 +139,13 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
     options.onSplitRatioChange?.(splitRatio);
   });
   splitter.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const sideBySide = isSideBySide();
+    const forward = sideBySide ? "ArrowLeft" : "ArrowUp";
+    const backward = sideBySide ? "ArrowRight" : "ArrowDown";
+    if (event.key !== forward && event.key !== backward) return;
     event.preventDefault();
     const step = event.shiftKey ? 0.1 : 0.025;
-    applySplitRatio(splitRatio + (event.key === "ArrowLeft" ? step : -step));
+    applySplitRatio(splitRatio + (event.key === forward ? step : -step));
     options.onSplitRatioChange?.(splitRatio);
   });
 
@@ -232,10 +248,13 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   for (const extra of options.toolbarExtras ?? []) toolbar.append(extra);
 
   toggle.addEventListener("click", () => {
-    split.classList.toggle("preview-mode");
-    const showingPreview = split.classList.contains("preview-mode");
-    toggle.replaceChildren(icon(showingPreview ? "FilePenLine" : "Eye", 15), document.createTextNode(showingPreview ? "源码" : "预览"));
-    if (showingPreview) void renderPreview();
+    // TEST-V10-034：不再切换源码/预览，而是收起或展开编译稿（专注写源码）。
+    const expanded = split.classList.toggle("preview-mode");
+    toggle.setAttribute("aria-pressed", String(expanded));
+    toggle.title = expanded ? "收起编译稿，只看源码" : "展开编译稿";
+    toggle.setAttribute("aria-label", toggle.title);
+    toggle.replaceChildren(icon(expanded ? "Eye" : "FilePenLine", 15), document.createTextNode(expanded ? "编译稿" : "展开编译稿"));
+    if (expanded) void renderPreview();
     else textarea.focus();
   });
 

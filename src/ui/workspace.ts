@@ -83,6 +83,7 @@ export function createWorkspaceController(
 
   els.worklogDate.max = toISODate();
   els.worklogDate.value = activeWorkDate;
+  updateRecordHeading();
 
   function currentTask(): Task | null {
     return store.getState().tasks.find((item) => item.id === activeTaskId) ?? null;
@@ -170,8 +171,6 @@ export function createWorkspaceController(
   }
 
   async function mountEditors(): Promise<void> {
-    // 换任务时重置「全部折叠」状态，新任务的当天记录仍默认展开。
-    historyCollapseAll = false;
     const task = currentTask();
     if (!task || activeTab !== "worklog" || worklogEditor) return;
     const generation = ++editorGeneration;
@@ -196,7 +195,8 @@ export function createWorkspaceController(
       onSave: () => { void saveWorklog(); },
       render,
       uploadFiles,
-      toolbarExtras: [els.zoomDaily],
+      // TEST-V10-034：放大按钮留在「当前记录」标题头里（工具栏只保留工具与「收起/展开编译稿」）。
+      toolbarExtras: [],
       splitRatio: store.getState().preferences.markdownSplitRatio,
       onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
@@ -239,7 +239,8 @@ export function createWorkspaceController(
       onSave: () => { void saveWorklog(); },
       render: (markdown) => markdownRenderer?.render(markdown) ?? Promise.resolve(markdown),
       uploadFiles: readOnly ? undefined : uploadEditorFiles,
-      toolbarExtras: [els.zoomDaily],
+      // TEST-V10-034：放大按钮留在「当前记录」标题头里（工具栏只保留工具与「收起/展开编译稿」）。
+      toolbarExtras: [],
       splitRatio: store.getState().preferences.markdownSplitRatio,
       onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
@@ -247,54 +248,61 @@ export function createWorkspaceController(
     await renderWorklogHistory();
   }
 
-  // TEST-V08-024：历史记录的展开集合（重绘后恢复），当前打开在编辑器里的记录默认展开。
-  const expandedWorklogIds = new Set<string>();
-  // TEST-V10-016：用户点了「全部折叠」后，当前编辑记录也不再强制展开（否则重绘时又弹开）。
-  let historyCollapseAll = false;
-
+  // TEST-V10-034：记录列只做选择，行不再就地展开（原展开集合 / 全部展开逻辑随之删除）。
   async function renderWorklogHistory(): Promise<void> {
+    updateRecordHeading();
     els.worklogHistory.replaceChildren();
-    updateHistoryExpandAllButton();
     if (!activeTaskId || !backend.available) {
-      els.worklogHistory.append(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无工作记录" }));
+      els.worklogHistory.append(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无记录" }));
       return;
     }
     const records = await backend.listWorkLogs(activeTaskId);
     if (!records.length) {
-      els.worklogHistory.append(createElement("p", { className: "workspace-empty", text: "暂无工作记录" }));
+      els.worklogHistory.append(createElement("p", { className: "workspace-empty", text: "暂无记录" }));
       return;
     }
-    const items = await Promise.all(records.map((record) => createHistoryItem(record)));
-    for (const item of items) els.worklogHistory.append(item);
-    updateHistoryExpandAllButton();
+    for (const record of records) els.worklogHistory.append(createHistoryItem(record));
   }
 
-  async function createHistoryItem(record: WorkLog): Promise<HTMLElement> {
+  // TEST-V10-034：右侧记录头显示当前选中的日期（今天标注「今天」）。
+  function updateRecordHeading(): void {
+    const today = toISODate();
+    const label = activeWorkDate === today ? `今天 · ${formatDate(activeWorkDate)}` : formatDate(activeWorkDate);
+    els.worklogRecordDate.textContent = activeWorkLogId ? label : `${label}（未保存）`;
+    els.worklogRecordDate.dateTime = activeWorkDate;
+  }
+
+  function recordSummary(markdown: string): { text: string; empty: boolean } {
+    const line = markdown
+      .split("\n")
+      .map((entry) => entry.replace(/^[#>\-*\s]+/, "").trim())
+      .find((entry) => entry.length > 0);
+    if (!line) return { text: "（空记录）", empty: true };
+    const compact = line.replace(/!\[[^\]]*\]\([^)]*\)/g, "[图片]").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+    return { text: compact.length > 42 ? `${compact.slice(0, 42)}…` : compact, empty: false };
+  }
+
+  function createHistoryItem(record: WorkLog): HTMLElement {
     const item = createElement("article", { className: "worklog-history-item" });
     item.dataset.worklogId = record.id;
-    const expanded = expandedWorklogIds.has(record.id) || (record.id === activeWorkLogId && !historyCollapseAll);
-    item.classList.toggle("expanded", expanded);
+    const active = record.id === activeWorkLogId || (record.workDate === activeWorkDate && !activeWorkLogId);
+    item.classList.toggle("active", active);
     const header = createElement("div", { className: "worklog-history-head" });
     const dateButton = createElement("button", { className: "history-date" });
     dateButton.type = "button";
-    dateButton.dataset.worklogAction = "toggle";
+    dateButton.dataset.worklogAction = "open";
     dateButton.dataset.workDate = record.workDate;
     dateButton.dataset.worklogId = record.id;
-    dateButton.setAttribute("aria-expanded", String(expanded));
-    dateButton.setAttribute("aria-label", `${expanded ? "收起" : "展开"} ${formatDate(record.workDate)}${record.conflictOrigin === "imported" ? "的导入冲突副本" : "的记录"}`);
-    dateButton.append(icon("ChevronDown", 15), document.createTextNode(`${formatDate(record.workDate)}${record.conflictOrigin === "imported" ? " · 导入冲突副本" : ""}`));
+    dateButton.setAttribute("aria-current", String(active));
+    dateButton.setAttribute("aria-label", `打开 ${formatDate(record.workDate)}${record.conflictOrigin === "imported" ? "的导入冲突副本" : "的记录"}`);
+    dateButton.title = formatDate(record.workDate);
+    dateButton.append(document.createTextNode(`${formatListDate(record.workDate)}${record.conflictOrigin === "imported" ? " 冲突副本" : ""}`));
     header.append(dateButton);
-    if (record.progressPercent !== null) header.append(createElement("span", { className: "history-progress", text: `${record.progressPercent}%` }));
-    else header.append(createElement("span"));
-    header.append(createElement("time", { text: formatDateTime(record.updatedAt) }));
+    header.append(record.progressPercent !== null ? createElement("span", { className: "history-progress", text: `${record.progressPercent}%` }) : createElement("span"));
+    const summary = recordSummary(record.contentMarkdown);
+    const summaryLine = createElement("span", { className: `history-summary${summary.empty ? " is-empty" : ""}`, text: summary.text, title: formatDateTime(record.updatedAt) });
+    header.append(summaryLine);
     const actions = createElement("span", { className: "history-actions" });
-    const edit = createElement("button", { className: "icon-button", title: "打开编辑" });
-    edit.type = "button";
-    edit.dataset.worklogAction = "open";
-    edit.dataset.workDate = record.workDate;
-    edit.dataset.worklogId = record.id;
-    edit.setAttribute("aria-label", `编辑 ${formatDate(record.workDate)}${record.conflictOrigin === "imported" ? "的导入冲突副本" : "的记录"}`);
-    edit.append(icon("Pencil", 16));
     const move = createElement("button", { className: "icon-button", title: "修改记录日期" });
     move.type = "button";
     move.dataset.worklogAction = "move-date";
@@ -310,18 +318,12 @@ export function createWorkspaceController(
     const remove = createElement("button", { className: "icon-button danger", title: "删除记录" });
     remove.type = "button";
     remove.dataset.worklogAction = "delete";
+    remove.dataset.worklogId = record.id;
     remove.setAttribute("aria-label", `删除 ${formatDate(record.workDate)} 的记录`);
     remove.append(icon("Trash2", 16));
-    actions.append(edit, move, exportPdf, remove);
+    actions.append(move, exportPdf, remove);
     header.append(actions);
-    const wrap = createElement("div", { className: "history-content-wrap" });
-    const content = createElement("div", { className: "history-content rendered-markdown" });
-    content.innerHTML = record.contentMarkdown
-      ? await (markdownRenderer?.render(record.contentMarkdown) ?? Promise.resolve(renderPlainMarkdown(record.contentMarkdown)))
-      : "";
-    if (!record.contentMarkdown) content.textContent = "（空记录）";
-    wrap.append(content);
-    item.append(header, wrap);
+    item.append(header);
     return item;
   }
 
@@ -812,16 +814,16 @@ export function createWorkspaceController(
       button.setAttribute("aria-pressed", String(zoomed));
     }
   }
-  // TEST-V08-026：每日记录的折叠开关（会话内状态）。
+  // TEST-V08-026：当前记录的折叠开关（会话内状态）。
   // TEST-V08-030：折叠热区扩展到整个区块表头（按钮、输入、标签等交互元素除外）。
-  // TEST-V08-039：历史记录区新增总折叠开关；各区块折叠按钮统一排在标题头最左并左对齐。
+  // TEST-V08-039/034：记录列表总折叠开关；各区块折叠按钮统一排在标题头最左并左对齐。
   const collapseSections = new Map<HTMLButtonElement, HTMLElement>([
     [els.collapseDaily, els.dailySection],
     [els.collapseHistory, els.worklogHistorySection],
   ]);
   const collapseLabels = new Map<HTMLButtonElement, string>([
-    [els.collapseDaily, "每日记录"],
-    [els.collapseHistory, "历史记录"],
+    [els.collapseDaily, "当前记录"],
+    [els.collapseHistory, "记录列表"],
   ]);
   function setSectionCollapsed(section: HTMLElement, button: HTMLButtonElement, collapsed: boolean): void {
     const label = collapseLabels.get(button) ?? "区块";
@@ -872,17 +874,8 @@ export function createWorkspaceController(
           if (collapseSection === section) setSectionCollapsed(collapseSection, collapseButton, false);
         }
       }
-      // 放大历史记录时展开全部条目，保证阅读视图完整；展开状态保留。
+      // TEST-V10-034：放大记录列表时准备好日期目录（行不再就地展开）。
       if (button === els.zoomHistory) {
-        for (const item of els.worklogHistory.querySelectorAll<HTMLElement>(".worklog-history-item")) {
-          item.classList.add("expanded");
-          const toggle = item.querySelector<HTMLButtonElement>("button[data-worklog-action='toggle']");
-          toggle?.setAttribute("aria-expanded", "true");
-          const labelText = toggle?.getAttribute("aria-label") ?? "";
-          toggle?.setAttribute("aria-label", labelText.replace(/^展开/, "收起"));
-          if (item.dataset.worklogId) expandedWorklogIds.add(item.dataset.worklogId);
-        }
-        updateHistoryExpandAllButton();
         populateHistoryZoomToc();
         refreshHistoryTocActive();
       }
@@ -891,42 +884,7 @@ export function createWorkspaceController(
     refreshZoomButtons();
   }
 
-  // TEST-V09-011：历史记录「全部展开/收起」记录开关（不影响整体区块折叠）。
-  function updateHistoryExpandAllButton(): void {
-    const items = [...els.worklogHistory.querySelectorAll<HTMLElement>(".worklog-history-item")];
-    const allExpanded = items.length > 0 && items.every((item) => item.classList.contains("expanded"));
-    els.historyExpandAll.querySelector("svg")?.remove();
-    const glyph = icon(allExpanded ? "ChevronsUp" : "ChevronsDown", 16);
-    glyph.dataset.expandGlyph = allExpanded ? "collapse" : "expand";
-    els.historyExpandAll.prepend(glyph);
-    els.historyExpandAll.title = allExpanded ? "全部收起历史记录" : "全部展开历史记录";
-    els.historyExpandAll.setAttribute("aria-label", allExpanded ? "全部收起历史记录" : "全部展开历史记录");
-    els.historyExpandAll.setAttribute("aria-pressed", String(allExpanded));
-  }
-  function setHistoryExpandAll(expand: boolean): void {
-    // TEST-V10-016：「全部折叠」要真的全折，包括当前编辑记录；下次用户主动展开时再恢复。
-    historyCollapseAll = !expand;
-    for (const item of els.worklogHistory.querySelectorAll<HTMLElement>(".worklog-history-item")) {
-      const id = item.dataset.worklogId ?? "";
-      item.classList.toggle("expanded", expand);
-      const toggle = item.querySelector<HTMLButtonElement>("button[data-worklog-action='toggle']");
-      if (toggle) {
-        toggle.setAttribute("aria-expanded", String(expand));
-        const label = toggle.getAttribute("aria-label") ?? "";
-        toggle.setAttribute("aria-label", label.replace(/^(展开|收起)/, expand ? "收起" : "展开"));
-      }
-      if (expand) expandedWorklogIds.add(id);
-      else expandedWorklogIds.delete(id);
-    }
-    updateHistoryExpandAllButton();
-  }
-  els.historyExpandAll.addEventListener("click", () => {
-    const items = [...els.worklogHistory.querySelectorAll<HTMLElement>(".worklog-history-item")];
-    const allExpanded = items.length > 0 && items.every((item) => item.classList.contains("expanded"));
-    setHistoryExpandAll(!allExpanded);
-  });
-
-  // TEST-V08-026：历史记录放大视图的左侧日期目录；点击条目丝滑滚动到对应记录。
+  // TEST-V08-026：记录列表放大视图的左侧日期目录；点击条目丝滑滚动到对应记录。
   function populateHistoryZoomToc(): void {
     els.historyZoomToc.replaceChildren();
     const items = [...els.worklogHistory.querySelectorAll<HTMLElement>(".worklog-history-item")];
@@ -1067,8 +1025,6 @@ export function createWorkspaceController(
         activeWorkDate = moved.workDate;
         els.worklogDate.value = moved.workDate;
       }
-      expandedWorklogIds.delete(id);
-      expandedWorklogIds.add(moved.id);
       els.worklogDateDialog.close();
       await renderWorklogHistory();
       onActivityChanged?.();
@@ -1118,22 +1074,7 @@ export function createWorkspaceController(
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-worklog-action]");
     const item = button?.closest<HTMLElement>(".worklog-history-item");
     if (!button || !item || !activeTaskId) return;
-    // TEST-V08-024：点击日期行展开/折叠（带高度动画），展开不同记录时平滑切换到编辑器。
-    if (button.dataset.worklogAction === "toggle" && button.dataset.workDate) {
-      const expanded = item.classList.toggle("expanded");
-      button.setAttribute("aria-expanded", String(expanded));
-      button.setAttribute("aria-label", `${expanded ? "收起" : "展开"} ${formatDate(button.dataset.workDate)}的记录`);
-      if (expanded) {
-        expandedWorklogIds.add(item.dataset.worklogId ?? "");
-        // 用户主动展开某条时，解除「全部折叠」状态。
-        historyCollapseAll = false;
-      } else expandedWorklogIds.delete(item.dataset.worklogId ?? "");
-      // TEST-V08-045：放大视图内折叠/展开会改变条目高度，同步刷新目录高亮。
-      if (zoomedButton === els.zoomHistory) refreshHistoryTocActive();
-      updateHistoryExpandAllButton();
-      if (expanded && button.dataset.worklogId !== activeWorkLogId) await changeWorkDate(button.dataset.workDate, false, button.dataset.worklogId);
-      return;
-    }
+    // TEST-V10-034：点击记录行 = 选中它（源码与编译稿随之切换），不再就地展开渲染。
     if (button.dataset.worklogAction === "open" && button.dataset.workDate) await changeWorkDate(button.dataset.workDate, false, button.dataset.worklogId);
     if (button.dataset.worklogAction === "move-date") {
       const record = (await backend.listWorkLogs(activeTaskId)).find((entry) => entry.id === item.dataset.worklogId);
@@ -1769,6 +1710,12 @@ function formatBytes(bytes: number): string {
 
 function formatDate(date: string): string {
   return new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "short", day: "numeric", weekday: "short" }).format(new Date(`${date}T00:00:00`));
+}
+
+// TEST-V10-034：记录列表列很窄（约 168px），列表里用紧凑日期，完整日期放 title/aria-label。
+function formatListDate(date: string): string {
+  const weekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short" }).format(new Date(`${date}T00:00:00`));
+  return `${date.slice(5, 7)}/${date.slice(8, 10)} ${weekday}`;
 }
 
 function formatDateTime(timestamp: number): string {

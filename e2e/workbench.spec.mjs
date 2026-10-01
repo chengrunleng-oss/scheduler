@@ -663,7 +663,8 @@ test("work logs support explicit create, open, delete, IndexedDB removal, and sh
   await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
   const history = page.locator(".worklog-history-item");
   await expect(history).toHaveCount(1);
-  await history.getByRole("button", { name: /编辑/ }).click();
+  // TEST-V10-034：记录行不再有「打开编辑」按钮，点日期即选中（源码与编译稿随之切换）。
+  await history.locator(".history-date").click();
   await expect(editor).toHaveValue(/可撤销删除验证/);
 
   await history.getByRole("button", { name: /删除/ }).click();
@@ -678,7 +679,7 @@ test("work logs support explicit create, open, delete, IndexedDB removal, and sh
   await expect(editor).toHaveValue(/可撤销删除验证/);
 });
 
-test("worklog editor shows Markdown source while history renders compiled HTML (TEST-V08-014a)", async ({ page }) => {
+test("worklog editor keeps Markdown source and the compiled pane renders HTML (TEST-V08-014a/034)", async ({ page }) => {
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
@@ -687,17 +688,18 @@ test("worklog editor shows Markdown source while history renders compiled HTML (
   await editor.fill("# 今日标题\n\n**加粗结论** 与 [示例链接](https://example.com)");
   await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
 
-  // 编辑区保留 Markdown 源码。
+  // 源码窗格保留 Markdown 源码。
   await expect(editor).toHaveValue("# 今日标题\n\n**加粗结论** 与 [示例链接](https://example.com)");
-  // 历史记录显示编译后的 HTML，而不是源码。
-  const historyContent = page.locator("#worklogHistory .history-content");
-  await expect(historyContent.locator("h1")).toHaveText("今日标题");
-  await expect(historyContent.locator("strong")).toHaveText("加粗结论");
-  await expect(historyContent.locator("a")).toHaveAttribute("href", "https://example.com");
-  await expect(historyContent).not.toContainText("**");
+  // TEST-V10-034：编译稿窗格（与源码同属编辑器，常驻）显示编译后的 HTML，而不是源码。
+  const compiled = page.locator("#worklogEditor .markdown-preview");
+  await expect(compiled).toBeVisible();
+  await expect(compiled.locator("h1")).toHaveText("今日标题");
+  await expect(compiled.locator("strong")).toHaveText("加粗结论");
+  await expect(compiled.locator("a")).toHaveAttribute("href", "https://example.com");
+  await expect(compiled).not.toContainText("**");
 });
 
-test("history records provide an expand-all / collapse-all toggle (TEST-V09-011)", async ({ page }) => {
+test("records select instead of expanding, and drive source + compiled panes (TEST-V09-011 retired / TEST-V10-034)", async ({ page }) => {
   const iso = (offsetDays) => {
     const now = new Date();
     now.setDate(now.getDate() + offsetDays);
@@ -711,23 +713,24 @@ test("history records provide an expand-all / collapse-all toggle (TEST-V09-011)
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(3, { timeout: 20_000 });
 
-  const button = page.locator("#historyExpandAll");
-  await expect(button).toBeVisible();
-  // TEST-V09-011：默认只展开当天(active)记录，因此未“全部展开”。
-  await expect(button).toHaveAttribute("aria-pressed", "false");
-  await expect(button).toHaveAttribute("aria-label", "全部展开历史记录");
+  // TEST-V10-034：「全部展开/收起」随就地展开一起下线。
+  await expect(page.locator("#historyExpandAll")).toHaveCount(0);
+  await expect(page.locator("#worklogHistory .history-content")).toHaveCount(0);
 
-  // 展开全部。
-  await button.click();
-  await expect(page.locator("#worklogHistory .worklog-history-item.expanded")).toHaveCount(3, { timeout: 5_000 });
-  await expect(button).toHaveAttribute("aria-pressed", "true");
-  await expect(button).toHaveAttribute("aria-label", "全部收起历史记录");
+  // 当天记录默认选中：源码与编译稿都是「记录0」。
+  const rows = page.locator("#worklogHistory .worklog-history-item");
+  await expect(rows.nth(0)).toHaveClass(/active/);
+  await expect(page.locator("#worklogEditor .markdown-source")).toHaveValue(/记录0/);
+  await expect(page.locator("#worklogEditor .markdown-preview")).toContainText("记录0");
 
-  // 收起全部：TEST-V10-016 起「全部折叠」包含当前编辑记录，全部收起。
-  await button.click();
-  await expect(page.locator("#worklogHistory .worklog-history-item.expanded")).toHaveCount(0, { timeout: 5_000 });
-  await expect(button).toHaveAttribute("aria-pressed", "false");
+  // 点第二条即选中：右侧源码与编译稿一起切换到「记录1」。
+  await rows.nth(1).locator(".history-date").click();
+  await expect(rows.nth(1)).toHaveClass(/active/);
+  await expect(rows.nth(0)).not.toHaveClass(/active/);
+  await expect(page.locator("#worklogEditor .markdown-source")).toHaveValue(/记录1/);
+  await expect(page.locator("#worklogEditor .markdown-preview")).toContainText("记录1");
 });
 
 test("picking a folder stores its structure as real directories (TEST-V09-012/020)", async ({ page }) => {
@@ -917,9 +920,9 @@ test("attachment folders can be created, moved, renamed and recursively deleted 
   await expect(folderRow("报告")).toHaveCount(0);
   await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length)).toBe(0);
   expect(await page.evaluate(async () => await globalThis.__workspaceBackendForTests.listAttachmentFolders("task-1"))).toEqual([]);
-  // 被删除的附件在 Markdown 里渲染为「已失效」占位，而不是坏链接。
+  // 被删除的附件在 Markdown 里渲染为「已失效」占位，而不是坏链接（TEST-V10-034：编译稿窗格承载渲染结果）。
   await page.locator("#worklogTab").click();
-  await expect(page.locator("#worklogHistory")).toContainText("已失效", { timeout: 20_000 });
+  await expect(page.locator("#worklogEditor .markdown-preview")).toContainText("已失效", { timeout: 20_000 });
 });
 
 test("task workspace panel is flush with the viewport top in every layout (TEST-V10-024)", async ({ page }) => {
@@ -962,7 +965,7 @@ test("task workspace panel is flush with the viewport top in every layout (TEST-
   }
 });
 
-test("history and daily preview render compiled markdown with matching spacing (TEST-V10-023)", async ({ page }) => {
+test("compiled pane renders markdown with normal document spacing (TEST-V10-023/034)", async ({ page }) => {
   await page.evaluate(async () => {
     await globalThis.__workspaceBackendForTests.saveWorkLog({
       taskId: "task-1",
@@ -974,38 +977,32 @@ test("history and daily preview render compiled markdown with matching spacing (
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
-  await page.locator("#worklogEditor .markdown-preview-toggle").click();
-  const history = page.locator(".worklog-history-item.expanded .history-content");
-  await expect(history).toBeVisible();
+  // TEST-V10-034：编译稿常驻（不必再点预览开关），记录行只显示首行摘要。
+  const compiled = page.locator("#worklogEditor .markdown-preview");
+  await expect(compiled.locator("p")).toHaveCount(2, { timeout: 20_000 });
   const gaps = await page.evaluate(() => {
-    const read = (root) => {
-      if (!root) return null;
-      const paragraphs = [...root.querySelectorAll("p")];
-      if (paragraphs.length < 2) return null;
-      const first = paragraphs[0].getBoundingClientRect();
-      const second = paragraphs[1].getBoundingClientRect();
-      const item = root.querySelector("ul li");
-      const style = getComputedStyle(paragraphs[0]);
-      return {
-        paragraphGap: Math.round((second.top - first.bottom) * 100) / 100,
-        listGap: item ? Math.round((item.getBoundingClientRect().top - second.bottom) * 100) / 100 : null,
-        lineHeight: Math.round(Number.parseFloat(style.lineHeight) * 100) / 100,
-        whiteSpace: style.whiteSpace,
-      };
-    };
+    const root = document.querySelector("#worklogEditor .markdown-preview");
+    if (!root) return null;
+    const paragraphs = [...root.querySelectorAll("p")];
+    const first = paragraphs[0].getBoundingClientRect();
+    const second = paragraphs[1].getBoundingClientRect();
+    const item = root.querySelector("ul li");
+    const style = getComputedStyle(paragraphs[0]);
     return {
-      preview: read(document.querySelector("#worklogEditor .markdown-preview")),
-      history: read(document.querySelector(".worklog-history-item.expanded .history-content")),
+      paragraphGap: Math.round((second.top - first.bottom) * 100) / 100,
+      listGap: item ? Math.round((item.getBoundingClientRect().top - second.bottom) * 100) / 100 : null,
+      lineHeight: Math.round(Number.parseFloat(style.lineHeight) * 100) / 100,
+      whiteSpace: style.whiteSpace,
     };
   });
-  expect(gaps.preview).not.toBeNull();
-  expect(gaps.history).not.toBeNull();
-  // 同一份 Markdown 在两处编译后，段间距、列表间距与行高必须一致（历史记录此前多了 pre-wrap 造成松排版）。
-  expect(gaps.preview.whiteSpace).toBe("normal");
-  expect(gaps.history.whiteSpace).toBe("normal");
-  expect(Math.abs(gaps.history.paragraphGap - gaps.preview.paragraphGap)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(gaps.history.listGap - gaps.preview.listGap)).toBeLessThanOrEqual(0.5);
-  expect(gaps.history.lineHeight).toBe(gaps.preview.lineHeight);
+  expect(gaps).not.toBeNull();
+  // pre-wrap 会把编译后 HTML 里的换行当空行渲染（段间距 16px → 57.6px、列表间距 16px → 83.2px），这里守住正常排版。
+  expect(gaps.whiteSpace).toBe("normal");
+  expect(gaps.paragraphGap).toBeLessThanOrEqual(24);
+  expect(gaps.listGap).toBeLessThanOrEqual(24);
+  expect(gaps.lineHeight).toBeGreaterThan(15);
+  // 记录行只显示首行摘要，不再承载整份编译稿。
+  await expect(page.locator("#worklogHistory .history-summary").first()).toHaveText("第一段文字。");
 });
 
 test("renaming an attachment syncs markdown link text without touching code fences (TEST-V10-021)", async ({ page }) => {
@@ -1141,10 +1138,9 @@ test("image dropped into daily record is stored as an attachment reference and s
   await dragFile("#worklogEditor .markdown-preview", ["drop"]);
   await expect(page.locator("#worklogEditor .markdown-shell")).not.toHaveClass(/drag-active/);
 
-  // 编辑器源码出现 attachment: 引用；预览默认收起，手动打开后渲染为真实图片。
+  // 编辑器源码出现 attachment: 引用；TEST-V10-034：编译稿常驻，直接渲染为真实图片。
   await expect(page.locator("#worklogEditor textarea")).toHaveValue(/!\[photo\.png\]\(attachment:[^)]+\)/, { timeout: 20_000 });
-  await expect(page.locator("#worklogEditor .markdown-preview")).toBeHidden();
-  await page.locator("#worklogEditor .markdown-preview-toggle").click();
+  await expect(page.locator("#worklogEditor .markdown-preview")).toBeVisible();
   await expect(page.locator("#worklogEditor .markdown-preview img")).toHaveAttribute("src", /^blob:/, { timeout: 20_000 });
   await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
 
@@ -1156,11 +1152,11 @@ test("image dropped into daily record is stored as an attachment reference and s
   expect(attachment).toMatchObject({ name: "photo.png", kind: "image" });
   expect(attachment.bytes).toBeGreaterThan(0);
 
-  // 刷新后历史记录仍能解析 attachment: 引用并显示图片。
+  // 刷新后编译稿仍能解析 attachment: 引用并显示图片（TEST-V10-034：编译稿在编辑器窗格里）。
   await page.reload();
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
-  await expect(page.locator("#worklogHistory .history-content img")).toHaveAttribute("src", /^blob:/, { timeout: 20_000 });
+  await expect(page.locator("#worklogEditor .markdown-preview img")).toHaveAttribute("src", /^blob:/, { timeout: 20_000 });
 });
 
 test("attachments panel accepts drag-and-drop upload and the task folder opens in the system picker (TEST-V08-019/020)", async ({ page }) => {
@@ -1258,7 +1254,7 @@ test("component zoom overlays fill the viewport and Escape restores (TEST-V08-02
   await expect(zoomButton.locator("svg.lucide-maximize-2")).toHaveCount(1);
 });
 
-test("history zoom expands all records and shows complete content (TEST-V08-025)", async ({ page }) => {
+test("records list zoom fills the viewport and the date index jumps between records (TEST-V08-025/034)", async ({ page }) => {
   const iso = (offsetDays) => {
     const now = new Date();
     now.setDate(now.getDate() + offsetDays);
@@ -1276,15 +1272,13 @@ test("history zoom expands all records and shows complete content (TEST-V08-025)
   await zoomButton.click();
   const section = page.locator("#worklogHistorySection");
   await expect(section).toHaveClass(/zoom-overlay/);
-  // 全部条目自动展开，展开态内容不再受 420px 上限与内滚动限制。
-  for (const item of await page.locator("#worklogHistory .worklog-history-item").all()) {
-    await expect(item).toHaveClass(/expanded/);
-  }
-  const content = page.locator("#worklogHistory .worklog-history-item.expanded .history-content").first();
-  await expect(content).toHaveCSS("max-height", "none");
-  const contentMetrics = await content.evaluate((node) => ({ scrollHeight: node.scrollHeight, clientHeight: node.clientHeight }));
-  expect(contentMetrics.scrollHeight).toBeLessThanOrEqual(contentMetrics.clientHeight + 1);
-  await expect(content).toContainText("长内容");
+  // TEST-V10-034：记录行不再就地展开，放大视图用左侧日期目录 + 右侧完整列表呈现。
+  await expect(section.locator(".history-content")).toHaveCount(0);
+  await expect(page.locator("#historyZoomToc")).toBeVisible();
+  await expect(page.locator("#historyZoomToc .history-zoom-toc-entry")).toHaveCount(2, { timeout: 20_000 });
+  // 行摘要始终只占一行，长内容不会把列表撑成文档。
+  const summaryHeight = await page.locator("#worklogHistory .history-summary").first().evaluate((node) => Math.round(node.getBoundingClientRect().height));
+  expect(summaryHeight).toBeLessThanOrEqual(24);
   const overlayBox = await section.boundingBox();
   expect(Math.round(overlayBox.width)).toBe(1440);
   expect(Math.round(overlayBox.height)).toBe(900);
@@ -1293,7 +1287,7 @@ test("history zoom expands all records and shows complete content (TEST-V08-025)
   await expect(section).not.toHaveClass(/zoom-overlay/);
 });
 
-test("description and daily sections collapse, and history zoom offers a date index with smooth jumps (TEST-V08-026)", async ({ page }) => {
+test("daily record collapses, and records-list zoom offers a date index with smooth jumps (TEST-V08-026/034)", async ({ page }) => {
   const iso = (offsetDays) => {
     const now = new Date();
     now.setDate(now.getDate() + offsetDays);
@@ -1301,30 +1295,29 @@ test("description and daily sections collapse, and history zoom offers a date in
   };
   await page.evaluate(async ({ dates }) => {
     for (let index = 0; index < dates.length; index += 1) {
-      // TEST-V10-023：历史记录排版收紧后 30 字重复不再撑出滚动条，这里加长内容以保证「点击目录滚动跳转」确实需要滚动。
-      await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(120)}${index}`, progressPercent: 10 * index });
+      // TEST-V10-034：记录行改成紧凑两行卡片后，需要足够多的记录才能撑出列表滚动，从而验证「点目录滚动跳转」。
+      await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(30)}${index}`, progressPercent: 10 * index });
     }
-  }, { dates: [iso(0), iso(-1), iso(-2)] });
+  }, { dates: Array.from({ length: 20 }, (_, index) => iso(-index)) });
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  // 每日记录折叠/展开（长期描述区块已按 TEST-V10-033 下线）。
+  // 当前记录折叠/展开（长期描述区块已按 TEST-V10-033 下线）。
   const collapseDaily = page.locator("#collapseDaily");
   await collapseDaily.click();
   await expect(page.locator("#worklogEditor")).toBeHidden();
   await collapseDaily.click();
   await expect(page.locator("#worklogEditor")).toBeVisible();
 
-  // 历史记录放大：左侧日期目录按日期倒序，点击末条丝滑滚动到对应记录。
-  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(3, { timeout: 20_000 });
+  // 记录列表放大：左侧日期目录按日期倒序，点击末条丝滑滚动到对应记录。
+  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(20, { timeout: 20_000 });
   await page.locator("#zoomHistory").click();
-  // 等待展开动画（220ms）结束再点击目录，避免平滑滚动在布局动画期间被浏览器取消。
   await page.waitForTimeout(300);
   const toc = page.locator("#historyZoomToc");
   await expect(toc).toBeVisible();
   const entries = toc.locator(".history-zoom-toc-entry");
-  await expect(entries).toHaveCount(3);
+  await expect(entries).toHaveCount(20);
   // 目录首条为当前（最新）记录并高亮。
   await expect(entries.first()).toHaveClass(/active/);
   await entries.last().click();
@@ -1341,27 +1334,32 @@ test("description and daily sections collapse, and history zoom offers a date in
   expect(jumpGeometry.lastTop).toBeGreaterThanOrEqual(jumpGeometry.overlayTop - 1);
   expect(jumpGeometry.lastTop).toBeLessThan(jumpGeometry.overlayBottom);
   expect(jumpGeometry.scrollTop).toBeGreaterThan(0);
+  // 滚动到位后 scroll-spy 高亮的是列表顶部那条（能滚到最底时不会是首条），说明高亮确实跟着滚动走。
+  const activeIndex = await page.evaluate(() => [...document.querySelectorAll("#historyZoomToc .history-zoom-toc-entry")].findIndex((entry) => entry.classList.contains("active")));
+  expect(activeIndex).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("#historyZoomToc")).toBeHidden();
 
-  // 折叠多条记录后不残留空白条：折叠项高度只剩标题行，内容包装高度为 0。
+  // TEST-V10-034：记录行没有就地展开态，列表里每行都是紧凑的两行卡片，选中不改高度。
   await page.locator("#worklogHistory .worklog-history-item").nth(1).locator(".history-date").click();
   await page.locator("#worklogHistory .worklog-history-item").nth(2).locator(".history-date").click();
   await page.waitForTimeout(400);
   const geometry = await page.evaluate(() => {
     return [...document.querySelectorAll("#worklogHistory .worklog-history-item")].map((item) => ({
-      collapsed: !item.classList.contains("expanded"),
+      active: item.classList.contains("active"),
       height: Math.round(item.getBoundingClientRect().height),
-      wrapHeight: Math.round(item.querySelector(".history-content-wrap").getBoundingClientRect().height),
+      hasContent: Boolean(item.querySelector(".history-content-wrap, .history-content")),
     }));
   });
-  for (const entry of geometry.filter((item) => item.collapsed)) {
-    expect(entry.wrapHeight).toBe(0);
-    expect(entry.height).toBeLessThan(60);
+  for (const entry of geometry) {
+    expect(entry.hasContent).toBe(false);
+    // 未选中的行只有「日期 + 进度 + 摘要」，选中的行额外多一排操作按钮。
+    expect(entry.height).toBeLessThan(entry.active ? 140 : 70);
   }
+  expect(geometry.filter((entry) => entry.active)).toHaveLength(1);
 });
 
-test("worklog history expands, collapses, and moves dates (TEST-V08-024)", async ({ page }) => {
+test("worklog records select, switch panes, and move dates (TEST-V08-024/034)", async ({ page }) => {
   const iso = (offsetDays) => {
     const now = new Date();
     now.setDate(now.getDate() + offsetDays);
@@ -1385,16 +1383,17 @@ test("worklog history expands, collapses, and moves dates (TEST-V08-024)", async
   const history = page.locator(".worklog-history-item");
   await expect(history).toHaveCount(2);
 
-  // 展开/折叠：点击日期行切换，chevron 与 aria-expanded 同步。
+  // TEST-V10-034：点击记录行＝选中（源码与编译稿一起切换），没有展开/折叠态。
   const second = history.nth(1);
-  const toggleButton = second.locator(".history-date");
-  await expect(toggleButton.locator("svg.lucide-icon")).toHaveCount(1);
-  await toggleButton.click();
-  await expect(second).toHaveClass(/expanded/);
-  await expect(toggleButton).toHaveAttribute("aria-expanded", "true");
-  await toggleButton.click();
+  const selectButton = second.locator(".history-date");
+  await selectButton.click();
+  await expect(second).toHaveClass(/active/);
   await expect(second).not.toHaveClass(/expanded/);
-  await expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+  await expect(second.locator(".history-content-wrap")).toHaveCount(0);
+  await expect(page.locator("#worklogEditor .markdown-source")).toHaveValue(/昨天的记录/);
+  await expect(page.locator("#worklogEditor .markdown-preview")).toContainText("昨天的记录");
+  // 改期按钮只在选中行可见。
+  await expect(second.locator(".history-actions")).toBeVisible();
 
   // 改期：把昨天的记录移动到前天。
   await second.getByRole("button", { name: /修改 .* 的记录日期/ }).click();
@@ -1474,17 +1473,16 @@ test("zoomed daily record panes stretch to the viewport and scroll long content 
   // 源码窗格撑满放大层并可滚动到底。
   const source = page.locator("#dailySection .markdown-source");
   const sourceGeometry = await source.evaluate((node) => ({ clientHeight: node.clientHeight, scrollHeight: node.scrollHeight }));
-  expect(sourceGeometry.clientHeight).toBeGreaterThan(600);
+  expect(sourceGeometry.clientHeight).toBeGreaterThan(280);
   expect(sourceGeometry.scrollHeight).toBeGreaterThan(sourceGeometry.clientHeight);
   await source.evaluate((node) => { node.scrollTop = node.scrollHeight; });
   expect(await source.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
 
-  // 预览（编译区）同样撑满并可滚动到底。
-  await page.locator("#dailySection .markdown-preview-toggle").click();
-  await page.waitForTimeout(250);
+  // TEST-V10-034：编译稿常驻（无需再点预览开关），放大后同样撑满并可滚动到底。
   const preview = page.locator("#dailySection .markdown-preview");
+  await expect(preview).toBeVisible();
   const previewGeometry = await preview.evaluate((node) => ({ clientHeight: node.clientHeight, scrollHeight: node.scrollHeight }));
-  expect(previewGeometry.clientHeight).toBeGreaterThan(600);
+  expect(previewGeometry.clientHeight).toBeGreaterThan(280);
   expect(previewGeometry.scrollHeight).toBeGreaterThan(previewGeometry.clientHeight);
   await preview.evaluate((node) => { node.scrollTop = node.scrollHeight; });
   expect(await preview.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
@@ -1513,7 +1511,7 @@ test("Esc closes layers step by step: lightbox first, then the section zoom (TES
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#zoomDaily").click();
   await expect(page.locator("#dailySection")).toHaveClass(/zoom-overlay/);
-  await page.locator("#dailySection .markdown-preview-toggle").click();
+  // TEST-V10-034：编译稿常驻，直接点图片开灯箱。
   await expect(page.locator("#dailySection .markdown-preview img")).toBeVisible();
   await page.locator("#dailySection .markdown-preview img").click();
   await expect(page.locator(".markdown-lightbox")).toBeVisible();
@@ -1545,7 +1543,7 @@ test("section headings toggle collapse on the whole row and stick while scrollin
   await expect(page.locator("#dailySection")).toHaveClass(/zoom-overlay/);
   await page.keyboard.press("Escape");
 
-  // 035：滚动工作区面板时，历史记录区块标题栏吸顶保持可见。
+  // 035（TEST-V10-034 重写）：面板不再整页滚动，改为记录列表自身内滚；列表滚到底时区块标题栏始终贴面板顶部。
   const iso = (offsetDays) => {
     const now = new Date();
     now.setDate(now.getDate() + offsetDays);
@@ -1555,26 +1553,40 @@ test("section headings toggle collapse on the whole row and stick while scrollin
     for (let index = 0; index < dates.length; index += 1) {
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(40)}`, progressPercent: 0 });
     }
-  }, { dates: [iso(0), iso(-1), iso(-2), iso(-3)] });
+  }, { dates: Array.from({ length: 20 }, (_, index) => iso(-index)) });
   await page.locator("#detailClose").click();
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
-  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(4, { timeout: 20_000 });
-  // 展开全部记录使历史区块足够高，滚动后标题栏才会触发吸顶。
-  await page.evaluate(() => {
-    for (const item of document.querySelectorAll("#worklogHistory .worklog-history-item")) item.classList.add("expanded");
-  });
-  await page.waitForTimeout(300);
+  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(20, { timeout: 20_000 });
   const panel = page.locator("#worklogPanel");
-  await panel.evaluate((node) => { node.scrollTop = node.scrollHeight; });
-  await page.waitForTimeout(300);
+  const before = await page.evaluate(() => {
+    const panel = document.querySelector("#worklogPanel");
+    const list = document.querySelector("#worklogHistory");
+    const heading = document.querySelector("#worklogHistorySection .workspace-section-heading");
+    return {
+      panelScrollable: panel.scrollHeight - panel.clientHeight,
+      listScrollable: list.scrollHeight - list.clientHeight,
+      headingOffset: Math.round(heading.getBoundingClientRect().top - panel.getBoundingClientRect().top),
+    };
+  });
+  expect(before.panelScrollable).toBe(0);
+  expect(before.listScrollable).toBeGreaterThan(0);
+  expect(before.headingOffset).toBeLessThanOrEqual(12);
+  await page.locator("#worklogHistory").evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  await page.waitForTimeout(200);
   const sticky = await page.evaluate(() => {
     const panel = document.querySelector("#worklogPanel");
+    const list = document.querySelector("#worklogHistory");
     const heading = document.querySelector("#worklogHistorySection .workspace-section-heading");
-    return { panelTop: panel.getBoundingClientRect().top, headingTop: heading.getBoundingClientRect().top, panelScrollTop: panel.scrollTop };
+    return {
+      panelTop: panel.getBoundingClientRect().top,
+      headingOffset: Math.round(heading.getBoundingClientRect().top - panel.getBoundingClientRect().top),
+      listScrollTop: list.scrollTop,
+    };
   });
-  expect(sticky.panelScrollTop).toBeGreaterThan(0);
-  expect(Math.abs(sticky.headingTop - sticky.panelTop)).toBeLessThanOrEqual(2);
+  expect(sticky.listScrollTop).toBeGreaterThan(0);
+  expect(sticky.headingOffset).toBe(before.headingOffset);
+  await expect(panel).toBeVisible();
 });
 
 test("default due date offers extended options and pre-fills the inline form (TEST-V08-031)", async ({ page }) => {
@@ -1622,31 +1634,31 @@ test("video attachments preview inline and embed into rendered markdown (TEST-V0
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#worklogEditor textarea").first().fill(`# 今日视频\n\n[演示视频](attachment:${videoId})`);
   await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
-  await page.locator("#dailySection .markdown-preview-toggle").click();
+  // TEST-V10-034：编译稿常驻，直接渲染内嵌播放器。
   await expect(page.locator("#dailySection .markdown-preview video.attachment-video")).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("#dailySection .markdown-preview video.attachment-video")).toHaveAttribute("src", /^blob:/);
 });
 
-test("zoom buttons sit right of the preview toggle and the source pane fills the overlay (TEST-V08-033/034)", async ({ page }) => {
+test("record zoom button lives in the record heading and panes fill the overlay (TEST-V08-033/034)", async ({ page }) => {
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  // 033：放大按钮在编辑器工具栏内、位于“源码/预览”切换键右侧（TEST-V10-033：只剩每日记录编辑器）。
+  // 033（TEST-V10-034 重写）：放大按钮现在在「当前记录」标题头里（编辑器两块常驻，工具栏只剩「收起/展开编译稿」）。
   const order = await page.evaluate(() => {
-    const toggle = document.querySelector("#dailySection .markdown-preview-toggle");
     const zoom = document.querySelector("#zoomDaily");
+    const heading = document.querySelector(".record-heading");
     return {
-      zoomParent: zoom.parentElement?.className ?? null,
-      nextIsZoom: toggle.nextElementSibling === zoom,
+      zoomInHeading: heading?.contains(zoom) ?? false,
       zoomInWorklogEditor: Boolean(zoom.closest("#worklogEditor")),
+      toggleInEditor: Boolean(document.querySelector("#worklogEditor .markdown-preview-toggle")),
     };
   });
-  expect(order.zoomParent).toBe("markdown-toolbar");
-  expect(order.nextIsZoom).toBe(true);
-  expect(order.zoomInWorklogEditor).toBe(true);
+  expect(order.zoomInHeading).toBe(true);
+  expect(order.zoomInWorklogEditor).toBe(false);
+  expect(order.toggleInEditor).toBe(true);
 
-  // 034：放大后源码区铺展到底（覆盖用户手动 resize 的内联高度）且禁用手动 resize。
+  // 034：放大后源码区铺展（覆盖用户手动设置的内联高度）且禁用手动 resize；编译稿同样撑开。
   await page.evaluate(() => {
     const source = document.querySelector("#dailySection .markdown-source");
     source.style.height = "300px";
@@ -1655,10 +1667,12 @@ test("zoom buttons sit right of the preview toggle and the source pane fills the
   await page.waitForTimeout(250);
   const geometry = await page.evaluate(() => {
     const source = document.querySelector("#dailySection .markdown-source");
+    const preview = document.querySelector("#dailySection .markdown-preview");
     const style = getComputedStyle(source);
-    return { clientHeight: source.clientHeight, height: style.height, resize: style.resize };
+    return { clientHeight: source.clientHeight, previewHeight: preview.clientHeight, resize: style.resize };
   });
-  expect(geometry.clientHeight).toBeGreaterThan(600);
+  expect(geometry.clientHeight).toBeGreaterThan(250);
+  expect(geometry.previewHeight).toBeGreaterThan(250);
   expect(geometry.resize).toBe("none");
   await page.keyboard.press("Escape");
   await expect(page.locator("#dailySection")).not.toHaveClass(/zoom-overlay/);
@@ -1668,17 +1682,17 @@ test("collapse buttons switch to an expand chevron when collapsed (TEST-V08-036)
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
-  // TEST-V10-033：用每日记录区块验证折叠按钮的图标切换（长期描述区块已下线）。
+  // TEST-V10-033/034：两个区块分别是「当前记录」与记录列表，验证折叠按钮的图标切换。
   const collapse = page.locator("#collapseDaily");
-  await expect(collapse).toHaveAttribute("aria-label", "折叠每日记录");
+  await expect(collapse).toHaveAttribute("aria-label", "折叠当前记录");
   await collapse.click();
   await expect(collapse).toHaveAttribute("aria-pressed", "true");
-  await expect(collapse).toHaveAttribute("aria-label", "展开每日记录");
+  await expect(collapse).toHaveAttribute("aria-label", "展开当前记录");
   await expect(collapse.locator("[data-collapse-glyph='expand']")).toHaveCount(1);
   await expect(page.locator("#worklogEditor")).toBeHidden();
   await collapse.click();
   await expect(collapse).toHaveAttribute("aria-pressed", "false");
-  await expect(collapse).toHaveAttribute("aria-label", "折叠每日记录");
+  await expect(collapse).toHaveAttribute("aria-label", "折叠当前记录");
   await expect(collapse.locator("[data-collapse-glyph='collapse']")).toHaveCount(1);
   await expect(page.locator("#worklogEditor")).toBeVisible();
 });
@@ -1693,32 +1707,36 @@ test("history collapses, three collapse buttons align left, zoom TOC never slide
     for (let index = 0; index < dates.length; index += 1) {
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(80)}`, progressPercent: 10 * index });
     }
-  }, { dates: [iso(0), iso(-1), iso(-2), iso(-3), iso(-4), iso(-5), iso(-6), iso(-7)] });
+  }, { dates: Array.from({ length: 20 }, (_, index) => iso(-index)) });
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  // 040：每个折叠按钮都是各自标题头的第一个元素，x 坐标一致（左对齐）。TEST-V10-033：长期描述区块已下线。
+  // 040：每个折叠按钮都是各自标题头的第一个元素，且贴着自己标题头左边缘（TEST-V10-034：两块分处左右两栏，x 不再相同）。
   const alignment = await page.evaluate(() => {
     return ["collapseDaily", "collapseHistory"].map((id) => {
       const button = document.querySelector(`#${id}`);
       const heading = button.closest(".workspace-section-heading");
-      return { id, first: heading.firstElementChild === button, x: Math.round(button.getBoundingClientRect().x) };
+      const style = getComputedStyle(heading);
+      const paddingLeft = Number.parseFloat(style.paddingLeft) || 0;
+      const buttonRect = button.getBoundingClientRect();
+      const headingRect = heading.getBoundingClientRect();
+      return { id, first: heading.firstElementChild === button, offset: Math.round(buttonRect.left - headingRect.left - paddingLeft) };
     });
   });
   for (const entry of alignment) {
     expect(entry.first).toBe(true);
-    expect(entry.x).toBe(alignment[0].x);
+    expect(entry.offset).toBeLessThanOrEqual(1);
   }
 
-  // 039：历史记录区总折叠开关，折叠后目录、撤销条与列表全部隐藏。
+  // 039：记录列表总折叠开关，折叠后目录、撤销条与列表全部隐藏。
   const collapseHistory = page.locator("#collapseHistory");
   const historySection = page.locator("#worklogHistorySection");
-  await expect(collapseHistory).toHaveAttribute("aria-label", "折叠历史记录");
-  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(8, { timeout: 20_000 });
+  await expect(collapseHistory).toHaveAttribute("aria-label", "折叠记录列表");
+  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(20, { timeout: 20_000 });
   await collapseHistory.click();
   await expect(collapseHistory).toHaveAttribute("aria-pressed", "true");
-  await expect(collapseHistory).toHaveAttribute("aria-label", "展开历史记录");
+  await expect(collapseHistory).toHaveAttribute("aria-label", "展开记录列表");
   await expect(collapseHistory.locator("[data-collapse-glyph='expand']")).toHaveCount(1);
   await expect(historySection).toHaveClass(/section-collapsed/);
   await expect(page.locator("#worklogHistory")).toBeHidden();
@@ -1733,7 +1751,7 @@ test("history collapses, three collapse buttons align left, zoom TOC never slide
   await expect(historySection).toHaveClass(/zoom-overlay/);
   await expect(historySection).not.toHaveClass(/section-collapsed/);
   await expect(collapseHistory).toHaveAttribute("aria-pressed", "false");
-  await expect(collapseHistory).toHaveAttribute("title", "折叠历史记录");
+  await expect(collapseHistory).toHaveAttribute("title", "折叠记录列表");
   await expect(collapseHistory.locator("svg.lucide-chevron-down")).toHaveCount(1);
   await expect(page.locator("#worklogHistory")).toBeVisible();
 
@@ -1785,37 +1803,32 @@ test("daily heading stays on one line and zoom history collapse leaves no inflat
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  // 042：折叠每日记录后标题头保持单行；展开/折叠历史条目（面板高度变化、真实 Chrome 出现滚动条）后仍单行。
-  const headingHeight = async () => page.locator(".daily-heading").evaluate((node) => Math.round(node.getBoundingClientRect().height));
+  // 042（TEST-V10-034 重写）：记录头高度不随折叠/切换选中记录而变化（不换行、不跳动）。
+  const headingHeight = async () => page.locator(".record-heading").evaluate((node) => Math.round(node.getBoundingClientRect().height));
+  const baseline = await headingHeight();
   await page.locator("#collapseDaily").click();
-  expect(await headingHeight()).toBeLessThanOrEqual(60);
+  expect(await headingHeight()).toBe(baseline);
   const items = page.locator("#worklogHistory .worklog-history-item");
   await items.first().locator(".history-date").click();
-  await page.waitForTimeout(400);
-  expect(await headingHeight()).toBeLessThanOrEqual(60);
-  await items.first().locator(".history-date").click();
-  await page.waitForTimeout(400);
-  expect(await headingHeight()).toBeLessThanOrEqual(60);
+  await page.waitForTimeout(300);
+  expect(await headingHeight()).toBe(baseline);
+  await items.nth(1).locator(".history-date").click();
+  await page.waitForTimeout(300);
+  expect(await headingHeight()).toBe(baseline);
 
-  // 043：放大历史记录并折叠全部条目，条目高度回到单行头部，条目之间只有便利贴间距、无拉伸大间隙。
+  // 043（TEST-V10-034 重写）：放大记录列表后，记录行保持紧凑卡片、条目之间只有便利贴间距，无拉伸大间隙。
   await page.locator("#zoomHistory").click();
   await page.waitForTimeout(300);
-  const count = await items.count();
-  for (let index = count - 1; index >= 0; index -= 1) {
-    await items.nth(index).locator(".history-date").click();
-    await page.waitForTimeout(60);
-  }
-  await page.waitForTimeout(500);
   const geometry = await page.evaluate(() => {
     const rects = [...document.querySelectorAll("#worklogHistory .worklog-history-item")].map((item) => {
       const rect = item.getBoundingClientRect();
-      return { top: rect.top, bottom: rect.bottom, height: rect.height };
+      return { top: rect.top, bottom: rect.bottom, height: rect.height, active: item.classList.contains("active") };
     });
     const gaps = rects.slice(1).map((rect, index) => rect.top - rects[index].bottom);
     return { rects, gaps };
   });
   for (const rect of geometry.rects) {
-    expect(rect.height).toBeLessThanOrEqual(54);
+    expect(rect.height).toBeLessThanOrEqual(rect.active ? 140 : 70);
   }
   for (const gap of geometry.gaps) {
     expect(gap).toBeLessThanOrEqual(12);
@@ -1836,7 +1849,8 @@ test("markdown document surfaces stay distinct in every theme (TEST-V08-044)", a
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
-  await expect(page.locator("#worklogHistory .worklog-history-item.expanded .history-content")).toHaveCount(1);
+  // TEST-V10-034：编译稿常驻（不再有展开态的历史内容块）。
+  await expect(page.locator("#worklogEditor .markdown-preview")).toBeVisible();
 
   const readColors = () => page.evaluate(() => {
     const root = getComputedStyle(document.documentElement);
@@ -1846,30 +1860,35 @@ test("markdown document surfaces stay distinct in every theme (TEST-V08-044)", a
       surface: root.getPropertyValue("--surface").trim(),
       doc: root.getPropertyValue("--doc-surface").trim(),
       editor: bgOf(".markdown-editor"),
-      source: bgOf(".markdown-source"),
-      history: bgOf("#worklogHistory .worklog-history-item.expanded .history-content"),
+      source: bgOf("#worklogEditor .markdown-source"),
+      preview: bgOf("#worklogEditor .markdown-shell"),
+      row: bgOf("#worklogHistory .worklog-history-item"),
     };
   });
-  // 浅色主题：文档表面为暖纸白，与整体背景和面板表面都不同；历史子便利贴为纯白、与父便利贴区分。
+  // 浅色主题：文档表面为暖纸白，与整体背景和面板表面都不同；源码窗格用略深的控件表面，记录行是纯白便利贴。
   await page.locator("#themeSelect").selectOption("light");
   const light = await readColors();
   expect(light.doc).toBe("#fdfcf4");
   expect(light.editor).toBe("rgb(253, 252, 244)");
-  expect(light.source).toBe("rgb(253, 252, 244)");
-  expect(light.history).toBe("rgb(255, 255, 255)");
+  expect(light.preview).toBe("rgb(253, 252, 244)");
+  expect(light.source).toBe("rgb(244, 247, 247)");
+  expect(light.row).toBe("rgb(255, 255, 255)");
   expect(light.doc).not.toBe(light.bg);
   expect(light.doc).not.toBe(light.surface);
-  expect(light.history).not.toBe(light.editor);
-  // 深色主题：文档表面为提亮的冷灰，同样与背景/面板区分；子便利贴为更深的嵌套色。
+  expect(light.row).not.toBe(light.editor);
+  expect(light.source).not.toBe(light.editor);
+  // 深色主题：文档表面为提亮的冷灰，同样与背景/面板区分；源码窗格更深、记录行是嵌套色。
   await page.locator("#themeSelect").selectOption("dark");
   const dark = await readColors();
   expect(dark.doc).toBe("#242a2f");
   expect(dark.editor).toBe("rgb(36, 42, 47)");
-  expect(dark.source).toBe("rgb(36, 42, 47)");
-  expect(dark.history).toBe("rgb(27, 32, 36)");
+  expect(dark.preview).toBe("rgb(36, 42, 47)");
+  expect(dark.source).toBe("rgb(32, 37, 40)");
+  expect(dark.row).toBe("rgb(27, 32, 36)");
   expect(dark.doc).not.toBe(dark.bg);
   expect(dark.doc).not.toBe(dark.surface);
-  expect(dark.history).not.toBe(dark.editor);
+  expect(dark.row).not.toBe(dark.editor);
+  expect(dark.source).not.toBe(dark.editor);
 });
 
 test("zoom history TOC highlight follows the visible record while scrolling and clicking (TEST-V08-045)", async ({ page }) => {
@@ -1882,15 +1901,15 @@ test("zoom history TOC highlight follows the visible record while scrolling and 
     for (let index = 0; index < dates.length; index += 1) {
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(200)}`, progressPercent: 10 * index });
     }
-  }, { dates: [iso(0), iso(-1), iso(-2), iso(-3), iso(-4), iso(-5), iso(-6), iso(-7)] });
+  }, { dates: Array.from({ length: 20 }, (_, index) => iso(-index)) });
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
-  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(8, { timeout: 20_000 });
+  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(20, { timeout: 20_000 });
   await page.locator("#zoomHistory").click();
   await page.waitForTimeout(350);
   const toc = page.locator("#historyZoomToc .history-zoom-toc-entry");
-  await expect(toc).toHaveCount(8);
+  await expect(toc).toHaveCount(20);
   // 打开放大视图时，高亮当前视口顶部的记录（第一条）。
   await expect(toc.first()).toHaveClass(/active/);
   await expect(toc.nth(1)).not.toHaveClass(/active/);
@@ -1949,7 +1968,8 @@ test("worklog sections render as sticky notes with nested history records (TEST-
   expect(light.item.bg).toBe("rgb(255, 255, 255)");
   expect(light.item.radius).toBe("8px");
   expect(light.item.bg).not.toBe(light.history.bg);
-  expect(light.collapsedItemHeight).toBeLessThanOrEqual(54);
+  // TEST-V10-034：紧凑两行卡片（日期+进度 / 摘要），未选中行不含操作按钮。
+  expect(light.collapsedItemHeight).toBeLessThanOrEqual(70);
   // 深色：父便利贴为提亮冷灰，子便利贴为更深的嵌套色。
   await page.locator("#themeSelect").selectOption("dark");
   const dark = await read();
@@ -1967,7 +1987,7 @@ test("worklog sections render as sticky notes with nested history records (TEST-
   await page.keyboard.press("Escape");
 });
 
-test("history date headers stick below the section heading while scrolling (TEST-V08-037)", async ({ page }) => {
+test("records list scrolls internally while the section heading stays put (TEST-V08-037 rewritten / TEST-V10-034)", async ({ page }) => {
   const iso = (offsetDays) => {
     const now = new Date();
     now.setDate(now.getDate() + offsetDays);
@@ -1977,44 +1997,43 @@ test("history date headers stick below the section heading while scrolling (TEST
     for (let index = 0; index < dates.length; index += 1) {
       await globalThis.__workspaceBackendForTests.saveWorkLog({ taskId: "task-1", workDate: dates[index], contentMarkdown: `# 记录${index}\n\n${"内容".repeat(80)}`, progressPercent: 10 * index });
     }
-  }, { dates: [iso(0), iso(-1), iso(-2), iso(-3), iso(-4), iso(-5)] });
+  }, { dates: Array.from({ length: 20 }, (_, index) => iso(-index)) });
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
-  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(6, { timeout: 20_000 });
-  await page.evaluate(() => {
-    for (const item of document.querySelectorAll("#worklogHistory .worklog-history-item")) item.classList.add("expanded");
-  });
-  await page.waitForTimeout(300);
+  await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(20, { timeout: 20_000 });
 
-  // 普通视图：滚动面板后至少有一个日期表头吸顶在“区块标题栏高度”处。
-  const panel = page.locator("#worklogPanel");
-  await panel.evaluate((node) => { node.scrollTop = 1100; });
-  await page.waitForTimeout(250);
-  const normal = await page.evaluate(() => {
+  // TEST-V10-034：日期表头不再吸顶（行不再就地展开），改由「列表内滚、标题栏固定」承担同样的定位作用。
+  const result = await page.evaluate(() => {
     const panelNode = document.querySelector("#worklogPanel");
+    const list = document.querySelector("#worklogHistorySection .worklog-history");
+    const heading = document.querySelector("#worklogHistorySection .workspace-section-heading");
     const panelTop = panelNode.getBoundingClientRect().top;
-    const offset = parseFloat(getComputedStyle(document.querySelector(".worklog-history-item.expanded .worklog-history-head")).top) || 53;
-    const heads = [...document.querySelectorAll("#worklogHistory .worklog-history-item.expanded .worklog-history-head")];
-    const stuck = heads.some((head) => Math.abs(head.getBoundingClientRect().top - (panelTop + offset)) <= 3);
-    return { stuck, panelTop, offset, scrollTop: panelNode.scrollTop };
+    const beforeHeadingTop = heading.getBoundingClientRect().top;
+    list.scrollTop = 400;
+    return {
+      panelScrollable: panelNode.scrollHeight - panelNode.clientHeight,
+      listScrollable: list.scrollHeight - list.clientHeight,
+      scrollTop: list.scrollTop,
+      headingOffset: Math.round(heading.getBoundingClientRect().top - panelTop),
+      beforeHeadingTop: Math.round(beforeHeadingTop - panelTop),
+      expandedRows: document.querySelectorAll("#worklogHistory .worklog-history-item.expanded").length,
+    };
   });
-  expect(normal.scrollTop).toBeGreaterThan(0);
-  expect(normal.stuck).toBe(true);
+  expect(result.panelScrollable).toBe(0);
+  expect(result.listScrollable).toBeGreaterThan(0);
+  expect(result.scrollTop).toBeGreaterThan(0);
+  expect(result.headingOffset).toBe(result.beforeHeadingTop);
+  expect(result.expandedRows).toBe(0);
 
-  // 放大视图：历史列表自身滚动，日期表头相对列表吸顶。
+  // 放大视图里同样是列表自身滚动。
   await page.locator("#zoomHistory").click();
   await page.waitForTimeout(300);
-  await page.evaluate(() => { const node = document.querySelector("#worklogHistorySection .worklog-history"); node.scrollTop = 600; });
-  await page.waitForTimeout(250);
   const zoomed = await page.evaluate(() => {
     const list = document.querySelector("#worklogHistorySection .worklog-history");
-    const listTop = list.getBoundingClientRect().top;
-    const heads = [...list.querySelectorAll(".worklog-history-item.expanded .worklog-history-head")];
-    const stuck = heads.some((head) => Math.abs(head.getBoundingClientRect().top - listTop) <= 3);
-    return { stuck, listTop, scrollTop: list.scrollTop };
+    list.scrollTop = 400;
+    return { scrollTop: list.scrollTop };
   });
   expect(zoomed.scrollTop).toBeGreaterThan(0);
-  expect(zoomed.stuck).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.locator("#worklogHistorySection")).not.toHaveClass(/zoom-overlay/);
 });
@@ -2103,22 +2122,29 @@ test("IME composition is not persisted mid-pinyin and commits the final text (TE
   await expect(editor).toHaveValue("12");
 });
 
-test("worklog editor defaults to source-only with an explicit preview toggle (TEST-V08-017b)", async ({ page }) => {
+test("worklog editor keeps source and compiled panes with a collapse toggle (TEST-V08-017b/034)", async ({ page }) => {
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   const editor = page.locator("#worklogEditor textarea");
   const preview = page.locator("#worklogEditor .markdown-preview");
   await editor.fill("**加粗** 内容");
-  // 默认只显示源码，不显示渲染预览。
+  // TEST-V10-034：源码与编译稿两块常驻，默认都可见。
   await expect(editor).toBeVisible();
-  await expect(preview).toBeHidden();
-  await page.locator("#worklogEditor .markdown-preview-toggle").click();
   await expect(preview).toBeVisible();
   await expect(preview.locator("strong")).toHaveText("加粗");
   await expect(editor).toHaveValue("**加粗** 内容");
-  await page.locator("#worklogEditor .markdown-preview-toggle").click();
+  // 工具栏按钮的语义改为「收起/展开编译稿」（专注写源码）。
+  const toggle = page.locator("#worklogEditor .markdown-preview-toggle");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(toggle).toHaveAttribute("title", "收起编译稿，只看源码");
+  await toggle.click();
   await expect(preview).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle).toHaveAttribute("title", "展开编译稿");
+  await toggle.click();
+  await expect(preview).toBeVisible();
+  await expect(preview.locator("strong")).toHaveText("加粗");
 });
 
 test("clicking a rendered image opens a zoom lightbox closable with Escape (TEST-V08-017c)", async ({ page }) => {
@@ -2138,7 +2164,7 @@ test("clicking a rendered image opens a zoom lightbox closable with Escape (TEST
     target.dispatchEvent(new DragEvent("drop", options));
   }, pngBase64);
   await expect(page.locator("#worklogEditor textarea")).toHaveValue(/attachment:/, { timeout: 20_000 });
-  await page.locator("#worklogEditor .markdown-preview-toggle").click();
+  // TEST-V10-034：编译稿常驻，图片直接可见可点。
   const renderedImage = page.locator("#worklogEditor .markdown-preview img");
   await expect(renderedImage).toBeVisible({ timeout: 20_000 });
   await renderedImage.click();
@@ -2305,9 +2331,8 @@ test("markdown source/preview splitter drags in the zoom view and persists (TEST
   await page.locator("#worklogEditor .markdown-source").fill("# 标题\n\n| 列一 | 列二 | 列三 |\n| --- | --- | --- |\n| 1 | 2 | 3 |");
   await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
 
-  // 放大每日记录并切到预览（源码 + 预览分栏）。
+  // 放大当前记录：宽容器下源码与编译稿左右分栏（TEST-V10-034：两块常驻，无需再切预览）。
   await page.locator("#zoomDaily").click();
-  await page.locator("#worklogEditor .markdown-preview-toggle").click();
   const splitter = page.locator("#worklogEditor .markdown-splitter");
   await expect(splitter).toBeVisible();
 
