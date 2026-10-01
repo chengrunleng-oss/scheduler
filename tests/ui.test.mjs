@@ -637,6 +637,12 @@ test("feedback round improvements are wired (TEST-V08-029/030/031/032/033/034/03
   assert.match(taskWorkspace, /class="workspace-section-heading record-heading"[^]*?id="zoomDaily"/);
   assert.doesNotMatch(workspace, /toolbarExtras: \[els\.zoomDaily\]/);
   assert.doesNotMatch(workspace, /toolbarExtras: \[els\.zoomDescription\]/);
+  // 034：两块窗格更名「记录源码 / 编译稿」（工具栏左侧块名 + 预览 aria-label）。
+  assert.match(markdownEditor, /className = "markdown-pane-label"/);
+  assert.match(markdownEditor, /previewLabel \?\? "编译稿"/);
+  assert.match(workspace, /sourceLabel: "记录源码"/);
+  assert.match(workspace, /previewLabel: "编译稿"/);
+  assert.match(layoutCss, /\.markdown-pane-label \{ margin-right: 6px;/);
   // 034：放大后源码区铺展到底并禁用 resize。
   assert.match(responsiveCss, /\.zoom-overlay \.markdown-source \{\s*min-height:\s*0;\s*resize:\s*none;\s*height:\s*auto !important/);
   // 035：区块标题栏吸顶（TEST-V10-034：工作记录改成两栏工作台后不再整页滚动，只剩放大视图/附件面板仍吸顶）。

@@ -2129,7 +2129,10 @@ test("worklog editor keeps source and compiled panes with a collapse toggle (TES
   const editor = page.locator("#worklogEditor textarea");
   const preview = page.locator("#worklogEditor .markdown-preview");
   await editor.fill("**加粗** 内容");
-  // TEST-V10-034：源码与编译稿两块常驻，默认都可见。
+  // TEST-V10-034：两块窗格各有名字——源码块「记录源码」、编译稿块「编译稿」。
+  await expect(page.locator("#worklogEditor .markdown-pane-label")).toHaveText("记录源码");
+  await expect(page.locator("#worklogEditor .markdown-preview")).toHaveAttribute("aria-label", "编译稿");
+  // 源码与编译稿两块常驻，默认都可见。
   await expect(editor).toBeVisible();
   await expect(preview).toBeVisible();
   await expect(preview.locator("strong")).toHaveText("加粗");
@@ -2137,7 +2140,7 @@ test("worklog editor keeps source and compiled panes with a collapse toggle (TES
   // 工具栏按钮的语义改为「收起/展开编译稿」（专注写源码）。
   const toggle = page.locator("#worklogEditor .markdown-preview-toggle");
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await expect(toggle).toHaveAttribute("title", "收起编译稿，只看源码");
+  await expect(toggle).toHaveAttribute("title", "收起编译稿，只看记录源码");
   await toggle.click();
   await expect(preview).toBeHidden();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");

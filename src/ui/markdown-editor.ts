@@ -12,8 +12,11 @@ export interface MarkdownEditorOptions {
   render?: ((markdown: string) => Promise<string>) | undefined;
   // 拖入/粘贴文件入库回调：返回要插入到光标处的 Markdown 片段；返回 null 表示无内容插入。
   uploadFiles?: ((files: File[]) => Promise<string | null>) | undefined;
-  // TEST-V08-033：追加到工具栏末尾（“源码/预览”切换键右侧）的按钮，如区块放大按钮。
+  // TEST-V08-033：追加到工具栏末尾（“收起/展开编译稿”键右侧）的按钮，如区块放大按钮。
   toolbarExtras?: HTMLElement[] | undefined;
+  // TEST-V10-034：两块窗格的名称（工具栏左侧标源码块，右侧切换键标编译稿块）。
+  sourceLabel?: string | undefined;
+  previewLabel?: string | undefined;
   // TEST-V10-015：源码 / 预览分栏比例（0.2–0.8），拖动分隔条或按方向键时回调。
   splitRatio?: number | undefined;
   onSplitRatioChange?: ((ratio: number) => void) | undefined;
@@ -34,7 +37,7 @@ interface ToolbarAction {
   apply(): void;
 }
 
-// 源码编辑 + 实时渲染预览：宽屏左右分栏，窄屏默认源码并提供“预览/源码”切换。
+// 源码编辑 + 实时渲染编译稿：两块常驻（TEST-V10-034），窄容器上下分栏、宽容器左右分栏。
 // 拖入或粘贴文件时交给 uploadFiles 回调入库并插入 attachment: 引用。
 export async function createMarkdownEditor(options: MarkdownEditorOptions): Promise<MarkdownEditorHandle> {
   options.host.replaceChildren();
@@ -60,6 +63,13 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   toolbar.className = "markdown-toolbar";
   toolbar.setAttribute("role", "toolbar");
   toolbar.setAttribute("aria-label", "Markdown 工具");
+  // TEST-V10-034：两块窗格各有名字——工具栏左侧标源码块，右侧切换键标编译稿块。
+  const sourceLabel = options.sourceLabel ?? "源码";
+  const previewLabel = options.previewLabel ?? "编译稿";
+  const sourceName = document.createElement("span");
+  sourceName.className = "markdown-pane-label";
+  sourceName.textContent = sourceLabel;
+  toolbar.append(sourceName);
 
   const toggle = document.createElement("button");
   toggle.type = "button";
@@ -68,10 +78,10 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   toggle.setAttribute("aria-pressed", "true");
   // TEST-V10-034：源码与编译稿两块常驻（历史记录选中哪条就显示哪条的源码与编译稿），
   // 这个按钮从「源码/预览切换」改为「专注源码：收起/展开编译稿」。
-  toggle.title = "收起编译稿，只看源码";
-  toggle.setAttribute("aria-label", "收起编译稿，只看源码");
+  toggle.title = `收起${previewLabel}，只看${sourceLabel}`;
+  toggle.setAttribute("aria-label", toggle.title);
   toggle.append(icon("Eye", 15));
-  toggle.append(document.createTextNode("编译稿"));
+  toggle.append(document.createTextNode(previewLabel));
 
   const split = document.createElement("div");
   split.className = "markdown-fallback";
@@ -81,14 +91,15 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   textarea.placeholder = options.placeholder;
   textarea.readOnly = readonly;
   textarea.spellcheck = false;
-  textarea.setAttribute("aria-label", options.host.getAttribute("aria-label") ?? "Markdown 源码编辑器");
+  textarea.setAttribute("aria-label", `${sourceLabel}编辑器`);
   const preview = document.createElement("div");
   preview.className = "markdown-preview rendered-markdown";
-  // TEST-V10-015：源码 / 预览之间的分隔条可拖拽（放大视图与普通工作区共用）。
+  preview.setAttribute("aria-label", previewLabel);
+  // TEST-V10-015：源码 / 编译稿之间的分隔条可拖拽（放大视图与普通工作区共用）。
   const splitter = document.createElement("div");
   splitter.className = "markdown-splitter";
   splitter.setAttribute("role", "separator");
-  splitter.setAttribute("aria-label", "调整源码与编译稿的大小");
+  splitter.setAttribute("aria-label", `调整${sourceLabel}与${previewLabel}的大小`);
   splitter.tabIndex = 0;
   split.append(textarea, splitter, preview);
   shell.append(toolbar, split);
@@ -244,16 +255,16 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
     toolbar.append(button);
   }
   toolbar.append(toggle);
-  // TEST-V08-033：外部按钮（如区块放大）放在“源码/预览”切换键右侧。
+  // TEST-V08-033：外部按钮（如区块放大）放在“收起/展开编译稿”键右侧。
   for (const extra of options.toolbarExtras ?? []) toolbar.append(extra);
 
   toggle.addEventListener("click", () => {
     // TEST-V10-034：不再切换源码/预览，而是收起或展开编译稿（专注写源码）。
     const expanded = split.classList.toggle("preview-mode");
     toggle.setAttribute("aria-pressed", String(expanded));
-    toggle.title = expanded ? "收起编译稿，只看源码" : "展开编译稿";
+    toggle.title = expanded ? `收起${previewLabel}，只看${sourceLabel}` : `展开${previewLabel}`;
     toggle.setAttribute("aria-label", toggle.title);
-    toggle.replaceChildren(icon(expanded ? "Eye" : "FilePenLine", 15), document.createTextNode(expanded ? "编译稿" : "展开编译稿"));
+    toggle.replaceChildren(icon(expanded ? "Eye" : "FilePenLine", 15), document.createTextNode(expanded ? previewLabel : `展开${previewLabel}`));
     if (expanded) void renderPreview();
     else textarea.focus();
   });

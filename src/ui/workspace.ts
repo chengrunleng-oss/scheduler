@@ -195,7 +195,9 @@ export function createWorkspaceController(
       onSave: () => { void saveWorklog(); },
       render,
       uploadFiles,
-      // TEST-V10-034：放大按钮留在「当前记录」标题头里（工具栏只保留工具与「收起/展开编译稿」）。
+      // TEST-V10-034：两块窗格命名「记录源码 / 编译稿」；放大按钮留在「当前记录」标题头里。
+      sourceLabel: "记录源码",
+      previewLabel: "编译稿",
       toolbarExtras: [],
       splitRatio: store.getState().preferences.markdownSplitRatio,
       onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
@@ -239,7 +241,9 @@ export function createWorkspaceController(
       onSave: () => { void saveWorklog(); },
       render: (markdown) => markdownRenderer?.render(markdown) ?? Promise.resolve(markdown),
       uploadFiles: readOnly ? undefined : uploadEditorFiles,
-      // TEST-V10-034：放大按钮留在「当前记录」标题头里（工具栏只保留工具与「收起/展开编译稿」）。
+      // TEST-V10-034：两块窗格命名「记录源码 / 编译稿」；放大按钮留在「当前记录」标题头里。
+      sourceLabel: "记录源码",
+      previewLabel: "编译稿",
       toolbarExtras: [],
       splitRatio: store.getState().preferences.markdownSplitRatio,
       onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },

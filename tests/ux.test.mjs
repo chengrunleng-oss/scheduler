@@ -142,7 +142,9 @@ test("源码 / 编译稿分隔条可拖拽并持久化比例（TEST-V10-015/034�
   assert.match(layoutCss, /\.markdown-fallback \{ display: grid; grid-template-columns: minmax\(0, 1fr\); grid-template-rows: minmax\(0, var\(--md-source-ratio, 50%\)\) 12px minmax\(0, 1fr\);/);
   assert.match(layoutCss, /@container markdown-editor \(min-width: 900px\) \{\s*\.markdown-fallback \{ grid-template-columns: minmax\(0, var\(--md-source-ratio, 50%\)\) 12px minmax\(0, 1fr\);/);
   assert.match(markdownEditorTs, /split\.classList\.add\("preview-mode"\)/);
-  assert.match(markdownEditorTs, /收起编译稿，只看源码/);
+  // 按钮文案由块名拼出（工作记录里即「收起编译稿，只看记录源码」）。
+  assert.match(markdownEditorTs, /toggle\.title = `收起\$\{previewLabel\}，只看\$\{sourceLabel\}`/);
+  assert.match(markdownEditorTs, /className = "markdown-pane-label"/);
   assert.match(layoutCss, /\.markdown-splitter:hover, \.markdown-splitter:focus-visible \{ background:/);
 });
 
