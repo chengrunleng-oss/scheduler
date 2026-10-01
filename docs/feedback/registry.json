@@ -622,6 +622,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-032 登记并修复（三阶段改造的第 1 阶段）：任务工作区新增全屏开关——表头关闭按钮左侧 #detailFullscreen，状态为 #appShell 上的 .workspace-full（会话内、不写偏好），全屏时面板 fixed/inset 0/100vw×100dvh、侧栏与任务区 visibility:hidden、分隔条隐藏、--workspace-width 原样保留；Esc 分层插入「面板全屏」（放大视图之后、关闭工作区之前，一次只退一层），F 快捷键同步进帮助弹窗；关闭工作区与切换任务复位；≤560px 隐藏按钮。新增 e2e 1 项（118 项，117 通过 + TEST-V10-021 已知 flaky 单独重跑通过）、ui/ux 契约断言、visual 的 workspace-fullscreen 基线与全屏几何断言。npm test（build + node --test 122 项）、validate:feedback、vue-tsc、check:dist 全绿。视觉基线仅 workspace-overview 重采（表头多一个按钮，同名截图另含 fixture 日期变化）。后续阶段：删除长期描述区块、工作记录两栏工作台。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-10-01",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "89f5940",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-033 登记并修复（三阶段改造的第 2 阶段）：删除工作记录下的「长期描述」区块——模板/代码/选择器共删 8 个描述专用元素与全部专用逻辑（编辑器、保存、导入、PDF、放大/折叠项），setSaveStatus/scheduleSave 去掉 kind；数据层按约定保留（Task.descriptionMarkdown、backend.saveDescription、set-task-description、附件引用同步与内嵌图片整理照旧），老工作区与老备份不丢；附件菜单合并为「导入到当前记录」，附件行「插入长期描述」改为「插入到当前记录」（落点 worklogs/<date>.md）。测试同步：ui/ux 契约改为断言区块与状态变量消失、数据路径保留；e2e 9 处描述编辑器用例改用每日记录；外部修改冲突用例改由 worklogs/<date>.md 覆盖。门禁：validate:feedback、vue-tsc、npm test（122 项）、check:dist 全绿，Playwright e2e 118 项全部通过；视觉基线无实质变化。后续阶段：工作记录两栏工作台（记录列表 ｜ 源码 / 编译稿）。"
     }
   ],
   "findings": [
@@ -2463,6 +2473,31 @@
       "history": [
         { "date": "2026-10-01", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求：任务工作区增加覆盖全屏模式的功能按钮。" },
         { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2e8d8b2：表头全屏按钮 + .workspace-full 全屏态 + F 快捷键 + Esc 只退一层，并补 ui/ux 契约、e2e 与视觉基线几何断言。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-033",
+      "severity": "P2",
+      "category": "worklog-description-block-retired",
+      "kind": "enhancement",
+      "title": "工作记录下的「长期描述」区块用不上，应删除",
+      "status": "fixed",
+      "fix_commit": "89f5940",
+      "verified_by": [
+        "tests/ui.test.mjs：worklog 用例断言只剩每日记录的防抖保存（setTimeout(… saveWorklog …, 700)）且 descriptionEditor/descriptionDirty/descriptionTimer/savedDescriptionMarkdown/els.description 全部消失；放大、折叠、PDF 与「长期描述区块」相关断言改为「区块与状态变量已不存在」；明确保留 backend.saveDescription 数据路径。",
+        "tests/ux.test.mjs 附件菜单契约：只剩 importWorklog（「导入到当前记录」）与 migrateEmbeddedImages，且模板不再出现 importDescription。",
+        "e2e/workbench.spec.mjs：自动保存用例（原用描述编辑器）、放大（TEST-V08-022）、折叠热区（TEST-V08-030/035）、折叠图标（TEST-V08-036）、吸顶（TEST-V08-037）、便利贴配色（TEST-V08-046）、PDF 导出（TEST-V08-027）、附件插入引用共 9 处改用每日记录/当前记录；其中自动保存用例新增断言「长期描述字段保留且内容为空」。",
+        "e2e/local-directory-backend.spec.mjs：「worklog conflicts offer cancel, conflict copy, and external reload (TEST-V10-033)」——外部改写 worklogs/<date>.md 后编辑当前记录，冲突弹窗、取消（保存态显示「已被其它程序修改」）、重试→保存冲突副本（文件落在 worklogs/<date>.conflict-*.md 且内容为浏览器草稿）、重新加载外部版本三条路径全部通过。",
+        "2026-10-01 门禁：validate:feedback、vue-tsc --noEmit、npm test（build + node --test 122 项）、check:dist 全绿；Playwright e2e 118 项全部通过。视觉基线无实质变化（工作记录标签页不在任何截图范围内；workspace-overview/mobile 的差异来自 fixture 日期，未纳入提交）。"
+      ],
+      "evidence": [
+        "用户要求：删除工作记录模块下的长期描述块，「用不上」。",
+        "现状：工作记录标签页是「长期描述 / 每日记录 / 历史记录」三段式，长期描述是独立 markdown 编辑器（Task.descriptionMarkdown，后端单独一个 description.md 文件），与每日本身记录的落点重复；附件菜单里「导入长期描述」与「导入每日记录」也几乎重复。"
+      ],
+      "resolution": "① 删除 #descriptionSection（含折叠/放大/导出 PDF/保存态/重试与隐藏的导入 input）与全部描述专用代码（descriptionEditor、saveDescription、descriptionDirty/Timer/savedDescriptionMarkdown、importIntoDescription、exportDescriptionAsPdf、放大/折叠映射项），setSaveStatus/scheduleSave 不再需要 kind 参数，selectors 同步删除 8 个元素。② 数据层按「保留字段与后端、界面不再展示」处理：Task.descriptionMarkdown、backend.saveDescription、set-task-description 保持不变，附件重命名的引用同步与「整理内嵌图片」仍会读写描述文件，老工作区与老备份不丢数据。③ 附件菜单两项合一为「导入到当前记录」；附件行「插入长期描述」改为「插入到当前记录」，落点从 description.md 改为当前选中记录（worklogs/<date>.md），与编辑器内拖入一致。",
+      "history": [
+        { "date": "2026-10-01", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求删除工作记录下的长期描述块，并说明用不上。" },
+        { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 89f5940：删除长期描述区块与全部专用代码、数据层保留、附件菜单与插入引用改落当前记录，并同步 ui/ux 契约与 9 处 e2e。" }
       ]
     }
   ]
