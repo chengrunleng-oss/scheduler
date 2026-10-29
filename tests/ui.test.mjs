@@ -453,7 +453,40 @@ test("数学公式在编译层渲染为原生 MathML（TEST-V10-035）", async (
   assert.match(pdfExport, /\.rendered-markdown \.math-block \{ display: block; margin: 0\.6em 0; text-align: center; break-inside: avoid; \}/);
 });
 
-test("v0.7 storage callers depend on WorkspaceBackend instead of IndexedDB details", () => {  for (const operation of ["loadWorkspace", "saveWorkspaceIndex", "saveTask", "deleteTask", "restoreTask", "saveDescription", "listWorkLogs", "saveWorkLog", "deleteWorkLog", "listAttachments", "putAttachment", "readAttachment", "saveAttachment", "renameAttachment", "deleteAttachment", "exportSnapshot", "importSnapshot"]) {
+test("Mermaid 图在消毒之后注入编译稿（TEST-V10-036）", async () => {
+  const markdownMermaid = await readFile(new URL("../src/ui/markdown-mermaid.ts", import.meta.url), "utf8");
+  const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.dependencies.mermaid, "^12.2.0");
+  // 体积大 → 按需动态 import，不能在模块顶层静态引入。
+  assert.match(markdownMermaid, /import\("mermaid"\)/);
+  assert.doesNotMatch(markdownMermaid, /^import .* from "mermaid"/m);
+  // 安全与配色：strict + base 主题，调色板取自当前主题的 CSS 变量；主题切换后重新 initialize。
+  assert.match(markdownMermaid, /securityLevel: "strict"/);
+  assert.match(markdownMermaid, /theme: "base"/);
+  assert.match(markdownMermaid, /style\.getPropertyValue\(name\)/);
+  assert.match(markdownMermaid, /read\("--doc-surface", "#fdfcf4"\)/);
+  assert.match(markdownMermaid, /read\("--surface-muted", "#f4f7f7"\)/);
+  assert.match(markdownMermaid, /if \(signature !== initializedSignature\)/);
+  // 渲染失败保留源码并提示，不抛给上层。
+  assert.match(markdownMermaid, /MERMAID_ERROR_CLASS = "mermaid-error"/);
+  assert.match(markdownMermaid, /图表语法有误，已保留源码：/);
+  assert.match(markdownMermaid, /pre\.after\(note\)/);
+  // 顺序：先消毒成 HTML，再在消毒之后替换成 SVG（SVG 的 inline style / foreignObject 过不了 DOMPurify）。
+  assert.match(markdownRender, /const html = await applyMermaid\(renderPlainMarkdown\(markdown\)\)/);
+  assert.match(markdownRender, /return applyMermaid\(template\.innerHTML\)/);
+  assert.match(markdownRender, /DOMPurify\.sanitize\(/);
+  // 样式：屏幕与打印两处都居中、宽度自适应。
+  assert.match(layoutCss, /\.rendered-markdown \.mermaid-diagram \{ margin: 0\.8em 0; padding: 4px 0; overflow-x: auto; text-align: center; \}/);
+  assert.match(layoutCss, /\.rendered-markdown \.mermaid-diagram svg \{ max-width: 100%; height: auto; \}/);
+  assert.match(pdfExport, /\.rendered-markdown \.mermaid-diagram \{ margin: 0\.7em 0; text-align: center; break-inside: avoid; \}/);
+  // 主题切换（documentElement 上的 data-theme）后重绘编译稿，图表跟着换调色板。
+  assert.match(markdownEditor, /new MutationObserver/);
+  assert.match(markdownEditor, /attributeFilter: \["data-theme"\]/);
+  assert.match(markdownEditor, /themeObserver\.disconnect\(\)/);
+});
+
+test("v0.7 storage callers depend on WorkspaceBackend instead of IndexedDB details", () => {
+  for (const operation of ["loadWorkspace", "saveWorkspaceIndex", "saveTask", "deleteTask", "restoreTask", "saveDescription", "listWorkLogs", "saveWorkLog", "deleteWorkLog", "listAttachments", "putAttachment", "readAttachment", "saveAttachment", "renameAttachment", "deleteAttachment", "exportSnapshot", "importSnapshot"]) {
     assert.match(workspaceBackend, new RegExp(`${operation}\\(`));
   }
   assert.match(workspaceDb, /class LegacyBrowserImportReader implements WorkspaceBackend/);

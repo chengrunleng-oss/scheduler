@@ -64,6 +64,10 @@ body { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC",
 .rendered-markdown math { font-size: 1.05em; line-height: normal; }
 .rendered-markdown math[display="block"] { margin: 0 auto; }
 .rendered-markdown .math-error { color: #b4232c; font-family: "Cascadia Mono", Consolas, monospace; }
+/* TEST-V10-036：Mermaid 图在打印文档里居中、尽量不跨页断开，宽度不超出版心。 */
+.rendered-markdown .mermaid-diagram { margin: 0.7em 0; text-align: center; break-inside: avoid; }
+.rendered-markdown .mermaid-diagram svg { max-width: 100%; height: auto; }
+.rendered-markdown .mermaid-error { color: #b4232c; font-size: 11px; }
 .rendered-markdown h1, .rendered-markdown h2, .rendered-markdown h3, .rendered-markdown h4 { break-after: avoid; margin-top: 1.2em; }
 .rendered-markdown img, .rendered-markdown table, .rendered-markdown pre, .rendered-markdown blockquote { break-inside: avoid; }
 @media print { body { font-size: 12.5px; } }

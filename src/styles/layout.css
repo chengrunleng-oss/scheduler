@@ -369,6 +369,10 @@
 .rendered-markdown math { font-size: 1.06em; line-height: normal; }
 .rendered-markdown math[display="block"] { margin: 0 auto; }
 .rendered-markdown .math-error { color: var(--danger); font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 0.95em; }
+/* TEST-V10-036：Mermaid 图（编译后注入的内联 SVG）。居中、超宽横向滚动，宽高随容器自适应。 */
+.rendered-markdown .mermaid-diagram { margin: 0.8em 0; padding: 4px 0; overflow-x: auto; text-align: center; }
+.rendered-markdown .mermaid-diagram svg { max-width: 100%; height: auto; }
+.rendered-markdown .mermaid-error { margin: 4px 0 10px; color: var(--danger); font-size: 12px; }
 .rendered-markdown pre { overflow: auto; padding: 10px; border-radius: 6px; background: var(--surface-muted); }
 .rendered-markdown code { font-family: var(--font-mono, ui-monospace, Consolas, monospace); }
 .rendered-markdown table { border-collapse: collapse; }

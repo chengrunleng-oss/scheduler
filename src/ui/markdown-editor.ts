@@ -377,6 +377,13 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
 
   void renderPreview();
 
+  // TEST-V10-036：主题切换时重绘编译稿——Mermaid 图的调色板取自 CSS 变量，需要按新主题重渲染。
+  const themeObserver = new MutationObserver(() => {
+    if (destroyed) return;
+    void renderPreview();
+  });
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
   return {
     getMarkdown: () => textarea.value,
     focus: () => textarea.focus(),
@@ -389,6 +396,7 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
     async destroy() {
       destroyed = true;
       window.clearTimeout(previewTimer);
+      themeObserver.disconnect();
       textarea.removeEventListener("input", onInput);
       textarea.removeEventListener("compositionstart", onCompositionStart);
       textarea.removeEventListener("compositionend", onCompositionEnd);

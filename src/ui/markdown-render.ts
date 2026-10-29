@@ -4,6 +4,7 @@ import type { AttachmentMeta } from "../types.js";
 import type { WorkspaceBackend } from "../workspace-backend.js";
 import { transformOutsideCodeFences } from "./markdown-fences.js";
 import { registerMarkdownMath } from "./markdown-math.js";
+import { containsMermaid, renderMermaidDiagrams } from "./markdown-mermaid.js";
 
 // Markdown 渲染层：marked 解析 + DOMPurify 消毒 + attachment: 引用解析。
 // attachment: 引用在进入 marked 之前先改写为带 data-* 标记的占位 HTML（原样
@@ -20,6 +21,12 @@ export function renderPlainMarkdown(markdown: string): string {
     marked.parse(prepareAttachmentReferences(prepareLegacyReferences(markdown)), { async: false }) as string,
     SANITIZE_OPTIONS,
   );
+}
+
+// TEST-V10-036：Mermaid 图在消毒之后注入（SVG 的 inline style / foreignObject 过不了 DOMPurify 白名单）。
+async function applyMermaid(html: string): Promise<string> {
+  if (!containsMermaid(html)) return html;
+  return renderMermaidDiagrams(html);
 }
 
 export interface MarkdownRenderer {
@@ -57,7 +64,7 @@ export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string
 
   return {
     async render(markdown: string): Promise<string> {
-      const html = renderPlainMarkdown(markdown);
+      const html = await applyMermaid(renderPlainMarkdown(markdown));
       if (!/data-attachment-(image|link)/.test(html)) return html;
       const template = document.createElement("template");
       template.innerHTML = html;
@@ -105,7 +112,7 @@ export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string
         anchor.dataset.attachmentId = id;
         anchor.removeAttribute("data-attachment-link");
       }
-      return template.innerHTML;
+      return applyMermaid(template.innerHTML);
     },
     release() {
       for (const url of urls.values()) URL.revokeObjectURL(url);

@@ -1545,6 +1545,114 @@ test("math formulas compile to native MathML in the compiled pane and stay liter
   expect(printed.blockStyle).toBe("center");
 });
 
+test("mermaid flowchart blocks compile to inline SVG with theme-aware palette (TEST-V10-036)", async ({ page }) => {
+  const iso = (offsetDays) => {
+    const now = new Date();
+    now.setDate(now.getDate() + offsetDays);
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  };
+  // 打印文档在无头环境里会被立即回收，先 stub window.print（同 TEST-V08-027）。
+  await page.addInitScript(() => {
+    window.print = () => { window.__printCalled = (window.__printCalled ?? 0) + 1; };
+  });
+  await page.reload();
+  await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
+  await page.evaluate(async ({ date }) => {
+    await globalThis.__workspaceBackendForTests.saveWorkLog({
+      taskId: "task-1",
+      workDate: date,
+      contentMarkdown: [
+        "下图是整条链路的信号流：",
+        "",
+        "```mermaid",
+        "flowchart TB",
+        '    subgraph F1["一楼"]',
+        '        LU["Lu⁺ 848 nm 激光"]',
+        "    end",
+        '    subgraph B1["负一楼"]',
+        '        MIX(["光学混频 / 拍频"])',
+        '        FB["f_b"]',
+        '        COMB["光梳"]',
+        '        HM["氢钟"]',
+        '        MM["测量模块<br/>(电子学混频测量)"]',
+        "    end",
+        '    FIB(["单模光纤 / 光纤"])',
+        '    LU -->|"848 nm 光"| FIB',
+        "    FIB --> MIX",
+        '    COMB -->|"848 nm 梳齿"| MIX',
+        '    HM -->|"f_H = 10 MHz"| MM',
+        '    MM -.->|"驯服"| COMB',
+        "```",
+        "",
+        "语法错误的图保留源码：",
+        "",
+        "```mermaid",
+        "flowchart TB",
+        "  A[未闭合",
+        "```",
+      ].join("\n"),
+      progressPercent: 0,
+    });
+  }, { date: iso(0) });
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+
+  const preview = page.locator("#worklogEditor .markdown-preview");
+  await expect(preview.locator(".mermaid-diagram svg")).toHaveCount(1, { timeout: 30_000 });
+  const diagram = await page.evaluate(() => {
+    const root = document.querySelector("#worklogEditor .markdown-preview");
+    const svg = root.querySelector(".mermaid-diagram svg");
+    const text = (root.querySelector(".mermaid-diagram")?.textContent ?? "").replace(/\s+/g, " ");
+    return {
+      text,
+      foreignObjects: root.querySelectorAll(".mermaid-diagram foreignObject").length,
+      svgStyle: svg?.querySelector("style")?.textContent ?? "",
+      svgBox: svg ? { width: Math.round(svg.getBoundingClientRect().width), height: Math.round(svg.getBoundingClientRect().height) } : null,
+      remainingSource: root.querySelectorAll("pre code.language-mermaid").length,
+      errorNote: (root.querySelector(".mermaid-error")?.textContent ?? "").replace(/\s+/g, " "),
+      viewBox: svg?.getAttribute("viewBox") ?? null,
+    };
+  });
+  // 子图、节点、带标签连线都进了 SVG（htmlLabels 走 foreignObject）。
+  expect(diagram.text).toContain("一楼");
+  expect(diagram.text).toContain("负一楼");
+  expect(diagram.text).toContain("测量模块");
+  expect(diagram.text).toContain("光梳");
+  expect(diagram.text).toContain("驯服");
+  expect(diagram.text).toContain("f_H = 10 MHz");
+  expect(diagram.foreignObjects).toBeGreaterThan(3);
+  expect(diagram.viewBox).toMatch(/^[\d.]+ [\d.]+ [\d.]+ [\d.]+$/);
+  expect(diagram.svgBox.width).toBeGreaterThan(120);
+  // 浅色主题的调色板写进了 SVG 自带的 <style>。
+  expect(diagram.svgStyle).toContain("#fdfcf4");
+  // 语法错误的图保留源码并提示，不影响正确的图。
+  expect(diagram.remainingSource).toBe(1);
+  expect(diagram.errorNote).toContain("图表语法有误，已保留源码");
+
+  // 切到深色主题：编辑器重绘编译稿，图表换成深色调色板。
+  await page.locator("#themeSelect").selectOption("dark");
+  await expect.poll(() => page.evaluate(() => {
+    const style = document.querySelector("#worklogEditor .markdown-preview .mermaid-diagram svg style")?.textContent ?? "";
+    return /#242a2f|#2b3237|#202528/.test(style);
+  }), { timeout: 30_000 }).toBe(true);
+  await expect(preview.locator(".mermaid-diagram svg")).toHaveCount(1);
+
+  // 导出 PDF：打印文档里带同一份 SVG，块级居中。
+  await page.locator("#exportWorklogPdf").click();
+  await expect.poll(() => page.evaluate(() => {
+    const doc = document.querySelector("iframe.pdf-export-frame")?.contentDocument;
+    return doc?.querySelectorAll("article.rendered-markdown .mermaid-diagram svg").length ?? 0;
+  }), { timeout: 30_000 }).toBe(1);
+  const printed = await page.evaluate(() => {
+    const doc = document.querySelector("iframe.pdf-export-frame").contentDocument;
+    const wrapper = doc.querySelector(".mermaid-diagram");
+    return { align: wrapper ? getComputedStyle(wrapper).textAlign : null, hasSvg: Boolean(wrapper?.querySelector("svg")) };
+  });
+  expect(printed.hasSvg).toBe(true);
+  expect(printed.align).toBe("center");
+});
+
 test("zoomed daily record panes stretch to the viewport and scroll long content (TEST-V08-028)", async ({ page }) => {
   const iso = (offsetDays) => {
     const now = new Date();
