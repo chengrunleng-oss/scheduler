@@ -2536,6 +2536,31 @@
         { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 555b9a2：两栏工作台 + 源码/编译稿常驻与容器查询分栏 + 记录行选择式列表 + 内滚布局，并改写 20 个 e2e 与 ui/ux 契约。" },
         { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit f6333a7（阶段 3 收尾）：两块窗格更名「记录源码 / 编译稿」——编辑器新增 sourceLabel/previewLabel 与 .markdown-pane-label，切换键/预览/分隔条/源码 aria-label 一律用块名拼出；npm run verify 全绿（122 项 node 测试 + 118 项 e2e），视觉基线重采确认无实质变化。" }
       ]
+    },
+    {
+      "id": "TEST-V10-035",
+      "severity": "P2",
+      "category": "markdown-math-mathml",
+      "kind": "enhancement",
+      "title": "Markdown 编译稿需要识别数学公式（$6.9\\times10^{-16}$ 这类行内/块级 TeX）",
+      "status": "fixed",
+      "fix_commit": "45a5f86",
+      "verified_by": [
+        "tests/ui.test.mjs「数学公式在编译层渲染为原生 MathML（TEST-V10-035）」：断言 Temml 依赖与 renderToString 参数、两个 marked 扩展（mathBlock/mathInline）与类名常量、行列内识别规则（$ 后非空白、收尾 $ 前非空白且后面不跟数字）、公式解析失败的原文保留、渲染层注册顺序与 DOMPurify 的 ADD_ATTR: [\"form\"]、屏幕与打印两处 CSS。",
+        "e2e/workbench.spec.mjs「math formulas compile to native MathML in the compiled pane and stay literal elsewhere (TEST-V10-035)」：真实记录里 `$6.9\\times10^{-16}$`、`$3.2\\times10^{-15}$` 渲染为 .math-inline math（msup 存在）、`$$…$$` 渲染为 .math-block math（display=block、mfrac 存在）；行内代码 `$x^2$` 与围栏代码块里的 `$` 保持原文（pre/code 内无 math）；「价格 $5 和 $10」不被误判为公式（文本仍含 $5/$10）；写错的 `$\\frac{1}$` 保留原文并带 .math-error；导出 PDF 的打印文档里同样有 ≥3 个 math、块级公式居中（text-align: center）。",
+        "探针实测（1440×900 真实浏览器）：行内文本节点为「6.9×10−16」，块级为「∫0∞e−x2dx=π2」；消毒前后 Temml 输出只丢 form 属性（已通过 ADD_ATTR 保留）；体积：dist JS 543,797 → 750,030（+206KB，含 Temml 167,881 的 min 产物），CSS 62,495 → 62,883（+0.4KB），字体 0 文件（对比 KaTeX 需 +259,792 的 20 个 woff2 与 +24,793 CSS）。",
+        "2026-10-29 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 123 项、check:dist、Playwright e2e 119 项；视觉基线重采后逐像素比对无实质变化（仅 fixture 日期与备份导出时间戳），按约定未提交。"
+      ],
+      "evidence": [
+        "用户提问：能否让 md 编译后的排版识别数学公式，例如 $6.9\\times10^{-16}$。",
+        "现状：渲染层是 marked + DOMPurify（src/ui/markdown-render.ts），marked 不认 $…$，公式在编译稿里原样显示为 TeX 源码。",
+        "选型对比（真实浏览器探针 output/probe-math/）：KaTeX 观感最接近 TeX，但需 +273KB JS、+25KB CSS、+260KB 字体（20 个 woff2），打印文档还要额外引字体；Temml 输出原生 MathML，+168KB JS、零字体零 CSS，Chrome 原生渲染即可，DOMPurify 消毒后仍保留 <math>/<mrow>/<msup> 与 lspace/rspace/stretchy 属性。"
+      ],
+      "resolution": "① 新增 src/ui/markdown-math.ts：Temml 渲染 + 两个 marked 扩展（块级 $$…$$ 支持单行与独占行多行；行内 $…$ 要求 $ 后非空白、收尾 $ 前非空白且后面不跟数字，避免把「$5 和 $10」当公式；反斜杠转义与围栏/行内代码由 marked 既有规则先消费），渲染失败时保留原文并加 .math-error。② markdown-render.ts 在解析前注册扩展，DOMPurify 增补 ADD_ATTR: [\"form\"] 以保留 MathML 运算符间距。③ layout.css 与 pdf-export.ts 补公式样式（块级居中、超宽横向滚动、错误标红；打印时 break-inside: avoid）。④ 零字体/零 CSS 载荷，离线可用；PDF 打印走原生 MathML，不需要额外资源。",
+      "history": [
+        { "date": "2026-10-29", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户提问：能否让 md 编译后的排版识别数学公式（$6.9\\times10^{-16}$）。" },
+        { "date": "2026-10-29", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 45a5f86：Temml + MathML 接入编译层（两处 marked 扩展、DOMPurify form 白名单、屏幕/打印样式），补 ui 契约与 e2e。" }
+      ]
     }
   ]
 }
