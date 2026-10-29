@@ -2561,6 +2561,31 @@
         { "date": "2026-10-29", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户提问：能否让 md 编译后的排版识别数学公式（$6.9\\times10^{-16}$）。" },
         { "date": "2026-10-29", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 45a5f86：Temml + MathML 接入编译层（两处 marked 扩展、DOMPurify form 白名单、屏幕/打印样式），补 ui 契约与 e2e。" }
       ]
+    },
+    {
+      "id": "TEST-V10-036",
+      "severity": "P2",
+      "category": "markdown-mermaid-diagrams",
+      "kind": "enhancement",
+      "title": "Markdown 编译稿需要渲染 Mermaid 图（flowchart 等围栏块 → 内联 SVG）",
+      "status": "fixed",
+      "fix_commit": "6e493fe",
+      "verified_by": [
+        "tests/ui.test.mjs「Mermaid 图在消毒之后注入编译稿（TEST-V10-036）」：断言 mermaid 依赖版本、动态 import（禁止顶层静态引入）、securityLevel: strict 与 base 主题、调色板取自 CSS 变量（--doc-surface/--surface-muted）、主题签名变化才重新 initialize、渲染失败的源码保留与 .mermaid-error 提示、渲染层「先消毒后注入」的顺序（renderPlainMarkdown → applyMermaid，且 DOMPurify.sanitize 仍在）、屏幕与打印两处 CSS、编辑器里 data-theme 的 MutationObserver 与 destroy 时 disconnect。",
+        "e2e/workbench.spec.mjs「mermaid flowchart blocks compile to inline SVG with theme-aware palette (TEST-V10-036)」：用用户给的整张光梳链路图（两层 subgraph、stadium 节点、<br/> 两行标签、带标签实线/虚线箭头）验证——渲染出 1 个 .mermaid-diagram svg（foreignObject > 3、viewBox 合法、宽度 > 120px），SVG 文本含「一楼/负一楼/测量模块/光梳/驯服/f_H = 10 MHz」；浅色调色板 (#fdfcf4) 写进 SVG 自带 <style>；语法错误的那块保留源码并出现「图表语法有误，已保留源码」提示；切深色主题后编辑器重绘、SVG 调色板变为 #242a2f/#2b3237/#202528；导出 PDF 的打印文档里带同一份 SVG 且块级居中。",
+        "真实浏览器探针（1400×900）：单图渲染 ~273ms、SVG ~112KB（含 foreignObject 与自带 <style>）、主题切换后 2.5s 内完成重绘；面板 720px 下 SVG 自动缩放到 422px 宽，纵向长图高度自适应。",
+        "2026-10-29 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 124 项、check:dist、Playwright e2e 120 项；视觉基线重采后逐像素比对无实质变化（仅 fixture 日期与备份导出时间戳），按约定未提交。"
+      ],
+      "evidence": [
+        "用户要求：能识别并渲染 Mermaid flowchart（贴了一张两层 subgraph 的光梳测量链路图作为样例）。",
+        "现状：编译层是 marked + DOMPurify（src/ui/markdown-render.ts），```mermaid 只是普通代码块，图表源码原样显示；TEST-V10-035 的数学公式走同一层（marked 扩展 + 消毒后处理）。",
+        "技术约束：Mermaid 的 SVG 依赖大量 inline style 与 foreignObject HTML 标签，DOMPurify 的属性白名单会把这些清掉，所以图表必须在消毒之后注入；Mermaid 包体积大（含 elk/cytoscape/katex 等），必须按需加载。"
+      ],
+      "resolution": "① 新增 src/ui/markdown-mermaid.ts：在 HTML 消毒之后扫描 `pre > code.language-mermaid`，用 Mermaid（securityLevel: strict、theme: base）渲染为内联 SVG 替换原代码块；renders 失败时保留源码并追加 .mermaid-error 说明。② 体积：`import(\"mermaid\")` 动态引入，构建成独立 lazy chunk（dist 主包 686KB 不变，mermaid 相关 chunk 仅在有图时加载）。③ 配色：themeVariables 从当前主题 CSS 变量推导（doc-surface/text/line-strong/note-surface/surface-muted），主题切换时由编辑器里新增的 data-theme MutationObserver 触发重绘。④ 样式：屏幕与打印都居中、宽度自适应、超宽横向滚动，打印时 break-inside: avoid。⑤ 顺序：markdown-render.ts 里 renderPlainMarkdown（消毒）→ applyMermaid（注入 SVG），保证任意来源的 Markdown 先过消毒器。",
+      "history": [
+        { "date": "2026-10-29", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求识别 Mermaid flowchart（附光梳测量链路图样例）。" },
+        { "date": "2026-10-29", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 6e493fe：Mermaid 按需加载 + 消毒后注入 SVG + 主题感知调色板 + 屏幕/打印样式，补 ui 契约与 e2e。" }
+      ]
     }
   ]
 }
