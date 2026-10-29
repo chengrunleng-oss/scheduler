@@ -3,13 +3,23 @@ import { marked } from "marked";
 import type { AttachmentMeta } from "../types.js";
 import type { WorkspaceBackend } from "../workspace-backend.js";
 import { transformOutsideCodeFences } from "./markdown-fences.js";
+import { registerMarkdownMath } from "./markdown-math.js";
 
 // Markdown 渲染层：marked 解析 + DOMPurify 消毒 + attachment: 引用解析。
 // attachment: 引用在进入 marked 之前先改写为带 data-* 标记的占位 HTML（原样
 // scheme 会被 DOMPurify 当作非法 URI 剔除），渲染后再按附件 ID 解析为对象 URL。
+// TEST-V10-035：解析前注册数学扩展（$...$ / $$...$$ → Temml 原生 MathML）。
+
+registerMarkdownMath();
+
+// MathML 的运算符间距依赖 form 属性（\sin、\lim 等前缀算符），DOMPurify 默认会剔除它。
+const SANITIZE_OPTIONS = { ADD_ATTR: ["form"] };
 
 export function renderPlainMarkdown(markdown: string): string {
-  return DOMPurify.sanitize(marked.parse(prepareAttachmentReferences(prepareLegacyReferences(markdown)), { async: false }) as string);
+  return DOMPurify.sanitize(
+    marked.parse(prepareAttachmentReferences(prepareLegacyReferences(markdown)), { async: false }) as string,
+    SANITIZE_OPTIONS,
+  );
 }
 
 export interface MarkdownRenderer {

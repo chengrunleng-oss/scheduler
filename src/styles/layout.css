@@ -362,6 +362,13 @@
   .markdown-splitter::after { top: 0; bottom: 0; left: 5px; right: auto; width: 2px; height: auto; }
 }
 .rendered-markdown img { max-width: 100%; height: auto; border-radius: 5px; cursor: zoom-in; }
+/* TEST-V10-035：数学公式（Temml 输出原生 MathML）。行内公式跟随正文字号与行高，
+   块级公式独占一行居中、超宽时可横向滚动，避免撑破面板。 */
+.rendered-markdown .math-inline { display: inline; }
+.rendered-markdown .math-block { display: block; margin: 0.7em 0; overflow-x: auto; overflow-y: hidden; text-align: center; }
+.rendered-markdown math { font-size: 1.06em; line-height: normal; }
+.rendered-markdown math[display="block"] { margin: 0 auto; }
+.rendered-markdown .math-error { color: var(--danger); font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 0.95em; }
 .rendered-markdown pre { overflow: auto; padding: 10px; border-radius: 6px; background: var(--surface-muted); }
 .rendered-markdown code { font-family: var(--font-mono, ui-monospace, Consolas, monospace); }
 .rendered-markdown table { border-collapse: collapse; }

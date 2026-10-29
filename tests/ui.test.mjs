@@ -424,8 +424,36 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   assert.match(backup, /JSZip/);
 });
 
-test("v0.7 storage callers depend on WorkspaceBackend instead of IndexedDB details", () => {
-  for (const operation of ["loadWorkspace", "saveWorkspaceIndex", "saveTask", "deleteTask", "restoreTask", "saveDescription", "listWorkLogs", "saveWorkLog", "deleteWorkLog", "listAttachments", "putAttachment", "readAttachment", "saveAttachment", "renameAttachment", "deleteAttachment", "exportSnapshot", "importSnapshot"]) {
+test("数学公式在编译层渲染为原生 MathML（TEST-V10-035）", async () => {
+  const markdownMath = await readFile(new URL("../src/ui/markdown-math.ts", import.meta.url), "utf8");
+  const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  // 渲染器：Temml（原生 MathML，零字体依赖，离线可用）。
+  assert.match(markdownMath, /import temml from "temml"/);
+  assert.equal(pkg.dependencies.temml, "^0.14.0");
+  assert.match(markdownMath, /temml\.renderToString\(expression, \{ displayMode, throwOnError: true/);
+  // 行内 \$...\$ 与块级 \$\$...\$\$ 两个 marked 扩展，以及各自的容器类名。
+  assert.match(markdownMath, /name: "mathBlock",\s*level: "block"/);
+  assert.match(markdownMath, /name: "mathInline",\s*level: "inline"/);
+  assert.match(markdownMath, /MATH_BLOCK_CLASS = "math-block"/);
+  assert.match(markdownMath, /MATH_INLINE_CLASS = "math-inline"/);
+  assert.match(markdownMath, /MATH_ERROR_CLASS = "math-error"/);
+  // 不误伤：行内要求 $ 后非空白、收尾 $ 前非空白且后面不跟数字；转义与代码块交给 marked 既有规则。
+  assert.ok(markdownMath.includes("^\\$(?![\\s$])"), "行内公式起点：$ 后不能是空白或第二个 $");
+  assert.ok(markdownMath.includes("(?<!\\s)\\$(?!\\d)"), "收尾 $ 前不能是空白、后面不能跟数字（避免把金额当公式）");
+  // 公式写错时保留原文并标红，而不是抛错让整段渲染失败。
+  assert.match(markdownMath, /title="公式解析失败"/);
+  // 渲染层：解析前注册扩展，消毒时保留 MathML 运算符间距属性 form。
+  assert.match(markdownRender, /import \{ registerMarkdownMath \} from "\.\/markdown-math\.js"/);
+  assert.match(markdownRender, /^registerMarkdownMath\(\);$/m);
+  assert.match(markdownRender, /ADD_ATTR: \["form"\]/);
+  // 样式：行内跟随正文、块级居中可横向滚动、错误标红；打印文档同样居中且不跨页断开。
+  assert.match(layoutCss, /\.rendered-markdown \.math-block \{ display: block; margin: 0\.7em 0; overflow-x: auto;/);
+  assert.match(layoutCss, /\.rendered-markdown math \{ font-size: 1\.06em; line-height: normal; \}/);
+  assert.match(layoutCss, /\.rendered-markdown \.math-error \{ color: var\(--danger\)/);
+  assert.match(pdfExport, /\.rendered-markdown \.math-block \{ display: block; margin: 0\.6em 0; text-align: center; break-inside: avoid; \}/);
+});
+
+test("v0.7 storage callers depend on WorkspaceBackend instead of IndexedDB details", () => {  for (const operation of ["loadWorkspace", "saveWorkspaceIndex", "saveTask", "deleteTask", "restoreTask", "saveDescription", "listWorkLogs", "saveWorkLog", "deleteWorkLog", "listAttachments", "putAttachment", "readAttachment", "saveAttachment", "renameAttachment", "deleteAttachment", "exportSnapshot", "importSnapshot"]) {
     assert.match(workspaceBackend, new RegExp(`${operation}\\(`));
   }
   assert.match(workspaceDb, /class LegacyBrowserImportReader implements WorkspaceBackend/);

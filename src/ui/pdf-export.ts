@@ -59,6 +59,11 @@ body { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC",
 .rendered-markdown blockquote { border-left: 3px solid #126575; margin: 8px 0; padding: 2px 12px; color: #4b565e; background: #f4f7f9; }
 .rendered-markdown a { color: #126575; }
 .rendered-markdown ul, .rendered-markdown ol { padding-left: 1.6em; }
+/* TEST-V10-035：数学公式（原生 MathML）——块级公式居中、尽量不跨页断开。 */
+.rendered-markdown .math-block { display: block; margin: 0.6em 0; text-align: center; break-inside: avoid; }
+.rendered-markdown math { font-size: 1.05em; line-height: normal; }
+.rendered-markdown math[display="block"] { margin: 0 auto; }
+.rendered-markdown .math-error { color: #b4232c; font-family: "Cascadia Mono", Consolas, monospace; }
 .rendered-markdown h1, .rendered-markdown h2, .rendered-markdown h3, .rendered-markdown h4 { break-after: avoid; margin-top: 1.2em; }
 .rendered-markdown img, .rendered-markdown table, .rendered-markdown pre, .rendered-markdown blockquote { break-inside: avoid; }
 @media print { body { font-size: 12.5px; } }

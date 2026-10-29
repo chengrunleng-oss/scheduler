@@ -1455,6 +1455,96 @@ test("markdown export opens a print document with embedded attachment images (TE
   })).toBe(true);
 });
 
+test("math formulas compile to native MathML in the compiled pane and stay literal elsewhere (TEST-V10-035)", async ({ page }) => {
+  const iso = (offsetDays) => {
+    const now = new Date();
+    now.setDate(now.getDate() + offsetDays);
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  };
+  // 打印对话框在无头环境里会立刻触发 afterprint 并回收 iframe，这里沿用 TEST-V08-027 的做法先 stub window.print。
+  await page.addInitScript(() => {
+    window.print = () => { window.__printCalled = (window.__printCalled ?? 0) + 1; };
+  });
+  await page.reload();
+  await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
+  await page.evaluate(async ({ date }) => {
+    await globalThis.__workspaceBackendForTests.saveWorkLog({
+      taskId: "task-1",
+      workDate: date,
+      contentMarkdown: [
+        "本底约为 $6.9\\times10^{-16}$，理论值 $3.2\\times10^{-15}$。",
+        "",
+        "$$",
+        "\\int_{0}^{\\infty} e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}",
+        "$$",
+        "",
+        "价格 $5 和 $10 的对比（不是公式）。",
+        "",
+        "行内代码 `$x^2$` 也不算公式：",
+        "",
+        "```js",
+        "const price = `$${amount}`; // $x^2$ 不是公式",
+        "```",
+        "",
+        "写错的公式 $\\frac{1}$ 保留原文。",
+      ].join("\n"),
+      progressPercent: 0,
+    });
+  }, { date: iso(0) });
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+
+  const preview = page.locator("#worklogEditor .markdown-preview");
+  await expect(preview.locator(".math-inline math")).toHaveCount(2, { timeout: 20_000 });
+  await expect(preview.locator(".math-block math")).toHaveCount(1);
+  const compiled = await page.evaluate(() => {
+    const root = document.querySelector("#worklogEditor .markdown-preview");
+    const text = (selector) => (root.querySelector(selector)?.textContent ?? "").replace(/\s+/g, "");
+    return {
+      inline: text(".math-inline"),
+      block: text(".math-block"),
+      sup: root.querySelectorAll("msup").length,
+      frac: root.querySelectorAll("mfrac").length,
+      mathInCode: root.querySelectorAll("pre math, code math").length,
+      text: (root.textContent ?? "").replace(/\s+/g, ""),
+      errorText: (root.querySelector(".math-error")?.textContent ?? "").replace(/\s+/g, ""),
+      displayAttr: root.querySelector(".math-block math")?.getAttribute("display") ?? null,
+    };
+  });
+  // 行内 / 块级都编译成真正的 MathML（不是贴图，也不是原始 TeX 文本）。
+  expect(compiled.inline).toContain("6.9×10−16");
+  expect(compiled.block).toContain("∫");
+  expect(compiled.sup).toBeGreaterThanOrEqual(2);
+  expect(compiled.frac).toBeGreaterThanOrEqual(1);
+  expect(compiled.displayAttr).toBe("block");
+  // 代码块与行内代码里的 $...$ 原样保留，金额不会被当成公式。
+  expect(compiled.mathInCode).toBe(0);
+  expect(compiled.text).toContain("$x^2$");
+  expect(compiled.text).toContain("$5");
+  expect(compiled.text).toContain("$10");
+  // 写错的公式保留原文并标红，不会让整段渲染失败。
+  expect(compiled.errorText).toContain("$\\frac{1}$");
+
+  // 导出 PDF 的打印文档里同样是 MathML（原生打印即可显示公式）。
+  await page.locator("#exportWorklogPdf").click();
+  await expect.poll(() => page.evaluate(() => {
+    const frame = document.querySelector("iframe.pdf-export-frame");
+    return frame?.contentDocument?.querySelectorAll("math").length ?? 0;
+  })).toBeGreaterThanOrEqual(3);
+  const printed = await page.evaluate(() => {
+    const doc = document.querySelector("iframe.pdf-export-frame").contentDocument;
+    return {
+      math: doc.querySelectorAll("article.rendered-markdown math").length,
+      block: doc.querySelectorAll(".math-block").length,
+      blockStyle: doc.querySelector(".math-block") ? getComputedStyle(doc.querySelector(".math-block")).textAlign : null,
+    };
+  });
+  expect(printed.math).toBeGreaterThanOrEqual(3);
+  expect(printed.block).toBe(1);
+  expect(printed.blockStyle).toBe("center");
+});
+
 test("zoomed daily record panes stretch to the viewport and scroll long content (TEST-V08-028)", async ({ page }) => {
   const iso = (offsetDays) => {
     const now = new Date();
