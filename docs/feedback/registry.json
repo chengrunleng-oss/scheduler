@@ -2637,6 +2637,30 @@
         { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求按钮悬停显示快捷键，并为编辑文档时失效的快捷键补 Ctrl 前缀。" },
         { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2d800fb：shortcuts.ts 单一事实来源 + 按钮 title 键位提示 + Ctrl 变体（全屏/搜索/帮助/撤销重做）+ 编辑器 Ctrl+B/I，帮助弹窗改为注册表渲染，补 ui/ux 契约与 e2e。" }
       ]
+    },
+    {
+      "id": "TEST-V10-040",
+      "severity": "P2",
+      "category": "collapsed-record-card-height",
+      "kind": "defect",
+      "title": "折叠「当前记录」后卡片仍占满面板，没能收成一个小标签",
+      "status": "fixed",
+      "fix_commit": "a266840",
+      "verified_by": [
+        "tests/ui.test.mjs：断言 `.worklog-workbench > .section-collapsed { align-self: start; }`、窄面板的 `.worklog-workbench:has(> .record-section.section-collapsed) { grid-template-rows: minmax(0, 1fr) auto; }`、以及 `.record-section.section-collapsed .record-heading > :not(.section-collapse-toggle, h3, time) { display: none; }`。",
+        "e2e/workbench.spec.mjs「daily record collapses, and records-list zoom offers a date index with smooth jumps」：折叠后 #dailySection 高度 ≤ 标题高度 + 30、进度与导出按钮不可见、展开后高度大于折叠时的 3 倍且控件恢复可见、折叠省下的高度交给记录列表；「daily heading stays on one line…」改为断言展开态高度稳定、折叠态明显变矮（差值 > 20px）、再次展开恢复原高度。",
+        "真实浏览器探针：两栏工作台（856px）折叠后 #dailySection 67px（此前 868px）；单栏工作台（476px）折叠后同样 67px，记录列表由 731px 长到 775px 吃掉剩余高度；折叠态标题条只剩「> 当前记录 2026年10月31日周六（未保存）」。",
+        "2026-11-02 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 126 项、check:dist、Playwright e2e 122 项；视觉基线重采后逐像素比对无实质变化（工作记录标签页不在截图范围内，其余为时间戳噪声），按约定未提交。"
+      ],
+      "evidence": [
+        "用户反馈截图：把「当前记录」折叠后，卡片仍占满面板（头像是折叠的 > 箭头，但下面留着一大块空白卡片），希望「折叠成一个小标签」。",
+        "根因：TEST-V10-034 的工作台把两块放进同一个 grid（两栏：一行；单栏：auto + 1fr），折叠只把区块内部行压成 auto 0fr，但区块本身仍是网格项、默认 stretch 撑满轨道；窄面板里折叠段还占着 1fr 行。"
+      ],
+      "resolution": "① 折叠后的区块不再撑满网格轨道（`.worklog-workbench > .section-collapsed { align-self: start; }`），两栏时收成一条标签。② 窄面板用 `:has()` 把折叠段的行改成 auto，把剩余高度交还给记录列表，折叠卡片贴底。③ 折叠态记录头隐藏进度/导出/放大，只留折叠按钮 + 标题 + 日期，保证窄面板里也是一行（实测 67px）；展开后控件恢复。",
+      "history": [
+        { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：当前记录折叠后仍占满面板，没法折叠成一个小标签。" },
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit a266840：折叠区块 align-self: start + 窄面板 :has() 让位 + 折叠态隐藏进度/导出/放大，补 ui 契约与 e2e 高度断言。" }
+      ]
     }
   ]
 }
