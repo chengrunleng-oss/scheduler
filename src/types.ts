@@ -2,6 +2,8 @@ export type Priority = "high" | "low";
 export type TaskStatus = "active" | "completed" | "discarded";
 export type ResolvedStatus = Exclude<TaskStatus, "active">;
 export type TaskFilter = "all" | TaskStatus;
+// TEST-V10-037：任务树里每个文件夹的三个可折叠分组（待处理 / 已处理 / 不再需要）。
+export type BoardGroup = "pending" | "completed" | "discarded";
 export type ThemeMode = "system" | "light" | "dark";
 export type ViewMode = "tree_manual" | "global_priority" | "global_due_date" | "priority_then_due_date";
 export type DefaultTaskDueDate = "today" | "tomorrow" | "next_workday" | "in_3_days" | "in_7_days" | "this_friday" | "next_monday" | "none";
@@ -165,7 +167,7 @@ export type StateAction =
   | { type: "move-overdue-task"; id: string; folderId: string | null; now?: number }
   | { type: "set-workspace-width"; width: number }
   | { type: "set-sidebar-width"; width: number }
-  | { type: "toggle-handled-section"; containerId: string }
+  | { type: "toggle-board-group"; containerId: string; group: BoardGroup }
   | { type: "toggle-navigation-folder"; id: string }
   | { type: "add-folder"; draft: FolderDraft; now?: number }
   | { type: "update-folder"; id: string; draft: FolderDraft; now?: number }

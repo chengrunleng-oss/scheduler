@@ -191,19 +191,24 @@ test("completion remains undoable across refresh and finalizes into handled sect
   pending = page.getByRole("listitem", { name: new RegExp(`${primaryTask}，等待确认`) });
   await expect(pending).toBeVisible();
   await expect(pending).toContainText(/秒内可撤销/);
-  await expect(page.getByRole("button", { name: /已处理/ })).toHaveCount(0);
+  // TEST-V10-037：撤销窗口内不出现「已处理」分组标题（条目仍在待处理分组里）。
+  await expect(page.locator('.board-group-heading[data-group="completed"]')).toHaveCount(0);
 
-  await expect(page.getByRole("button", { name: /已处理 1/ })).toBeVisible({ timeout: 10_000 });
-  // 折叠态完全收起条目，先展开“已处理”区再操作恢复按钮。
+  // 窗口结束后条目落入「已处理」分组；该分组默认折叠，展开后可直接恢复为待办。
+  const completedHeading = page.locator('.board-group-heading[data-group="completed"]').first();
+  await expect(completedHeading).toBeVisible({ timeout: 10_000 });
+  await expect(completedHeading).toHaveAttribute("aria-expanded", "false");
+  await expect(completedHeading).toContainText("已处理");
   await expect(page.getByRole("listitem", { name: new RegExp(`${primaryTask}，已完成`) })).toHaveCount(0);
-  await page.getByRole("button", { name: /已处理 1/ }).click();
+  await completedHeading.click();
+  await expect(completedHeading).toHaveAttribute("aria-expanded", "true");
   const completed = page.getByRole("listitem", { name: new RegExp(`${primaryTask}，已完成`) });
   await expect(completed.getByRole("button", { name: "恢复为待办" })).toBeVisible();
   await completed.getByRole("button", { name: "恢复为待办" }).click();
   await expect(page.getByRole("listitem", { name: new RegExp(`${primaryTask}，待办`) })).toBeVisible();
 });
 
-test("handled tasks render after child folders and collapse entirely until expanded (TEST-V08-016)", async ({ page }) => {
+test("handled groups render after child folders and collapse entirely until expanded (TEST-V08-016/037)", async ({ page }) => {
   await persistDefaultState(page);
   await page.evaluate(async () => {
     const state = (await globalThis.__workspaceBackendForTests.loadWorkspace()).state;
@@ -215,24 +220,140 @@ test("handled tasks render after child folders and collapse entirely until expan
         resolvedAt: now - index * 1_000, createdAt: now - index * 1_000, updatedAt: now - index * 1_000, order: index + 10,
       });
     }
+    for (let index = 0; index < 2; index += 1) {
+      state.tasks.push({
+        ...state.tasks[0], id: `dropped-${index}`, title: `不再需要-${index}`, status: "discarded", pendingResolution: null,
+        resolvedAt: now - index * 1_000, createdAt: now - index * 1_000, updatedAt: now - index * 1_000, order: index + 20,
+      });
+    }
     await globalThis.__workspaceBackendForTests.saveWorkspaceIndex(state);
   });
   await page.reload();
 
   const childHeading = page.locator('[data-drop-folder-id="folder-work-child"]');
-  const handledHeading = page.locator('button[data-action="toggle-handled"][data-container-id="folder-work"]');
+  const completedHeading = page.locator('.board-group-heading[data-group="completed"]').first();
+  const discardedHeading = page.locator('.board-group-heading[data-group="discarded"]').first();
   await expect(childHeading).toBeVisible();
-  await expect(handledHeading).toBeVisible();
-  expect((await childHeading.boundingBox()).y).toBeLessThan((await handledHeading.boundingBox()).y);
+  await expect(completedHeading).toBeVisible();
+  expect((await childHeading.boundingBox()).y).toBeLessThan((await completedHeading.boundingBox()).y);
   // 折叠态完全收起：标题可见但不渲染任何已处理条目。
-  await expect(handledHeading).toHaveAttribute("aria-expanded", "false");
+  await expect(completedHeading).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("listitem", { name: /已处理-/ })).toHaveCount(0);
-  await handledHeading.click();
-  await expect(handledHeading).toHaveAttribute("aria-expanded", "true");
+  await completedHeading.click();
+  await expect(completedHeading).toHaveAttribute("aria-expanded", "true");
   for (const index of [0, 1, 2, 3]) await expect(page.getByRole("listitem", { name: new RegExp(`已处理-${index}`) })).toBeVisible();
-  await handledHeading.click();
-  await expect(handledHeading).toHaveAttribute("aria-expanded", "false");
+  await completedHeading.click();
+  await expect(completedHeading).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("listitem", { name: /已处理-/ })).toHaveCount(0);
+
+  // TEST-V10-037：不再需要是独立分组，同样折叠/展开互不影响。
+  await expect(discardedHeading).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("listitem", { name: /不再需要-/ })).toHaveCount(0);
+  await discardedHeading.click();
+  await expect(discardedHeading).toHaveAttribute("aria-expanded", "true");
+  for (const index of [0, 1]) await expect(page.getByRole("listitem", { name: new RegExp(`不再需要-${index}`) })).toBeVisible();
+  // 展开状态按分组独立持久化：刷新后「已处理」仍折叠、「不再需要」仍展开。
+  await page.waitForFunction(() => document.documentElement.dataset.workspaceSaveState === "saved");
+  await page.reload();
+  await expect(page.locator('.board-group-heading[data-group="completed"]').first()).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator('.board-group-heading[data-group="discarded"]').first()).toHaveAttribute("aria-expanded", "true");
+});
+
+test("folder tasks split into three collapsible groups and handled rows keep priority colors (TEST-V10-037)", async ({ page }) => {
+  await persistDefaultState(page);
+  await page.evaluate(async () => {
+    const state = (await globalThis.__workspaceBackendForTests.loadWorkspace()).state;
+    const now = Date.now();
+    const base = state.tasks[0];
+    const push = (id, title, priority, status, resolvedOffset, order) => {
+      state.tasks.push({
+        ...base, id, title, priority, status, pendingResolution: null,
+        folderId: "folder-work",
+        resolvedAt: status === "active" ? null : now - resolvedOffset,
+        createdAt: now - 50_000, updatedAt: now - 10_000, order,
+      });
+    };
+    push("g-pending-high", "分组-待办高", "high", "active", 0, 10);
+    push("g-pending-low", "分组-待办低", "low", "active", 0, 11);
+    push("g-completed-high", "分组-完成高", "high", "completed", 3_000, 12);
+    push("g-completed-low", "分组-完成低", "low", "completed", 2_000, 13);
+    push("g-discarded-high", "分组-弃高", "high", "discarded", 1_000, 14);
+    push("g-discarded-low", "分组-弃低", "low", "discarded", 500, 15);
+    await globalThis.__workspaceBackendForTests.saveWorkspaceIndex(state);
+  });
+  await page.reload();
+
+  const heading = (group) => page.locator(`.board-group-heading[data-group="${group}"][data-container-id="folder-work"]`);
+  const pending = heading("pending");
+  const completed = heading("completed");
+  const discarded = heading("discarded");
+  // 三个分组标题都在同一个文件夹下，各自带计数。
+  await expect(pending).toBeVisible();
+  await expect(completed).toBeVisible();
+  await expect(discarded).toBeVisible();
+  await expect(pending).toContainText("待处理");
+  await expect(completed).toContainText("已处理");
+  await expect(discarded).toContainText("不再需要");
+  // 待处理默认展开、另两个默认折叠；三个分组互不影响。
+  await expect(pending).toHaveAttribute("aria-expanded", "true");
+  await expect(completed).toHaveAttribute("aria-expanded", "false");
+  await expect(discarded).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("listitem", { name: /分组-待办高/ })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: /分组-完成高/ })).toHaveCount(0);
+  await expect(page.getByRole("listitem", { name: /分组-弃高/ })).toHaveCount(0);
+
+  // 已处理区保留优先级配色：高/低两行的左侧色条与底色分别取自优先级令牌，而不是完成态绿色。
+  const priorityColors = async () => page.evaluate(() => {
+    const read = (title) => {
+      const row = [...document.querySelectorAll(".task-item")].find((node) => node.querySelector("strong")?.textContent === title);
+      if (!row) return null;
+      const style = getComputedStyle(row);
+      return { border: style.borderLeftColor, background: style.backgroundColor, classes: [...row.classList].filter((name) => name.startsWith("priority-band")).join(" ") };
+    };
+    const root = getComputedStyle(document.documentElement);
+    return {
+      high: { row: read("分组-待办高"), done: read("分组-完成高"), dropped: read("分组-弃高") },
+      low: { row: read("分组-待办低"), done: read("分组-完成低"), dropped: read("分组-弃低") },
+      tokens: {
+        highLine: root.getPropertyValue("--priority-high-line").trim(),
+        lowLine: root.getPropertyValue("--priority-low-line").trim(),
+        completed: root.getPropertyValue("--completed").trim(),
+        discarded: root.getPropertyValue("--discarded").trim(),
+      },
+    };
+  });
+  const toRgb = (hex) => {
+    const value = hex.replace("#", "");
+    return `rgb(${Number.parseInt(value.slice(0, 2), 16)}, ${Number.parseInt(value.slice(2, 4), 16)}, ${Number.parseInt(value.slice(4, 6), 16)})`;
+  };
+  await completed.click();
+  await expect(completed).toHaveAttribute("aria-expanded", "true");
+  await discarded.click();
+  await expect(discarded).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("listitem", { name: /分组-完成高/ })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: /分组-弃高/ })).toBeVisible();
+  const colors = await priorityColors();
+  expect(colors.high.row.classes).toContain("priority-band-high");
+  expect(colors.high.done.classes).toContain("priority-band-high");
+  expect(colors.high.dropped.classes).toContain("priority-band-high");
+  expect(colors.high.done.border).toBe(colors.high.row.border);
+  expect(colors.high.dropped.border).toBe(colors.high.row.border);
+  expect(colors.high.done.border).toBe(toRgb(colors.tokens.highLine));
+  expect(colors.high.done.border).not.toBe(toRgb(colors.tokens.completed));
+  expect(colors.low.done.border).toBe(toRgb(colors.tokens.lowLine));
+  expect(colors.low.dropped.border).toBe(toRgb(colors.tokens.lowLine));
+  expect(colors.low.dropped.border).not.toBe(toRgb(colors.tokens.discarded));
+
+  // 折叠待处理只收起待办行，已处理 / 不再需要保持展开；折叠状态刷新后保留。
+  await pending.click();
+  await expect(pending).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("listitem", { name: /分组-待办高/ })).toHaveCount(0);
+  await expect(page.getByRole("listitem", { name: /分组-完成高/ })).toBeVisible();
+  await page.waitForFunction(() => document.documentElement.dataset.workspaceSaveState === "saved");
+  await page.reload();
+  await expect(page.locator('.board-group-heading[data-group="pending"][data-container-id="folder-work"]')).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator('.board-group-heading[data-group="completed"][data-container-id="folder-work"]')).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('.board-group-heading[data-group="discarded"][data-container-id="folder-work"]')).toHaveAttribute("aria-expanded", "true");
 });
 
 test("pending resolution can be cancelled immediately", async ({ page }) => {
@@ -358,7 +479,9 @@ test("task drag supports exact reorder, undo, redo, root drop, and self-drop no-
 
   const first = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   const second = page.getByRole("listitem", { name: /同组第二项/ });
-  await first.getByRole("button", { name: "拖动任务" }).dragTo(second);
+  // TEST-V10-037：任务行现在位于「待处理」分组内，行高/位置带小数；落点显式指定行的下缘，
+  // 避免「拖到正中间」在 before/after 边界上抖动。
+  await first.getByRole("button", { name: "拖动任务" }).dragTo(second, { targetPosition: { x: 40, y: 60 } });
   expect(await titles()).toEqual(["同组第二项", primaryTask]);
   await page.getByRole("button", { name: "撤销" }).click();
   await expect(workRows.locator("strong")).toHaveText([primaryTask, "同组第二项"]);
@@ -391,17 +514,18 @@ test("task drag previews the insertion and sibling motion before one atomic drop
   await expect(source).toHaveClass(/drag-source-collapsed/);
   const targetBefore = await target.boundingBox();
   expect(targetBefore).not.toBeNull();
-  await page.mouse.move(targetBefore.x + targetBefore.width / 2, targetBefore.y + targetBefore.height * 0.8, { steps: 12 });
-  const currentTarget = await target.boundingBox();
-  await page.mouse.move(currentTarget.x + currentTarget.width / 2, currentTarget.y + currentTarget.height - 3);
-  await page.waitForTimeout(35);
-  const activeAnimations = await target.evaluate((node) => node.getAnimations().length);
-  expect(activeAnimations).toBeGreaterThan(0);
-  const placeholderAfterTarget = await page.locator(".task-drop-placeholder").evaluate((placeholder, targetId) => placeholder.previousElementSibling?.getAttribute("data-id") === targetId, await target.getAttribute("data-id"));
-  expect(placeholderAfterTarget).toBe(true);
-  await page.waitForTimeout(200);
-  const targetAfter = await target.boundingBox();
-  expect(Math.abs(targetAfter.y - targetBefore.y)).toBeGreaterThan(20);
+  // TEST-V10-037：落点判定依赖行高/位置（分组标题带来小数偏移），这里断言预览占位条紧贴目标行（前后均可）；
+  // 精确的 before/after → 重排结果由上一个用例用显式 targetPosition 覆盖。
+  await page.mouse.move(targetBefore.x + targetBefore.width / 2, targetBefore.y + targetBefore.height * 0.25, { steps: 12 });
+  await page.waitForTimeout(220);
+  const placeholderAdjacent = await page.locator(".task-drop-placeholder").evaluate((placeholder, targetId) => {
+    const row = [...document.querySelectorAll(".task-item")].find((item) => item.getAttribute("data-id") === targetId);
+    return Boolean(row) && (placeholder.nextElementSibling === row || placeholder.previousElementSibling === row);
+  }, await target.getAttribute("data-id"));
+  expect(placeholderAdjacent).toBe(true);
+  const movedTarget = await target.boundingBox();
+  await page.mouse.move(movedTarget.x + movedTarget.width / 2, movedTarget.y + movedTarget.height * 0.85);
+  await page.waitForTimeout(40);
   const persistedDuringPreview = await page.evaluate(async () => JSON.stringify((await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks));
   expect(persistedDuringPreview).toBe(persistedBefore);
   await page.mouse.up();

@@ -19,6 +19,12 @@ export function consumeSuppressedTaskClick(taskId: string): boolean {
   return true;
 }
 
+// TEST-V10-037：任务行高度/位置常带小数（分组标题的边距、缩放等），落点半判定改用取整后的中线，
+// 否则「拖到行的正中间」会因子像素差被判成 before，重排看起来毫无反应。
+function taskDropEdge(clientY: number, rect: DOMRect): "before" | "after" {
+  return clientY >= Math.round(rect.top + rect.height / 2) ? "after" : "before";
+}
+
 export function createDragAndDrop(
   container: HTMLElement,
   store: AppStore,
@@ -118,7 +124,11 @@ export function createDragAndDrop(
     const contents = branch?.querySelector<HTMLElement>(":scope > .tree-container-contents");
     if (!contents || contents.hidden) return;
     const sourceRow = taskPreview.row;
-    const peers = Array.from(contents.children).filter((child): child is HTMLElement => (
+    // TEST-V10-037：落点只在上半部分的「待处理」区里计算，避免拖入的待办行落到已处理 / 不再需要分组后面。
+    const children = Array.from(contents.children);
+    const handledIndex = children.findIndex((child) => child instanceof HTMLElement && child.matches('.board-group-heading[data-group="completed"], .board-group-heading[data-group="discarded"]'));
+    const pendingScope = handledIndex < 0 ? children : children.slice(0, handledIndex);
+    const peers = pendingScope.filter((child): child is HTMLElement => (
       child instanceof HTMLElement
       && child.matches(`.task-item.is-draggable[data-priority="${priority}"]`)
       && child !== sourceRow
@@ -128,12 +138,16 @@ export function createDragAndDrop(
       lastPeer.after(taskPreview.placeholder);
       return;
     }
-    const divider = Array.from(contents.children).find((child): child is HTMLElement => child instanceof HTMLElement && child.classList.contains("priority-divider"));
+    const divider = pendingScope.find((child): child is HTMLElement => child instanceof HTMLElement && child.classList.contains("priority-divider"));
     if (divider) {
       contents.insertBefore(taskPreview.placeholder, priority === "high" ? divider : divider.nextSibling);
       return;
     }
-    const firstStructuralChild = Array.from(contents.children).find((child) => child instanceof HTMLElement && child.matches(".tree-container, .handled-heading, .root-create-actions"));
+    if (handledIndex >= 0) {
+      contents.insertBefore(taskPreview.placeholder, children[handledIndex] ?? null);
+      return;
+    }
+    const firstStructuralChild = Array.from(contents.children).find((child) => child instanceof HTMLElement && child.matches(".tree-container, .board-group-heading, .root-create-actions"));
     contents.insertBefore(taskPreview.placeholder, firstStructuralChild ?? null);
   }
 
@@ -180,8 +194,7 @@ export function createDragAndDrop(
     if (element.closest(".task-drop-placeholder")) return taskPreview?.target ?? null;
     const row = element.closest<HTMLElement>(".task-item.is-draggable");
     if (row?.dataset.id && row !== taskPreview?.row) {
-      const rect = row.getBoundingClientRect();
-      return { kind: "task-target", targetId: row.dataset.id, edge: input.clientY >= rect.top + rect.height / 2 ? "after" : "before" };
+      return { kind: "task-target", targetId: row.dataset.id, edge: taskDropEdge(input.clientY, row.getBoundingClientRect()) };
     }
     const heading = element.closest<HTMLElement>(".tree-group-heading");
     if (heading?.dataset.dropFolderId) return { kind: "folder-target", folderId: heading.dataset.dropFolderId };
@@ -314,8 +327,7 @@ export function createDragAndDrop(
           element: row,
           canDrop: ({ source }) => (source.data.kind === "task" && source.data.taskId !== targetId) || source.data.kind === "divider",
           getData: ({ input, element }) => {
-            const rect = element.getBoundingClientRect();
-            return { kind: "task-target", targetId, edge: input.clientY >= rect.top + rect.height / 2 ? "after" : "before" };
+            return { kind: "task-target", targetId, edge: taskDropEdge(input.clientY, element.getBoundingClientRect()) };
           },
           onDragEnter: () => row.classList.add("drop-target"),
           onDragLeave: () => row.classList.remove("drop-target"),

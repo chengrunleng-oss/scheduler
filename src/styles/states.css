@@ -8,8 +8,12 @@
 .task-item[data-priority="low"].selected:not(.overdue, .pending) { border-color: var(--priority-low-line); border-left-color: var(--priority-low-line); background: var(--priority-low-selected); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--priority-low-line) 46%, transparent); }
 .task-item.search-match:not(.selected) { box-shadow: inset 3px 0 var(--teal); }
 .task-item.overdue { border-left-color: var(--overdue); background: var(--overdue-soft); }
-.task-item.completed { border-left-color: var(--completed); }
-.task-item.discarded { border-left-color: var(--discarded); }
+/* TEST-V10-037：已完成 / 不再需要的条目同样保留优先级配色（左侧色条 + 底色），
+   状态由所在分组、状态圆点与操作按钮表达；这里让状态色只作为「非优先级行」的兜底。 */
+.task-item.completed:not(.priority-band) { border-left-color: var(--completed); }
+.task-item.discarded:not(.priority-band) { border-left-color: var(--discarded); }
+.task-item.completed.priority-band-high, .task-item.discarded.priority-band-high { border-left-color: var(--priority-high-line); background: var(--priority-high-row); }
+.task-item.completed.priority-band-low, .task-item.discarded.priority-band-low { border-left-color: var(--priority-low-line); background: var(--priority-low-row); }
 .task-item.pending { opacity: 0.55; background: var(--pending-soft); }
 .task-item.pending::after { position: absolute; right: 0; bottom: 0; left: 0; width: var(--pending-progress); height: 3px; background: var(--pending); content: ""; transition: width 1s linear; }
 .task-item.is-dragging, .priority-divider.is-dragging { opacity: 0.35; }

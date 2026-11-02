@@ -139,7 +139,7 @@ test("compact priority bands, overdue region, pending resolution, and handled co
   assert.doesNotMatch(css, /\.priority-divider::before/);
   assert.match(renderer, /overdueDays/);
   assert.match(renderer, /8_000/);
-  assert.match(renderer, /toggle-handled/);
+  assert.match(renderer, /toggle-board-group/);
   assert.match(css, /\.task-item\.pending/);
   assert.match(css, /--pending-progress/);
   assert.match(css, /\.task-item\.overdue/);
@@ -147,6 +147,44 @@ test("compact priority bands, overdue region, pending resolution, and handled co
   assert.match(renderer, /"GripHorizontal"/);
   assert.doesNotMatch(renderer, /text: "高 \/ 低"/);
   assert.match(css, /\.tree-group-heading\s*\{[^}]*border-bottom:\s*0/s);
+});
+
+test("每个文件夹的条目分成待处理 / 已处理 / 不再需要三个可折叠分组（TEST-V10-037）", async () => {
+  const domain = await readFile(new URL("../src/domain.ts", import.meta.url), "utf8");
+  const store = await readFile(new URL("../src/store.ts", import.meta.url), "utf8");
+  // 分组常量与「待处理默认展开、其余默认折叠」的键语义（同一数组：completed/discarded 出现即展开，
+  // pending 用 `<id>:pending-collapsed` 记录折叠）。
+  assert.match(domain, /export const BOARD_GROUPS = \["pending", "completed", "discarded"\] as const/);
+  assert.match(domain, /export function isBoardGroupExpanded\(/);
+  assert.match(domain, /if \(group === "pending"\) return !keys\.includes\(boardPendingCollapsedKey\(containerId\)\);/);
+  assert.match(domain, /return keys\.includes\(boardGroupKey\(containerId, group\)\);/);
+  assert.match(domain, /export function toggleBoardGroup\(/);
+  // 旧数据迁移：裸容器 id（整块已处理展开）→ `<id>:completed`。
+  assert.match(domain, /if \(!suffix\) keys\.add\(boardGroupKey\(containerId, "completed"\)\)/);
+  assert.match(domain, /expandedHandledContainers: normalizeBoardGroupKeys\(source\.expandedHandledContainers, folderIds\)/);
+  // store：新动作 + 不进入撤销历史。
+  assert.match(store, /case "toggle-board-group":/);
+  assert.match(store, /expandedHandledContainers: toggleBoardGroup\(state\.preferences\.expandedHandledContainers, action\.containerId, action\.group\)/);
+  assert.match(store, /"toggle-board-group",/);
+  // 渲染层：三个分组标题按钮（含计数、aria-expanded、容器与分组标记），已处理 / 不再需要各自独立折叠，
+  // 且其中的任务行沿用优先级配色（priority-band-*）。
+  assert.match(renderer, /function renderPendingGroup\(/);
+  assert.match(renderer, /function renderHandledSections\(/);
+  assert.match(renderer, /function createBoardGroupHeading\(/);
+  assert.match(renderer, /heading\.dataset\.action = "toggle-board-group"/);
+  assert.match(renderer, /heading\.dataset\.group = group/);
+  assert.match(renderer, /\["completed", "已处理", completed\],\s*\["discarded", "不再需要", discarded\],/);
+  assert.match(renderer, /createTaskNode\(task, state, view, depth, true, false, task\.priority\)/);
+  assert.doesNotMatch(renderer, /createGroupHeading\("已完成"/);
+  assert.doesNotMatch(renderer, /handled-heading/);
+  // 样式：分组标题 + 已完成/不再需要行保留优先级色条与底色。
+  assert.match(layoutCss, /\.board-group-heading \{ display: flex; width: calc\(100% - 16px\);/);
+  assert.match(layoutCss, /\.board-group-heading\.board-group-pending \{ margin-top: 4px; border-top: 0; color: var\(--text\); \}/);
+  assert.match(css, /\.task-item\.completed:not\(\.priority-band\) \{ border-left-color: var\(--completed\); \}/);
+  assert.match(css, /\.task-item\.completed\.priority-band-high, \.task-item\.discarded\.priority-band-high \{ border-left-color: var\(--priority-high-line\);/);
+  assert.match(css, /\.task-item\.completed\.priority-band-low, \.task-item\.discarded\.priority-band-low \{ border-left-color: var\(--priority-low-line\);/);
+  // 拖拽落点识别新的分组标题（文件夹内插入位置）。
+  assert.match(dragDrop, /\.tree-container, \.board-group-heading, \.root-create-actions/);
 });
 
 test("reschedule workflow and detail timeline are present", () => {

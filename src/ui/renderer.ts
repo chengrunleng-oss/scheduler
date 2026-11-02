@@ -3,6 +3,7 @@ import {
   getFolderDepth,
   getFolderDescendantIds,
   getFolderPath,
+  isBoardGroupExpanded,
   isDueOrOverdue,
   isOverdue,
   MAX_FOLDER_DEPTH,
@@ -14,7 +15,7 @@ import {
   taskComparator,
   toISODate,
 } from "../domain.js";
-import type { AppState, Folder, Priority, Task, ThemeMode, WorkspaceTab } from "../types.js";
+import type { AppState, BoardGroup, Folder, Priority, Task, ThemeMode, WorkspaceTab } from "../types.js";
 import { FOLDER_PANEL_WIDTH, SIDEBAR_WIDTH_DEFAULT, WORKSPACE_BOARD_MIN, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth, clampZoomDocWidth, folderPanelReservation, workspaceSizeBounds } from "../workspace-size.js";
 import { createElement, setHidden } from "./dom.js";
 import { icon, type IconName } from "./icons.js";
@@ -237,7 +238,7 @@ function renderTreeView(state: AppState, visibleTasks: Task[], view: ViewState, 
     renderDirectTasks(state, direct, view, folderId, depth + 1, contents);
     if (folder) for (const child of childrenByParent.get(folder.id) ?? []) appendContainer(child, depth + 1, contents);
     else if (includeRootFolders) for (const child of childrenByParent.get(null) ?? []) appendContainer(child, depth, contents);
-    if (!view.query && state.preferences.activeStatusFilter === "all") renderHandledSection(state, direct, view, folderId, depth + 1, contents);
+    if (!view.query && state.preferences.activeStatusFilter === "all") renderHandledSections(state, direct, view, folderId, depth + 1, contents);
   };
   if (state.preferences.folderScope === "root") {
     appendContainer(null, 0, container);
@@ -373,28 +374,19 @@ function createInlineForm(state: AppState, inline: InlineCreateState): HTMLEleme
 }
 
 function renderDirectTasks(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
-  const today = toISODate();
   const dragEnabled = isDragMode(state, view);
   if (view.query) {
     for (const task of tasks) container.append(createTaskNode(task, state, view, depth, false));
     return;
   }
+  // TEST-V10-037：只看「已完成 / 不再需要」时保持平铺列表，但同样保留优先级配色。
   if (state.preferences.activeStatusFilter === "completed" || state.preferences.activeStatusFilter === "discarded") {
-    for (const task of [...tasks].sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0))) container.append(createTaskNode(task, state, view, depth, false));
+    for (const task of [...tasks].sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0))) {
+      container.append(createTaskNode(task, state, view, depth, false, false, task.priority));
+    }
     return;
   }
-  const overdue = tasks.filter((task) => isOverdue(task, today)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  if (overdue.length) {
-    container.append(createSubheading("逾期", overdue.length, "overdue-heading"));
-    for (const task of overdue) container.append(createTaskNode(task, state, view, depth, dragEnabled));
-  }
-  const pending = tasks.filter((task) => Boolean(task.pendingResolution) && !isOverdue(task, today));
-  const ordinary = tasks.filter((task) => task.status === "active" && !isOverdue(task, today));
-  const high = [...ordinary.filter((task) => task.priority === "high"), ...pending.filter((task) => task.priority === "high")].sort(stableTaskOrder);
-  const low = [...ordinary.filter((task) => task.priority === "low"), ...pending.filter((task) => task.priority === "low")].sort(stableTaskOrder);
-  for (const task of high) container.append(createTaskNode(task, state, view, depth, dragEnabled, false, "high"));
-  if (state.preferences.activeStatusFilter !== "all" || ordinary.length || pending.length) container.append(createPriorityDivider(folderId, dragEnabled));
-  for (const task of low) container.append(createTaskNode(task, state, view, depth, dragEnabled, false, "low"));
+  renderPendingGroup(state, tasks, view, folderId, depth, container);
 }
 
 function createPriorityDivider(folderId: string | null, draggable: boolean): HTMLElement {
@@ -414,34 +406,62 @@ function createPriorityDivider(folderId: string | null, draggable: boolean): HTM
   return divider;
 }
 
-function renderHandledSection(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
+// TEST-V10-037：任务树里每个文件夹的条目分成三个可折叠分组——待处理 / 已处理 / 不再需要。
+// 待处理里保留原有的「逾期 / 高优先级 / 分隔条 / 低优先级」结构；已处理与不再需要各自独立折叠，
+// 并且沿用待处理区的优先级配色（priority-band-high/low），不再被「已完成 / 不再需要」的状态色覆盖。
+function renderPendingGroup(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
+  const today = toISODate();
+  const dragEnabled = isDragMode(state, view);
+  // 撤销窗口内的条目状态已是目标状态，但仍要留在待处理分组里（否则「8 秒内可撤销」的行会消失）。
+  const pending = tasks.filter((task) => task.status === "active" || Boolean(task.pendingResolution));
+  // 空分组不渲染，避免每个文件夹都挂一条「待处理 0」。
+  if (!pending.length) return;
+  const containerId = folderId ?? "root";
+  const expanded = isBoardGroupExpanded(state.preferences.expandedHandledContainers, containerId, "pending");
+  container.append(createBoardGroupHeading("待处理", pending.length, expanded, containerId, "pending"));
+  if (!expanded) return;
+  const overdue = pending.filter((task) => isOverdue(task, today)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  if (overdue.length) {
+    container.append(createSubheading("逾期", overdue.length, "overdue-heading"));
+    for (const task of overdue) container.append(createTaskNode(task, state, view, depth, dragEnabled));
+  }
+  const waiting = pending.filter((task) => Boolean(task.pendingResolution) && !isOverdue(task, today));
+  const ordinary = pending.filter((task) => !task.pendingResolution && !isOverdue(task, today));
+  const high = [...ordinary.filter((task) => task.priority === "high"), ...waiting.filter((task) => task.priority === "high")].sort(stableTaskOrder);
+  const low = [...ordinary.filter((task) => task.priority === "low"), ...waiting.filter((task) => task.priority === "low")].sort(stableTaskOrder);
+  for (const task of high) container.append(createTaskNode(task, state, view, depth, dragEnabled, false, "high"));
+  if (state.preferences.activeStatusFilter !== "all" || ordinary.length || waiting.length) container.append(createPriorityDivider(folderId, dragEnabled));
+  for (const task of low) container.append(createTaskNode(task, state, view, depth, dragEnabled, false, "low"));
+}
+
+// TEST-V08-016/037：已处理与不再需要各自一个折叠分组，折叠态完全收起（不保留预览条目）。
+function renderHandledSections(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
   const byResolved = (a: Task, b: Task): number => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0);
   const completed = tasks.filter((task) => task.status === "completed" && !task.pendingResolution).sort(byResolved);
   const discarded = tasks.filter((task) => task.status === "discarded" && !task.pendingResolution).sort(byResolved);
-  const handled = [...completed, ...discarded];
-  if (!handled.length) return;
   const containerId = folderId ?? "root";
-  const expanded = state.preferences.expandedHandledContainers.includes(containerId);
-  const heading = createElement("button", { className: "handled-heading" });
-  heading.type = "button";
-  heading.dataset.action = "toggle-handled";
-  heading.dataset.containerId = containerId;
-  heading.setAttribute("aria-expanded", String(expanded));
-  heading.append(icon(expanded ? "ChevronDown" : "ChevronRight", 16), document.createTextNode("已处理"), createElement("span", { text: String(handled.length) }));
-  container.append(heading);
-  // TEST-V08-016：折叠态完全收起全部已处理条目（不再保留“最新 3 条”预览），
-  // 少量已完成条目时点击折叠才有明确可见效果；展开态显示全部。
-  if (expanded) {
-    // TEST-V09-004：已处理下划分“已完成”“不再需要”两个子组。
-    if (completed.length) {
-      container.append(createGroupHeading("已完成", completed.length));
-      for (const task of completed) container.append(createTaskNode(task, state, view, depth, true));
-    }
-    if (discarded.length) {
-      container.append(createGroupHeading("不再需要", discarded.length));
-      for (const task of discarded) container.append(createTaskNode(task, state, view, depth, true));
-    }
+  for (const [group, label, members] of [
+    ["completed", "已处理", completed],
+    ["discarded", "不再需要", discarded],
+  ] as const) {
+    if (!members.length) continue;
+    const expanded = isBoardGroupExpanded(state.preferences.expandedHandledContainers, containerId, group);
+    container.append(createBoardGroupHeading(label, members.length, expanded, containerId, group));
+    if (!expanded) continue;
+    for (const task of members) container.append(createTaskNode(task, state, view, depth, true, false, task.priority));
   }
+}
+
+function createBoardGroupHeading(label: string, count: number, expanded: boolean, containerId: string, group: BoardGroup): HTMLElement {
+  const heading = createElement("button", { className: `board-group-heading board-group-${group}` });
+  heading.type = "button";
+  heading.dataset.action = "toggle-board-group";
+  heading.dataset.containerId = containerId;
+  heading.dataset.group = group;
+  heading.setAttribute("aria-expanded", String(expanded));
+  heading.setAttribute("aria-label", `${expanded ? "折叠" : "展开"}${label}（${count}）`);
+  heading.append(icon(expanded ? "ChevronDown" : "ChevronRight", 16), document.createTextNode(label), createElement("span", { text: String(count) }));
+  return heading;
 }
 
 function renderGlobalView(state: AppState, tasks: Task[], view: ViewState, container: HTMLElement): void {

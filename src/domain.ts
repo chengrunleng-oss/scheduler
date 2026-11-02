@@ -512,7 +512,7 @@ function hydratePreferences(value: unknown, legacyRoot: UnknownRecord, folderIds
     folderScope,
     defaultTaskDueDate: coerceDefaultDueDate(source.defaultTaskDueDate),
     defaultTaskPriority: coercePriority(source.defaultTaskPriority),
-    expandedHandledContainers: stringArray(source.expandedHandledContainers).filter((id) => id === "root" || folderIds.has(id)),
+    expandedHandledContainers: normalizeBoardGroupKeys(source.expandedHandledContainers, folderIds),
     navigationCollapsedFolders: stringArray(source.navigationCollapsedFolders).filter((id) => folderIds.has(id)),
     workspaceWidth: coerceWorkspaceWidth(source.workspaceWidth),
     sidebarWidth: coerceSidebarWidth(source.sidebarWidth),
@@ -521,6 +521,50 @@ function hydratePreferences(value: unknown, legacyRoot: UnknownRecord, folderIds
     markdownSplitRatio: coerceMarkdownSplitRatio(source.markdownSplitRatio),
     zoomDocWidth: clampZoomDocWidth(typeof source.zoomDocWidth === "number" ? source.zoomDocWidth : Number.NaN),
   };
+}
+
+// TEST-V10-037：任务树里每个文件夹的条目分成「待处理 / 已处理 / 不再需要」三个可折叠分组。
+// 展开状态沿用 preferences.expandedHandledContainers 这一个数组，键为 `<容器 id>:<分组>`：
+//   - completed / discarded：出现即展开（默认折叠，保持旧版「已处理」默认收起的手感）；
+//   - pending：默认展开，用 `<容器 id>:pending-collapsed` 记录折叠（默认展开是主分组的核心诉求）。
+// 旧数据里裸容器 id 表示「整个已处理区展开」，迁移为 `<id>:completed`，语义最接近。
+export const BOARD_GROUPS = ["pending", "completed", "discarded"] as const;
+export type BoardGroup = (typeof BOARD_GROUPS)[number];
+
+export function boardGroupKey(containerId: string, group: BoardGroup): string {
+  return `${containerId}:${group}`;
+}
+
+function boardPendingCollapsedKey(containerId: string): string {
+  return `${containerId}:pending-collapsed`;
+}
+
+export function isBoardGroupExpanded(keys: readonly string[], containerId: string, group: BoardGroup): boolean {
+  if (group === "pending") return !keys.includes(boardPendingCollapsedKey(containerId));
+  return keys.includes(boardGroupKey(containerId, group));
+}
+
+export function toggleBoardGroup(keys: readonly string[], containerId: string, group: BoardGroup): string[] {
+  const key = group === "pending" ? boardPendingCollapsedKey(containerId) : boardGroupKey(containerId, group);
+  return keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key];
+}
+
+function normalizeBoardGroupKeys(value: unknown, folderIds: Set<string>): string[] {
+  const allowedContainers = (containerId: string): boolean => containerId === "root" || folderIds.has(containerId);
+  const keys = new Set<string>();
+  for (const entry of stringArray(value)) {
+    const separator = entry.lastIndexOf(":");
+    const containerId = separator > 0 ? entry.slice(0, separator) : entry;
+    const suffix = separator > 0 ? entry.slice(separator + 1) : "";
+    if (!allowedContainers(containerId)) continue;
+    if (suffix === "pending-collapsed" || suffix === "completed" || suffix === "discarded") {
+      keys.add(entry);
+      continue;
+    }
+    // 旧格式：裸容器 id = 已处理区展开，迁移到「已处理」分组。
+    if (!suffix) keys.add(boardGroupKey(containerId, "completed"));
+  }
+  return [...keys];
 }
 
 function coerceMarkdownSplitRatio(value: unknown): number {

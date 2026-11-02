@@ -11,6 +11,7 @@ import {
   normalizeText,
   taskMatchesDraft,
   toISODate,
+  toggleBoardGroup,
   updateTask,
 } from "./domain.js";
 import type { AppState, Folder, Priority, RescheduleRecord, StateAction, StatusEvent, StatusEventSource, Task, TaskStatus } from "./types.js";
@@ -333,8 +334,8 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       return state.preferences.sidebarWidth === width ? state : { ...state, preferences: { ...state.preferences, sidebarWidth: width } };
     }
 
-    case "toggle-handled-section":
-      return { ...state, preferences: { ...state.preferences, expandedHandledContainers: toggleId(state.preferences.expandedHandledContainers, action.containerId) } };
+    case "toggle-board-group":
+      return { ...state, preferences: { ...state.preferences, expandedHandledContainers: toggleBoardGroup(state.preferences.expandedHandledContainers, action.containerId, action.group) } };
 
     case "toggle-navigation-folder":
       return state.folders.some((folder) => folder.id === action.id)
@@ -532,7 +533,7 @@ function isHistoryAction(action: StateAction): boolean {
     "set-default-task-values",
     "set-workspace-width",
     "set-task-description",
-    "toggle-handled-section",
+    "toggle-board-group",
     "toggle-navigation-folder",
     "toggle-folder",
     "finalize-task-resolution",

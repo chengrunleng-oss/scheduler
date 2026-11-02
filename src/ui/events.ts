@@ -476,7 +476,13 @@ export function bindEvents(
     if (action === "start-inline-task" || action === "start-inline-folder") { if (requireWritable()) setInline(action === "start-inline-task" ? "task" : "folder", button?.dataset.folderId); return; }
     if (action === "cancel-inline") { inlineCreate = null; requestRender(); return; }
     if (action === "save-inline") return;
-    if (action === "toggle-handled" && button?.dataset.containerId) { store.dispatch({ type: "toggle-handled-section", containerId: button.dataset.containerId }); return; }
+    if (action === "toggle-board-group" && button?.dataset.containerId) {
+      const group = button.dataset.group;
+      if (group === "pending" || group === "completed" || group === "discarded") {
+        store.dispatch({ type: "toggle-board-group", containerId: button.dataset.containerId, group });
+        return;
+      }
+    }
     if (action === "edit-task-notes") { if (button) beginTaskNotesEdit(button); return; }
     if (action === "suggest-order") {
       if (!requireWritable()) return;
