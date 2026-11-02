@@ -186,6 +186,9 @@
    列表变成横向日期条（与放大视图窄屏目录同一套思路）。阈值与 JS 常量 WORKLOG_PANES_STACKED_MAX 对齐。 */
 @container worklog-workbench (max-width: 520px) {
   .worklog-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  /* TEST-V10-040：折叠「当前记录」后它只应占一条标题栏（小标签），剩余高度交还给记录列表，
+     而不是留一大块空白卡片。 */
+  .worklog-workbench:has(> .record-section.section-collapsed) { grid-template-rows: minmax(0, 1fr) auto; }
   .worklog-records { grid-template-rows: auto auto auto; }
   .worklog-history { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
   .worklog-history-item { flex: 0 0 auto; }

@@ -437,6 +437,10 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   assert.match(layoutCss, /\.worklog-panel, \.attachments-panel \{ overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;/);
   assert.match(layoutCss, /\.worklog-panel \{ display: grid; grid-template-rows: minmax\(0, 1fr\); min-height: 0; overflow: hidden;/);
   assert.match(layoutCss, /\.worklog-workbench \{ min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax\(150px, 190px\) minmax\(0, 1fr\); gap: 12px; \}/);
+  // TEST-V10-040：折叠后的区块收成一条标题栏（小标签），不撑满网格轨道；窄面板把剩余高度交还记录列表。
+  assert.match(layoutCss, /\.worklog-workbench > \.section-collapsed \{ align-self: start; \}/);
+  assert.match(responsiveCss, /\.worklog-workbench:has\(> \.record-section\.section-collapsed\) \{ grid-template-rows: minmax\(0, 1fr\) auto; \}/);
+  assert.match(layoutCss, /\.record-section\.section-collapsed \.record-heading > :not\(\.section-collapse-toggle, h3, time\) \{ display: none; \}/);
   assert.match(layoutCss, /\.record-heading \{ flex-wrap: wrap; gap: 4px; \}/);
   assert.match(layoutCss, /\.compact-field input \{ width: 112px;/);
   assert.match(layoutCss, /\.progress-field input \{ width: 56px;/);

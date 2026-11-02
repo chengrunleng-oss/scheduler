@@ -1435,8 +1435,35 @@ test("daily record collapses, and records-list zoom offers a date index with smo
   const collapseDaily = page.locator("#collapseDaily");
   await collapseDaily.click();
   await expect(page.locator("#worklogEditor")).toBeHidden();
+  // TEST-V10-040：折叠后只留一条标题栏（小标签），不占满面板；控件（进度/导出/放大）随折叠隐藏。
+  // 折叠有 180ms 的行高过渡，等它结束再量，避免读到中间值。
+  await page.waitForTimeout(320);
+  const collapsed = await page.evaluate(() => {
+    const detail = document.querySelector("#dailySection");
+    const records = document.querySelector("#worklogHistorySection");
+    const heading = detail?.querySelector(".record-heading");
+    return {
+      height: Math.round(detail?.getBoundingClientRect().height ?? 0),
+      headingHeight: Math.round(heading?.getBoundingClientRect().height ?? 0),
+      recordsHeight: Math.round(records?.getBoundingClientRect().height ?? 0),
+      progressVisible: getComputedStyle(detail.querySelector(".progress-field")).display !== "none",
+      exportVisible: getComputedStyle(detail.querySelector("#exportWorklogPdf")).display !== "none",
+    };
+  });
+  expect(collapsed.height).toBeLessThanOrEqual(collapsed.headingHeight + 30);
+  expect(collapsed.progressVisible).toBe(false);
+  expect(collapsed.exportVisible).toBe(false);
   await collapseDaily.click();
   await expect(page.locator("#worklogEditor")).toBeVisible();
+  const expanded = await page.evaluate(() => ({
+    height: Math.round(document.querySelector("#dailySection")?.getBoundingClientRect().height ?? 0),
+    recordsHeight: Math.round(document.querySelector("#worklogHistorySection")?.getBoundingClientRect().height ?? 0),
+    progressVisible: getComputedStyle(document.querySelector("#dailySection .progress-field")).display !== "none",
+  }));
+  expect(expanded.height).toBeGreaterThan(collapsed.height * 3);
+  expect(expanded.progressVisible).toBe(true);
+  // 折叠时省下来的高度交给记录列表（同一栅格里的另一段）。
+  expect(expanded.recordsHeight).toBeLessThanOrEqual(collapsed.recordsHeight);
 
   // 记录列表放大：左侧日期目录按日期倒序，点击末条丝滑滚动到对应记录。
   await expect(page.locator("#worklogHistory .worklog-history-item")).toHaveCount(20, { timeout: 20_000 });
@@ -2129,17 +2156,23 @@ test("daily heading stays on one line and zoom history collapse leaves no inflat
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  // 042（TEST-V10-034 重写）：记录头高度不随折叠/切换选中记录而变化（不换行、不跳动）。
+  // 042（TEST-V10-034/040 重写）：展开态记录头高度稳定（切换选中记录不跳动）；
+  // 折叠后只留一行（进度/导出/放大隐藏），高度明显变小。
   const headingHeight = async () => page.locator(".record-heading").evaluate((node) => Math.round(node.getBoundingClientRect().height));
   const baseline = await headingHeight();
-  await page.locator("#collapseDaily").click();
-  expect(await headingHeight()).toBe(baseline);
   const items = page.locator("#worklogHistory .worklog-history-item");
   await items.first().locator(".history-date").click();
   await page.waitForTimeout(300);
   expect(await headingHeight()).toBe(baseline);
   await items.nth(1).locator(".history-date").click();
   await page.waitForTimeout(300);
+  expect(await headingHeight()).toBe(baseline);
+  await page.locator("#collapseDaily").click();
+  await page.waitForTimeout(320);
+  const collapsedHeading = await headingHeight();
+  expect(collapsedHeading).toBeLessThan(baseline - 20);
+  await page.locator("#collapseDaily").click();
+  await page.waitForTimeout(320);
   expect(await headingHeight()).toBe(baseline);
 
   // 043（TEST-V10-034 重写）：放大记录列表后，记录行保持紧凑卡片、条目之间只有便利贴间距，无拉伸大间隙。

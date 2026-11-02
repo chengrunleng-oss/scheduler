@@ -407,6 +407,9 @@
   container-type: inline-size; container-name: worklog-workbench; }
 /* 容器查询不能改容器自身，所以两栏/单栏网格挂在这一层（.worklog-workbench 是面板的子元素）。 */
 .worklog-workbench { min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); gap: 12px; }
+/* TEST-V10-040：折叠后的区块收成一条标题栏（小标签），不再撑满所在网格轨道——
+   否则宽面板里会留下一整列空白卡片、窄面板里留下一大块空白。 */
+.worklog-workbench > .section-collapsed { align-self: start; }
 .worklog-records { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 6px;
   border: 1px solid var(--doc-line); border-radius: 10px; background: var(--doc-surface); padding: 4px 10px 10px; }
 .worklog-records .workspace-section-heading { flex-wrap: wrap; gap: 4px; }
@@ -424,6 +427,9 @@
 .record-heading h3 { margin: 0 0 0 2px; }
 .record-heading time { color: var(--text); font-weight: 650; font-size: 13px; }
 .record-heading .record-spacer { margin-left: auto; }
+/* TEST-V10-040：折叠后的「当前记录」只保留 折叠按钮 + 标题 + 日期，隐藏进度/导出/放大，
+   这样窄面板里也不会因为控件换行变成两行高的标签（展开后控件照旧出现）。 */
+.record-section.section-collapsed .record-heading > :not(.section-collapse-toggle, h3, time) { display: none; }
 .worklog-history { display: grid; gap: 6px; min-height: 0; overflow-y: auto; align-content: start; margin-top: 2px; }
 /* 记录行：日期 + 进度在首行，摘要独占次行；操作只在选中行显示，避免窄列里挤成一团。 */
 .worklog-history-item { border: 1px solid var(--doc-line); border-radius: 8px; background: var(--note-surface); box-shadow: 0 1px 4px rgb(28 48 54 / 6%); }
