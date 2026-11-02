@@ -2606,10 +2606,11 @@
         "现状：renderDirectTasks 把条目平铺在文件夹下（逾期 + 高低优先级分区 + 分隔条），另有一个折叠的「已处理」区，内部再分「已完成 / 不再需要」两个不可折叠的小标题；已处理行的优先级色条被 .task-item.completed/.discarded 的 border-left-color 覆盖，只剩状态色。",
         "既有契约：TEST-V08-016（已处理折叠态完全收起）、TEST-V09-004（已处理内再分两组）、TEST-V08-030（表头整条可折叠）、以及基于 expandedHandledContainers 裸容器 id 的展开状态存储。"
       ],
-      "resolution": "① 三个独立可折叠分组：新增 createBoardGroupHeading（计数 + aria-expanded + data-group），待处理默认展开并保留原有 逾期/高/分隔条/低 结构，已处理与不再需要各自折叠、默认收起，空分组不渲染；子文件夹仍排在待处理之后、已处理之前。② 已处理 / 不再需要的行传入 priority band，左侧色条与底色沿用 --priority-high-line/--priority-low-line 与对应底色；状态色只对无优先级分组的行兜底。③ 展开状态沿用 preferences.expandedHandledContainers 一个数组：completed/discarded 出现即展开，pending 默认展开、用 `<id>:pending-collapsed` 记录折叠；normalizeBoardGroupKeys 迁移旧的裸容器 id 到 `<id>:completed`；store 新增 toggle-board-group（替换 toggle-handled-section，不进撤销历史）。④ 拖拽：落点占位限定在待处理区，任务行 before/after 判定用取整中线（taskDropEdge）消除分组标题带来的小数偏移。⑤ 视觉基线随任务树结构变化重采。",
+      "resolution": "① 三个独立可折叠分组：新增 createBoardGroupHeading（计数 + aria-expanded + data-group），待处理默认展开并保留原有 逾期/高/分隔条/低 结构，已处理与不再需要各自折叠、默认收起，空分组不渲染；子文件夹排在父目录内容最前面（TEST-V10-038：此前夹在待处理分组标题下面，看起来像待处理条目），父目录自己的三个分组排在子文件夹之后。② 已处理 / 不再需要的行传入 priority band，左侧色条与底色沿用 --priority-high-line/--priority-low-line 与对应底色；状态色只对无优先级分组的行兜底。③ 展开状态沿用 preferences.expandedHandledContainers 一个数组：completed/discarded 出现即展开，pending 默认展开、用 `<id>:pending-collapsed` 记录折叠；normalizeBoardGroupKeys 迁移旧的裸容器 id 到 `<id>:completed`；store 新增 toggle-board-group（替换 toggle-handled-section，不进撤销历史）。④ 拖拽：落点占位限定在待处理区（不再插到子文件夹之前），任务行 before/after 判定用取整中线（taskDropEdge）消除分组标题带来的小数偏移。⑤ 视觉基线随任务树结构变化重采。",
       "history": [
         { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求每个文件夹的条目分成三个可折叠分组，并让已处理区保留优先级配色。" },
-        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit de84c56：三分组渲染 + 键语义与迁移 + 已处理行优先级配色 + 拖拽落点适配，补 ui 契约与 e2e，重采视觉基线。" }
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit de84c56：三分组渲染 + 键语义与迁移 + 已处理行优先级配色 + 拖拽落点适配，补 ui 契约与 e2e，重采视觉基线。" },
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit aefa231（TEST-V10-038 收尾）：子文件夹移到父目录内容顶部，拖拽落点不再插到子文件夹之前；ui 契约与 e2e 补位置断言；npm run verify 全绿（node 125 / e2e 121），视觉基线重采确认无实质变化。" }
       ]
     }
   ]
