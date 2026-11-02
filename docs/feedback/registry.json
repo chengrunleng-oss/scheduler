@@ -2661,6 +2661,30 @@
         { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：当前记录折叠后仍占满面板，没法折叠成一个小标签。" },
         { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit a266840：折叠区块 align-self: start + 窄面板 :has() 让位 + 折叠态隐藏进度/导出/放大，补 ui 契约与 e2e 高度断言。" }
       ]
+    },
+    {
+      "id": "TEST-V10-041",
+      "severity": "P2",
+      "category": "board-group-heading-and-priority-order",
+      "kind": "enhancement",
+      "title": "待处理标题只在必要时显示，已处理 / 不再需要内部按优先级分区排序",
+      "status": "fixed",
+      "fix_commit": "157f5a7",
+      "verified_by": [
+        "tests/ui.test.mjs：断言 renderer 里的 siblingGroups 判定与 `if (siblingGroups > 0 || !expanded)` 标题条件，以及 byPriorityThenResolved（先比优先级、同优先级按 resolvedAt 倒序）用于 completed/discarded 两个分组。",
+        "e2e/workbench.spec.mjs「pending heading only renders when it adds information and handled groups sort by priority (TEST-V10-041)」：只有待办的文件夹不渲染「待处理」标题且条目仍可见；混合文件夹三个分组标题齐全；已处理内顺序为「高（较旧）→ 低（较新）」、不再需要同样；折叠待处理时标题必须出现（否则没有展开入口）；预置折叠态后纯待办文件夹的标题出现、点击展开后标题按规则消失且条目可见。",
+        "真实浏览器探针：纯待办文件夹渲染为「文件夹标题 + 高优先级行 + 分隔条 + 低优先级行」（无分组标题）；混合文件夹为 待处理1 / 已处理2（高在前）/ 不再需要2（高在前）。",
+        "2026-11-02 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 126 项、check:dist、Playwright e2e 123 项；任务树视觉基线因「待处理」标题消失而实际改变，重采并提交 workspace-overview/standard/tablet 三张（workspace-empty/mobile 无变化，import-center 两张仍是时间戳噪声，未提交）。"
+      ],
+      "evidence": [
+        "用户在我上一轮提出的两个可选项上回复「要」：① 已处理区也按高/低优先级分区（高在前面）；② 待处理标题只在「同时存在已处理/不再需要」时才显示。",
+        "现状（TEST-V10-037 之后）：每个文件夹都固定渲染「待处理 N」标题（即使没有其它分组，多一行噪音）；已处理 / 不再需要内部只按解决时间倒序，优先级只体现在行配色上。"
+      ],
+      "resolution": "① 待处理标题按需显示：仅当文件夹里还存在已处理 / 不再需要条目（siblingGroups > 0）或待处理处于折叠态（需要展开入口）时才渲染标题；否则文件夹标题后直接列出条目。② 已处理 / 不再需要内部改为「先按优先级（高在前）、同优先级按解决时间倒序」，与待处理区的读法一致，priority band 配色不变。③ 纯待办文件夹没有折叠入口；若偏好里留着折叠态，标题会出现，展开后按规则消失。",
+      "history": [
+        { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户选择实现两个可选项：已处理按优先级分区、待处理标题按需显示。" },
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 157f5a7：标题按 siblingGroups/折叠态按需渲染 + 已处理/不再需要 byPriorityThenResolved 排序，补 ui 契约与 e2e，重采任务树视觉基线。" }
+      ]
     }
   ]
 }
