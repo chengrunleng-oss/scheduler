@@ -411,6 +411,8 @@ function createPriorityDivider(folderId: string | null, draggable: boolean): HTM
 // TEST-V10-037：任务树里每个文件夹的条目分成三个可折叠分组——待处理 / 已处理 / 不再需要。
 // 待处理里保留原有的「逾期 / 高优先级 / 分隔条 / 低优先级」结构；已处理与不再需要各自独立折叠，
 // 并且沿用待处理区的优先级配色（priority-band-high/low），不再被「已完成 / 不再需要」的状态色覆盖。
+// TEST-V10-041：只有当文件夹里还存在已处理 / 不再需要分组、或待处理被折叠时，才显示「待处理」标题——
+// 否则文件夹标题本身已经足够，多一行标题只是噪音。
 function renderPendingGroup(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
   const today = toISODate();
   const dragEnabled = isDragMode(state, view);
@@ -420,7 +422,11 @@ function renderPendingGroup(state: AppState, tasks: Task[], view: ViewState, fol
   if (!pending.length) return;
   const containerId = folderId ?? "root";
   const expanded = isBoardGroupExpanded(state.preferences.expandedHandledContainers, containerId, "pending");
-  container.append(createBoardGroupHeading("待处理", pending.length, expanded, containerId, "pending"));
+  const siblingGroups = tasks.filter((task) => task.status !== "active" && !task.pendingResolution).length;
+  // 折叠态必须有标题（否则没有展开入口）；有兄弟分组时也保留标题，让三个分组并列一致。
+  if (siblingGroups > 0 || !expanded) {
+    container.append(createBoardGroupHeading("待处理", pending.length, expanded, containerId, "pending"));
+  }
   if (!expanded) return;
   const overdue = pending.filter((task) => isOverdue(task, today)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   if (overdue.length) {
@@ -437,10 +443,15 @@ function renderPendingGroup(state: AppState, tasks: Task[], view: ViewState, fol
 }
 
 // TEST-V08-016/037：已处理与不再需要各自一个折叠分组，折叠态完全收起（不保留预览条目）。
+// TEST-V10-041：分组内先按优先级分区（高在前），同优先级内再按解决时间倒序——和待处理区的
+// 「高优先级在前」保持一致，配色（priority band）也随之一致。
 function renderHandledSections(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
-  const byResolved = (a: Task, b: Task): number => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0);
-  const completed = tasks.filter((task) => task.status === "completed" && !task.pendingResolution).sort(byResolved);
-  const discarded = tasks.filter((task) => task.status === "discarded" && !task.pendingResolution).sort(byResolved);
+  const byPriorityThenResolved = (a: Task, b: Task): number => {
+    if (a.priority !== b.priority) return a.priority === "high" ? -1 : 1;
+    return (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0);
+  };
+  const completed = tasks.filter((task) => task.status === "completed" && !task.pendingResolution).sort(byPriorityThenResolved);
+  const discarded = tasks.filter((task) => task.status === "discarded" && !task.pendingResolution).sort(byPriorityThenResolved);
   const containerId = folderId ?? "root";
   for (const [group, label, members] of [
     ["completed", "已处理", completed],

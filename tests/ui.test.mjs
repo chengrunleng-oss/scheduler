@@ -441,6 +441,11 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   assert.match(layoutCss, /\.worklog-workbench > \.section-collapsed \{ align-self: start; \}/);
   assert.match(responsiveCss, /\.worklog-workbench:has\(> \.record-section\.section-collapsed\) \{ grid-template-rows: minmax\(0, 1fr\) auto; \}/);
   assert.match(layoutCss, /\.record-section\.section-collapsed \.record-heading > :not\(\.section-collapse-toggle, h3, time\) \{ display: none; \}/);
+  // TEST-V10-041：待处理标题按需显示（有兄弟分组或已折叠时才出现），已处理 / 不再需要内部按优先级分区。
+  assert.match(renderer, /const siblingGroups = tasks\.filter\(\(task\) => task\.status !== "active" && !task\.pendingResolution\)\.length;/);
+  assert.match(renderer, /if \(siblingGroups > 0 \|\| !expanded\) \{/);
+  assert.match(renderer, /const byPriorityThenResolved = \(a: Task, b: Task\): number => \{/);
+  assert.match(renderer, /if \(a\.priority !== b\.priority\) return a\.priority === "high" \? -1 : 1;/);
   assert.match(layoutCss, /\.record-heading \{ flex-wrap: wrap; gap: 4px; \}/);
   assert.match(layoutCss, /\.compact-field input \{ width: 112px;/);
   assert.match(layoutCss, /\.progress-field input \{ width: 56px;/);

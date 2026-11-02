@@ -360,6 +360,74 @@ test("folder tasks split into three collapsible groups and handled rows keep pri
   await expect(page.locator('.board-group-heading[data-group="discarded"][data-container-id="folder-work"]')).toHaveAttribute("aria-expanded", "true");
 });
 
+test("pending heading only renders when it adds information and handled groups sort by priority (TEST-V10-041)", async ({ page }) => {
+  await persistDefaultState(page);
+  await page.evaluate(async () => {
+    const state = (await globalThis.__workspaceBackendForTests.loadWorkspace()).state;
+    const now = Date.now();
+    const base = state.tasks[0];
+    state.folders.push(
+      { id: "folder-active-only", name: "只有待办", parentId: null, order: 0, collapsed: false, createdAt: now, updatedAt: now },
+      { id: "folder-mixed", name: "混合状态", parentId: null, order: 1, collapsed: false, createdAt: now, updatedAt: now },
+    );
+    const push = (id, title, folderId, status, priority, resolvedOffset, order) => {
+      state.tasks.push({
+        ...base, id, title, folderId, status, priority, pendingResolution: null,
+        resolvedAt: status === "active" ? null : now - resolvedOffset,
+        createdAt: now - 100_000, updatedAt: now - 10_000, order,
+      });
+    };
+    push("vd-a1", "仅待办-高", "folder-active-only", "active", "high", 0, 30);
+    push("vd-a2", "仅待办-低", "folder-active-only", "active", "low", 0, 31);
+    push("vd-m1", "混合-待办", "folder-mixed", "active", "high", 0, 32);
+    push("vd-m2", "混合-已完成低较新", "folder-mixed", "completed", "low", 1_000, 33);
+    push("vd-m3", "混合-已完成高较旧", "folder-mixed", "completed", "high", 9_000, 34);
+    push("vd-m4", "混合-弃用低较新", "folder-mixed", "discarded", "low", 500, 35);
+    push("vd-m5", "混合-弃用高较旧", "folder-mixed", "discarded", "high", 8_000, 36);
+    state.preferences.expandedHandledContainers = ["folder-mixed:completed", "folder-mixed:discarded"];
+    await globalThis.__workspaceBackendForTests.saveWorkspaceIndex(state);
+  });
+  await page.reload();
+
+  // 只有待办的文件夹：不渲染「待处理」标题（文件夹标题已经足够，多一行只是噪音）。
+  await expect(page.locator('.board-group-heading[data-group="pending"][data-container-id="folder-active-only"]')).toHaveCount(0);
+  await expect(page.getByRole("listitem", { name: /仅待办-高/ })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: /仅待办-低/ })).toBeVisible();
+
+  // 混合文件夹：三个分组标题并列；已处理 / 不再需要内部按优先级分区（高在前），同优先级内按时间倒序。
+  await expect(page.locator('.board-group-heading[data-container-id="folder-mixed"]')).toHaveCount(3);
+  const order = await page.evaluate(() => {
+    const branch = document.querySelector('.tree-container[data-tree-folder-id="folder-mixed"]');
+    return [...branch.querySelectorAll(".task-item")].map((row) => ({
+      title: row.querySelector("strong")?.textContent ?? "",
+      priority: row.getAttribute("data-priority"),
+    })).filter((row) => row.title.startsWith("混合-"));
+  });
+  const completedTitles = order.filter((row) => row.title.includes("已完成")).map((row) => row.title);
+  const discardedTitles = order.filter((row) => row.title.includes("弃用")).map((row) => row.title);
+  expect(completedTitles).toEqual(["混合-已完成高较旧", "混合-已完成低较新"]);
+  expect(discardedTitles).toEqual(["混合-弃用高较旧", "混合-弃用低较新"]);
+
+  // 折叠待处理：标题必须重新出现（否则没有展开入口）。
+  await page.locator('.board-group-heading[data-container-id="folder-mixed"][data-group="pending"]').click();
+  await expect(page.locator('.board-group-heading[data-container-id="folder-mixed"][data-group="pending"]')).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("listitem", { name: /混合-待办/ })).toHaveCount(0);
+  // 只有待办的文件夹没有折叠入口；若偏好里留着折叠态，标题会出现（便于重新展开），
+  // 展开后因为不再有兄弟分组，标题按「按需显示」规则消失，只剩条目本身。
+  await page.evaluate(async () => {
+    const state = (await globalThis.__workspaceBackendForTests.loadWorkspace()).state;
+    state.preferences.expandedHandledContainers = [...state.preferences.expandedHandledContainers, "folder-active-only:pending-collapsed"];
+    await globalThis.__workspaceBackendForTests.saveWorkspaceIndex(state);
+  });
+  await page.reload();
+  const activeOnlyHeading = page.locator('.board-group-heading[data-group="pending"][data-container-id="folder-active-only"]');
+  await expect(activeOnlyHeading).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("listitem", { name: /仅待办-高/ })).toHaveCount(0);
+  await activeOnlyHeading.click();
+  await expect(page.getByRole("listitem", { name: /仅待办-高/ })).toBeVisible();
+  await expect(activeOnlyHeading).toHaveCount(0);
+});
+
 test("pending resolution can be cancelled immediately", async ({ page }) => {
   const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   await row.getByRole("button", { name: "标记为不再需要" }).click();
