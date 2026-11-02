@@ -2612,6 +2612,31 @@
         { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit de84c56：三分组渲染 + 键语义与迁移 + 已处理行优先级配色 + 拖拽落点适配，补 ui 契约与 e2e，重采视觉基线。" },
         { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit aefa231（TEST-V10-038 收尾）：子文件夹移到父目录内容顶部，拖拽落点不再插到子文件夹之前；ui 契约与 e2e 补位置断言；npm run verify 全绿（node 125 / e2e 121），视觉基线重采确认无实质变化。" }
       ]
+    },
+    {
+      "id": "TEST-V10-039",
+      "severity": "P2",
+      "category": "shortcut-hints-and-typing-safe-variants",
+      "kind": "enhancement",
+      "title": "按钮悬停要显示快捷键，并为「编辑文档时失效」的单键补 Ctrl 变体",
+      "status": "fixed",
+      "fix_commit": "2d800fb",
+      "verified_by": [
+        "tests/ui.test.mjs「按钮悬停提示带快捷键，且编辑文档时有 Ctrl 变体（TEST-V10-039）」：断言 shortcuts.ts 的 plain/safe 结构与 shortcutHint/withShortcut/renderShortcutHelp；#undoAction/#redoAction/#searchInput/#shortcutHelp/#detailFullscreen/#detailClose 的 title 带键位而 aria-label 保持纯动作名；setWorkspaceFullscreen 用 withShortcut 改写 title；编辑器工具栏 withShortcut(加粗/斜体) 与 keydown 里的 Ctrl+B/Ctrl+I；帮助弹窗改为 #shortcutList 容器 + renderShortcutHelp。",
+        "tests/ux.test.mjs「快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008/039）」：改为断言注册表内容（? / Ctrl+?、/ / Ctrl+/、F / Ctrl+F、Ctrl+Z、Ctrl+Shift+Z、Ctrl+B、Ctrl+I、上下文按键）与动态渲染，模板不再硬编码 kbd；events.ts 的 modified 分支（Ctrl+F / Ctrl+/ / Ctrl+? / Ctrl+Z 撤销重做）逐条断言。",
+        "e2e/workbench.spec.mjs「buttons show their shortcut on hover and Ctrl variants work while editing (TEST-V10-039)」：悬停提示（撤销/重做/搜索/帮助）带键位；编辑器聚焦时 Ctrl+F 切全屏且焦点仍在 textarea、title 变为「退出全屏（F / Ctrl+F）」、再按一次退出；Ctrl+B → **abc**、Ctrl+I → ***abc***；Ctrl+/ 聚焦搜索且正文未被插入 /；非输入态裸键 / 仍聚焦搜索。",
+        "e2e/workbench.spec.mjs 既有用例更新：TEST-V10-008 校验帮助列表含 ? / Ctrl + ?、/ / Ctrl + /、F / Ctrl + F、Ctrl + B 与 ↑ / ↓ 等行；TEST-V10-032 校验全屏按钮 title 带键位、aria-label 仍为「退出全屏」。",
+        "2026-11-02 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 126 项、check:dist、Playwright e2e 122 项；视觉基线重采后逐像素比对无实质变化（仅时间戳噪声），按约定未提交。"
+      ],
+      "evidence": [
+        "用户要求：所有按钮悬停时要显示快捷键；有些快捷键在编辑文档时可能无法识别，建议在相关快捷键前加入 Ctrl。",
+        "现状：按钮只有 title=动作名，没有任何键位提示；全局 keydown 里有 `if (event.ctrlKey || …) return`，而 ?、/、F 又带 `!typing` 守卫——焦点在编辑器/输入框时这三个快捷键全部失效；撤销/重做只有按钮没有快捷键；帮助弹窗的 kbd 列表硬编码在 AppDialogs.vue 里，与实现容易漂移。"
+      ],
+      "resolution": "① 新增 src/ui/shortcuts.ts 作为单一事实来源：每个动作声明 plain（裸键）与 safe（输入控件/编辑文档里也生效的 Ctrl 组合），由 shortcutHint / withShortcut / renderShortcutHelp 统一产出按钮 title、帮助弹窗行与实际按键判定。② 按钮悬停提示补键位，但只改 title——aria-label 保持纯动作名，读屏与 getByRole 选择器不受影响。③ 编辑态可用的 Ctrl 变体：Ctrl+F 全屏（编辑器聚焦也生效）、Ctrl+/ 聚焦搜索、Ctrl+? 开关帮助；Ctrl+Z / Ctrl+Shift+Z 只在非输入态撤销/重做（编辑框保留浏览器原生文本撤销）。④ 编辑器新增 Ctrl+B / Ctrl+I 包选区。⑤ 帮助弹窗列表改为由注册表渲染，单键动作同时列出 Ctrl 变体，上下文按键（↑↓/Enter/Space/Alt+↑↓/Alt+1,2/←→）也收进同一份注册表。",
+      "history": [
+        { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求按钮悬停显示快捷键，并为编辑文档时失效的快捷键补 Ctrl 前缀。" },
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2d800fb：shortcuts.ts 单一事实来源 + 按钮 title 键位提示 + Ctrl 变体（全屏/搜索/帮助/撤销重做）+ 编辑器 Ctrl+B/I，帮助弹窗改为注册表渲染，补 ui/ux 契约与 e2e。" }
+      ]
     }
   ]
 }
