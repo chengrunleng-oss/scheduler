@@ -183,8 +183,10 @@ test("每个文件夹的条目分成待处理 / 已处理 / 不再需要三个�
   assert.match(css, /\.task-item\.completed:not\(\.priority-band\) \{ border-left-color: var\(--completed\); \}/);
   assert.match(css, /\.task-item\.completed\.priority-band-high, \.task-item\.discarded\.priority-band-high \{ border-left-color: var\(--priority-high-line\);/);
   assert.match(css, /\.task-item\.completed\.priority-band-low, \.task-item\.discarded\.priority-band-low \{ border-left-color: var\(--priority-low-line\);/);
-  // 拖拽落点识别新的分组标题（文件夹内插入位置）。
-  assert.match(dragDrop, /\.tree-container, \.board-group-heading, \.root-create-actions/);
+  // TEST-V10-038：子文件夹排到父目录内容最前面，拖拽落点不再插到子文件夹之前——没有已处理分组时直接落到内容末尾。
+  assert.match(renderer, /if \(folder\) for \(const child of childrenByParent\.get\(folder\.id\) \?\? \[\]\) appendContainer\(child, depth \+ 1, contents\);\s*else if \(includeRootFolders\)[\s\S]*?renderDirectTasks\(state, direct, view, folderId, depth \+ 1, contents\);/);
+  assert.match(dragDrop, /child\.classList\.contains\("root-create-actions"\)/);
+  assert.doesNotMatch(dragDrop, /\.tree-container, \.board-group-heading, \.root-create-actions/);
 });
 
 test("reschedule workflow and detail timeline are present", () => {

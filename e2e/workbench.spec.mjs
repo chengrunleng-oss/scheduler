@@ -231,11 +231,15 @@ test("handled groups render after child folders and collapse entirely until expa
   await page.reload();
 
   const childHeading = page.locator('[data-drop-folder-id="folder-work-child"]');
+  const pendingHeading = page.locator('.board-group-heading[data-group="pending"][data-container-id="folder-work"]');
   const completedHeading = page.locator('.board-group-heading[data-group="completed"]').first();
   const discardedHeading = page.locator('.board-group-heading[data-group="discarded"]').first();
   await expect(childHeading).toBeVisible();
   await expect(completedHeading).toBeVisible();
-  expect((await childHeading.boundingBox()).y).toBeLessThan((await completedHeading.boundingBox()).y);
+  // TEST-V10-038：子文件夹排在父目录内容最前面——在「待处理」分组标题之上，而不是落在待处理区里面。
+  await expect(pendingHeading).toBeVisible();
+  expect((await childHeading.boundingBox()).y).toBeLessThan((await pendingHeading.boundingBox()).y);
+  expect((await pendingHeading.boundingBox()).y).toBeLessThan((await completedHeading.boundingBox()).y);
   // 折叠态完全收起：标题可见但不渲染任何已处理条目。
   await expect(completedHeading).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("listitem", { name: /已处理-/ })).toHaveCount(0);

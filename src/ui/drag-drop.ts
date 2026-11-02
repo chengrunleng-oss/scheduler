@@ -147,8 +147,10 @@ export function createDragAndDrop(
       contents.insertBefore(taskPreview.placeholder, children[handledIndex] ?? null);
       return;
     }
-    const firstStructuralChild = Array.from(contents.children).find((child) => child instanceof HTMLElement && child.matches(".tree-container, .board-group-heading, .root-create-actions"));
-    contents.insertBefore(taskPreview.placeholder, firstStructuralChild ?? null);
+    // TEST-V10-038：子文件夹已排到文件夹内容最前面，落点不能再插到它们之前——直接放到内容末尾
+    // （文件夹里还没有可见任务时，新行落在子文件夹下方，重新渲染后自然进入新的「待处理」分组）。
+    const createActions = children.find((child) => child instanceof HTMLElement && child.classList.contains("root-create-actions"));
+    contents.insertBefore(taskPreview.placeholder, createActions ?? null);
   }
 
   function previewTargetKey(target: Record<string | symbol, unknown> | null): string {

@@ -235,9 +235,11 @@ function renderTreeView(state: AppState, visibleTasks: Task[], view: ViewState, 
     branch.append(heading, contents);
     parent.append(branch);
     if (folder && view.inlineCreate?.folderId === folderId) contents.append(createInlineForm(state, view.inlineCreate));
-    renderDirectTasks(state, direct, view, folderId, depth + 1, contents);
+    // TEST-V10-038：子文件夹属于「父目录的下一层」，排在父目录内容最前面——
+    // 否则它会落在「待处理」分组标题下面，看起来像待处理分组里的条目。
     if (folder) for (const child of childrenByParent.get(folder.id) ?? []) appendContainer(child, depth + 1, contents);
     else if (includeRootFolders) for (const child of childrenByParent.get(null) ?? []) appendContainer(child, depth, contents);
+    renderDirectTasks(state, direct, view, folderId, depth + 1, contents);
     if (!view.query && state.preferences.activeStatusFilter === "all") renderHandledSections(state, direct, view, folderId, depth + 1, contents);
   };
   if (state.preferences.folderScope === "root") {
