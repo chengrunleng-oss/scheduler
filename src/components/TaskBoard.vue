@@ -10,8 +10,8 @@
         <h2 id="workspaceTitle">全部任务</h2>
       </div>
       <div class="topbar-actions">
-        <button class="icon-button" id="undoAction" type="button" title="撤销" aria-label="撤销"><i data-lucide="undo-2"></i></button>
-        <button class="icon-button" id="redoAction" type="button" title="重做" aria-label="重做"><i data-lucide="redo-2"></i></button>
+        <button class="icon-button" id="undoAction" type="button" title="撤销（Ctrl+Z）" aria-label="撤销"><i data-lucide="undo-2"></i></button>
+        <button class="icon-button" id="redoAction" type="button" title="重做（Ctrl+Shift+Z）" aria-label="重做"><i data-lucide="redo-2"></i></button>
         <input id="importFile" class="file-input" type="file" accept="application/zip,application/json,.zip,.json" />
         <details id="dataMenu" class="topbar-menu">
           <summary class="icon-button" title="数据" aria-label="数据"><i data-lucide="database"></i></summary>
@@ -35,7 +35,7 @@
 
     <section class="board" aria-label="任务列表">
       <div class="board-toolbar">
-        <label class="search-wrap"><i data-lucide="search"></i><span class="sr-only">搜索任务</span><input id="searchInput" type="search" placeholder="搜索标题、说明、标签或状态" /></label>
+        <label class="search-wrap"><i data-lucide="search"></i><span class="sr-only">搜索任务</span><input id="searchInput" type="search" title="聚焦搜索（/ 或 Ctrl+/）" placeholder="搜索标题、说明、标签或状态" /></label>
         <div class="segmented view-segments" role="group" aria-label="任务视图">
           <button class="segment view-segment active" data-view="tree_manual" type="button">任务树</button>
           <button class="segment view-segment" data-view="global_priority" type="button">全局优先级</button>

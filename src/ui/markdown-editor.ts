@@ -1,5 +1,6 @@
 import { renderPlainMarkdown } from "./markdown-render.js";
 import { icon, type IconName } from "./icons.js";
+import { withShortcut } from "./shortcuts.js";
 
 export interface MarkdownEditorOptions {
   host: HTMLElement;
@@ -230,8 +231,9 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   }
 
   const actions: ToolbarAction[] = [
-    { icon: "Bold", label: "加粗", apply: () => wrapSelection("**", "**", "加粗文字") },
-    { icon: "Italic", label: "斜体", apply: () => wrapSelection("*", "*", "斜体文字") },
+    // TEST-V10-039：加粗/斜体带 Ctrl+B / Ctrl+I 快捷键，悬停提示里显示（编辑文档时也生效）。
+    { icon: "Bold", label: withShortcut("加粗", "bold"), apply: () => wrapSelection("**", "**", "加粗文字") },
+    { icon: "Italic", label: withShortcut("斜体", "italic"), apply: () => wrapSelection("*", "*", "斜体文字") },
     { icon: "Heading1", label: "标题", apply: () => insertLine("## ", "标题") },
     { icon: "Quote", label: "引用", apply: () => insertLine("> ", "引用内容") },
     { icon: "List", label: "无序列表", apply: () => insertLine("- ", "列表项") },
@@ -282,9 +284,23 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
     emitChange();
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "s") {
       event.preventDefault();
       options.onSave();
+      return;
+    }
+    // TEST-V10-039：编辑文档时也可用的加粗/斜体快捷键（工具栏按钮的悬停提示里列出）。
+    if (readonly || composing) return;
+    if (key === "b") {
+      event.preventDefault();
+      wrapSelection("**", "**", "加粗文字");
+      return;
+    }
+    if (key === "i") {
+      event.preventDefault();
+      wrapSelection("*", "*", "斜体文字");
     }
   };
   // 拖放/粘贴文件入库：监听绑定在编辑器宿主上，覆盖工具栏、源码与预览整块区域，

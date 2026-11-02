@@ -21,7 +21,7 @@
       <div class="field-grid display-grid">
         <label class="field"><span>主题</span><select id="themeSelect" aria-label="主题"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
       </div>
-      <button id="shortcutHelp" class="button ghost wide" type="button" aria-label="查看键盘快捷键"><i data-lucide="keyboard"></i><span>键盘快捷键</span></button>
+      <button id="shortcutHelp" class="button ghost wide" type="button" title="查看键盘快捷键（? 或 Ctrl+?）" aria-label="查看键盘快捷键"><i data-lucide="keyboard"></i><span>键盘快捷键</span></button>
     </details>
 
     <section class="sidebar-section workspace-storage-section">

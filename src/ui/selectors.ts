@@ -23,6 +23,8 @@ export interface Elements {
   dataMenu: HTMLDetailsElement;
   shortcutHelp: HTMLButtonElement;
   shortcutDialog: HTMLDialogElement;
+  // TEST-V10-039：快捷键帮助列表由 shortcuts.ts 的注册表动态渲染。
+  shortcutList: HTMLElement;
   dragHint: HTMLElement;
   searchInput: HTMLInputElement;
   statusFilters: NodeListOf<HTMLButtonElement>;
@@ -214,7 +216,7 @@ export function queryElements(): Elements {
     folderPanel: requiredElement("#folderPanel"), folderPanelToggle: requiredElement("#folderPanelToggle"),
     defaultDueDate: requiredElement("#defaultDueDate"), defaultPriority: requiredElement("#defaultPriority"), recentWorklogDays: requiredElement("#recentWorklogDays"), showTaskNotesInList: requiredElement("#showTaskNotesInList"),
     folderTree: requiredElement("#folderTree"), workspaceTitle: requiredElement("#workspaceTitle"),
-    taskList: requiredElement("#taskList"), emptyState: requiredElement("#emptyState"), emptyStateTitle: requiredElement("#emptyStateTitle"), emptyStateText: requiredElement("#emptyStateText"), emptyStateAction: requiredElement("#emptyStateAction"), dataMenu: requiredElement("#dataMenu"), shortcutHelp: requiredElement("#shortcutHelp"), shortcutDialog: requiredElement("#shortcutDialog"), dragHint: requiredElement("#dragHint"), searchInput: requiredElement("#searchInput"),
+    taskList: requiredElement("#taskList"), emptyState: requiredElement("#emptyState"), emptyStateTitle: requiredElement("#emptyStateTitle"), emptyStateText: requiredElement("#emptyStateText"), emptyStateAction: requiredElement("#emptyStateAction"), dataMenu: requiredElement("#dataMenu"), shortcutHelp: requiredElement("#shortcutHelp"), shortcutDialog: requiredElement("#shortcutDialog"), shortcutList: requiredElement("#shortcutList"), dragHint: requiredElement("#dragHint"), searchInput: requiredElement("#searchInput"),
     statusFilters: document.querySelectorAll(".status-segment"), viewModes: document.querySelectorAll(".view-segment"),
     metricActive: requiredElement("#metricActive"), metricCompleted: requiredElement("#metricCompleted"), metricDiscarded: requiredElement("#metricDiscarded"), metricDue: requiredElement("#metricDue"),
     exportData: requiredElement("#exportData"), importData: requiredElement("#importData"), importHistory: requiredElement("#importHistory"), importFile: requiredElement("#importFile"),

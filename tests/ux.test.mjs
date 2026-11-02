@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss, workspaceSizeTs, storeTs, markdownEditorTs, workspaceTs, typesTs, dragDropTs, statesCss] = await Promise.all([
+const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eventsTs, dialogsTs, selectorsTs, layoutCss, responsiveCss, workspaceSizeTs, storeTs, markdownEditorTs, workspaceTs, typesTs, dragDropTs, statesCss, shortcutsTs] = await Promise.all([
   readFile(new URL("../src/components/TaskBoard.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/AppSidebar.vue", import.meta.url), "utf8"),
   readFile(new URL("../src/components/TaskWorkspace.vue", import.meta.url), "utf8"),
@@ -22,6 +22,7 @@ const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eve
   readFile(new URL("../src/types.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/drag-drop.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/styles/states.css", import.meta.url), "utf8"),
+  readFile(new URL("../src/ui/shortcuts.ts", import.meta.url), "utf8"),
 ]);
 
 test("主题入口移入侧栏「显示」区块，移动端不再隐藏（TEST-V10-005）", () => {
@@ -49,18 +50,27 @@ test("任务区提供骨架与不可用提示，且提示可操作（TEST-V10-00
   assert.match(layoutCss, /prefers-reduced-motion/);
 });
 
-test("快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008）", () => {
+test("快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008/039）", () => {
   assert.match(appDialogs, /id="shortcutDialog"/);
-  for (const key of ["↑", "↓", "Enter", "Space", "Alt", "Esc", "?", "/", "F"]) {
-    assert.match(appDialogs, new RegExp(`<kbd>${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</kbd>`), `帮助弹窗缺少 ${key}`);
-  }
+  // TEST-V10-039：帮助列表由 shortcuts.ts 的注册表动态渲染（含 Ctrl 变体），模板里只留容器。
+  assert.match(appDialogs, /<dl class="shortcut-list" id="shortcutList"><\/dl>/);
+  assert.match(shortcutsTs, /help: \{ plain: "\?", safe: "Ctrl\+\?", label: "打开 \/ 关闭快捷键帮助" \}/);
+  assert.match(shortcutsTs, /search: \{ plain: "\/", safe: "Ctrl\+\/", label: "聚焦搜索框" \}/);
+  assert.match(shortcutsTs, /fullscreen: \{ plain: "F", safe: "Ctrl\+F", label: "全屏显示 \/ 退出任务工作区"/);
+  assert.match(shortcutsTs, /undo: \{ plain: "Ctrl\+Z", safe: null, label: "撤销"/);
+  assert.match(shortcutsTs, /redo: \{ plain: "Ctrl\+Shift\+Z", safe: null, label: "重做"/);
+  assert.match(shortcutsTs, /bold: \{ plain: "Ctrl\+B", safe: "Ctrl\+B", label: "加粗" \}/);
+  assert.match(shortcutsTs, /italic: \{ plain: "Ctrl\+I", safe: "Ctrl\+I", label: "斜体" \}/);
+  assert.match(shortcutsTs, /\["↑ \/ ↓", "在任务列表中移动选择"\]/);
+  assert.match(eventsTs, /renderShortcutHelp\(els\.shortcutList\)/);
   assert.match(appSidebar, /id="shortcutHelp"/);
   assert.match(selectorsTs, /shortcutHelp: requiredElement\("#shortcutHelp"\)/);
   assert.match(selectorsTs, /shortcutDialog: requiredElement\("#shortcutDialog"\)/);
+  assert.match(selectorsTs, /shortcutList: requiredElement\("#shortcutList"\)/);
   assert.match(dialogsTs, /showShortcuts\(\): void/);
   assert.match(eventsTs, /els\.shortcutHelp\.addEventListener\("click"/);
-  assert.match(eventsTs, /event\.key === "\?"/);
-  assert.match(eventsTs, /event\.key === "\/"/);
+  assert.match(eventsTs, /key === "\?" && !typing/);
+  assert.match(eventsTs, /key === "\/" && !typing/);
   assert.match(eventsTs, /els\.searchInput\.focus\(\)/);
   // 帮助里承诺的按键必须与实现对应。
   assert.match(eventsTs, /event\.key === "ArrowDown"/);
@@ -68,10 +78,21 @@ test("快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008�
   assert.match(eventsTs, /event\.altKey && \(event\.key === "1" \|\| event\.key === "2"\)/);
   assert.match(eventsTs, /event\.key === "ArrowRight"/);
   // TEST-V10-032：F 全屏 / 退出全屏（工作区打开时才拦截，输入控件内不拦截）。
-  assert.match(eventsTs, /event\.key === "f" \|\| event\.key === "F"/);
+  assert.match(eventsTs, /key === "f" \|\| key === "F"/);
   assert.match(eventsTs, /&& !typing && detailPanelOpen/);
-  assert.match(appDialogs, /全屏显示 \/ 退出任务工作区/);
-  assert.match(appDialogs, /逐层退出放大视图、全屏、弹窗与任务工作区/);
+  // TEST-V10-039：编辑文档（输入控件）里也能用的 Ctrl 变体。
+  assert.match(eventsTs, /if \(modified && !event\.altKey\) \{/);
+  assert.match(eventsTs, /if \(letter === "f" && detailPanelOpen\) \{/);
+  assert.match(eventsTs, /if \(letter === "\/"\) \{/);
+  assert.match(eventsTs, /if \(key === "\?" \|\| \(event\.shiftKey && letter === "\/"\)\) \{/);
+  assert.match(eventsTs, /if \(!typing && !event\.altKey && letter === "z"\) \{/);
+  assert.match(eventsTs, /void runHistoryOperation\(event\.shiftKey \? "redo" : "undo"\)/);
+  assert.match(markdownEditorTs, /if \(key === "b"\)/);
+  assert.match(markdownEditorTs, /if \(key === "i"\)/);
+  assert.match(markdownEditorTs, /withShortcut\("加粗", "bold"\)/);
+  assert.match(markdownEditorTs, /withShortcut\("斜体", "italic"\)/);
+  assert.match(shortcutsTs, /fullscreen: \{ plain: "F", safe: "Ctrl\+F", label: "全屏显示 \/ 退出任务工作区"/);
+  assert.match(shortcutsTs, /label: "逐层退出：弹窗 → 图片灯箱 → 区块放大 → 全屏 → 任务工作区" \}/);
 });
 
 test("顶栏数据动作与附件一次性动作收进菜单（TEST-V10-009）", () => {
@@ -98,9 +119,9 @@ test("Esc 分层退出，最后关闭任务工作区（TEST-V10-011）", () => {
   assert.match(eventsTs, /isLightboxOpen\(\)/);
   assert.match(eventsTs, /document\.querySelector\("\.zoom-overlay"\)/);
   assert.match(eventsTs, /void closeDetail\(\)/);
-  // TEST-V10-032：区块放大之后、关闭工作区之前退出全屏——帮助文案同步带上「全屏」。
+  // TEST-V10-032/039：区块放大之后、关闭工作区之前退出全屏——文案在快捷键注册表里。
   assert.match(eventsTs, /if \(isWorkspaceFullscreen\(\)\) \{ event\.preventDefault\(\); setWorkspaceFullscreen\(false\); return; \}/);
-  assert.match(appDialogs, /逐层退出放大视图、全屏、弹窗与任务工作区/);
+  assert.match(shortcutsTs, /closeLayers: \{ plain: "Esc", safe: "Esc", label: "逐层退出：弹窗 → 图片灯箱 → 区块放大 → 全屏 → 任务工作区" \}/);
 });
 
 test("任务工作区分隔条贴在面板左缘且热区达标（TEST-V10-012）", () => {

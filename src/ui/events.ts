@@ -22,6 +22,7 @@ import { icon } from "./icons.js";
 import { isLightboxOpen } from "./lightbox.js";
 import { fillFolderSelect, type InlineCreateState, type ViewState } from "./renderer.js";
 import type { Elements } from "./selectors.js";
+import { renderShortcutHelp, withShortcut } from "./shortcuts.js";
 import type { WorkspaceController } from "./workspace.js";
 import { FOLDER_OVERLAY_MAX_VIEWPORT, SIDEBAR_WIDTH_DEFAULT, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth, folderPanelReservation } from "../workspace-size.js";
 
@@ -316,26 +317,61 @@ export function bindEvents(
 
   els.searchInput.addEventListener("input", requestRender);
 
-  // TEST-V10-008：快捷键帮助与搜索聚焦；在输入控件内不拦截按键。
+  // TEST-V10-008/039：快捷键帮助与搜索聚焦。裸键在输入控件内不拦截；
+  // 另提供 Ctrl 组合（Ctrl+? / Ctrl+/ / Ctrl+F），编辑文档时也能用——按钮 hover 提示里会同时列出两种键位。
   els.shortcutHelp.addEventListener("click", () => dialogs.showShortcuts());
+  renderShortcutHelp(els.shortcutList);
+  const toggleShortcutHelp = (): void => {
+    if (els.shortcutDialog.open) els.shortcutDialog.close();
+    else dialogs.showShortcuts();
+  };
   document.addEventListener("keydown", (event) => {
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.defaultPrevented) return;
     const target = event.target as HTMLElement | null;
     const typing = Boolean(target && (target.closest("input, textarea, select") || target.isContentEditable));
-    if (event.key === "?" && !typing) {
-      event.preventDefault();
-      if (els.shortcutDialog.open) els.shortcutDialog.close();
-      else dialogs.showShortcuts();
+    const modified = event.ctrlKey || event.metaKey;
+    const key = event.key;
+    const letter = key.length === 1 ? key.toLowerCase() : key;
+    // 输入态也可用的 Ctrl 变体。
+    if (modified && !event.altKey) {
+      if (letter === "f" && detailPanelOpen) {
+        event.preventDefault();
+        setWorkspaceFullscreen(!isWorkspaceFullscreen());
+        return;
+      }
+      if (letter === "/") {
+        event.preventDefault();
+        els.searchInput.focus();
+        els.searchInput.select();
+        return;
+      }
+      if (key === "?" || (event.shiftKey && letter === "/")) {
+        event.preventDefault();
+        toggleShortcutHelp();
+        return;
+      }
+      // 撤销/重做：编辑框里保留浏览器原生的文本撤销，不抢。
+      if (!typing && !event.altKey && letter === "z") {
+        event.preventDefault();
+        void runHistoryOperation(event.shiftKey ? "redo" : "undo");
+        return;
+      }
       return;
     }
-    if (event.key === "/" && !typing) {
+    if (event.altKey) return;
+    if (key === "?" && !typing) {
+      event.preventDefault();
+      toggleShortcutHelp();
+      return;
+    }
+    if (key === "/" && !typing) {
       event.preventDefault();
       els.searchInput.focus();
       els.searchInput.select();
       return;
     }
     // TEST-V10-032：F 全屏 / 退出全屏任务工作区（工作区没打开时不拦截）。
-    if ((event.key === "f" || event.key === "F") && !typing && detailPanelOpen) {
+    if ((key === "f" || key === "F") && !typing && detailPanelOpen) {
       event.preventDefault();
       setWorkspaceFullscreen(!isWorkspaceFullscreen());
     }
@@ -641,9 +677,10 @@ export function bindEvents(
   }
   function setWorkspaceFullscreen(on: boolean): void {
     els.appShell.classList.toggle("workspace-full", on);
+    // TEST-V10-039：悬停提示带上键位（aria-label 保持纯动作名，避免影响读屏与选择器）。
     const label = on ? "退出全屏" : "全屏显示任务工作区";
     els.detailFullscreen.setAttribute("aria-pressed", String(on));
-    els.detailFullscreen.title = label;
+    els.detailFullscreen.title = withShortcut(label, "fullscreen");
     els.detailFullscreen.setAttribute("aria-label", label);
     els.detailFullscreen.querySelector("svg, i")?.remove();
     els.detailFullscreen.prepend(icon(on ? "Minimize2" : "Maximize2", 24));

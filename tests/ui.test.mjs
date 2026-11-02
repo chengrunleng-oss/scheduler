@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss, renderer, events, dragDrop, types, workspace, workspaceBackend, workspaceDb, localDirectoryBackend, backup, markdownEditor, markdownRender, lightbox, icons, selectors, pdfExport] = await Promise.all([
+const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss, renderer, events, dragDrop, types, workspace, workspaceBackend, workspaceDb, localDirectoryBackend, backup, markdownEditor, markdownRender, lightbox, icons, selectors, pdfExport, shortcutsTs] = await Promise.all([
   readFile(new URL("../index.html", import.meta.url), "utf8"),
   readFile(new URL("../src/main.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/App.vue", import.meta.url), "utf8"),
@@ -32,6 +32,7 @@ const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, toke
   readFile(new URL("../src/ui/icons.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/selectors.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/pdf-export.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/ui/shortcuts.ts", import.meta.url), "utf8"),
 ]);
 const uiMarkup = [app, sidebar, board, taskWorkspace, dialogs].join("\n");
 const css = [tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss].join("\n");
@@ -189,6 +190,38 @@ test("每个文件夹的条目分成待处理 / 已处理 / 不再需要三个�
   assert.doesNotMatch(dragDrop, /\.tree-container, \.board-group-heading, \.root-create-actions/);
 });
 
+test("按钮悬停提示带快捷键，且编辑文档时有 Ctrl 变体（TEST-V10-039）", () => {
+  // 单一事实来源：plain（裸键）+ safe（输入态也能用的 Ctrl 组合）。
+  assert.match(shortcutsTs, /export const SHORTCUTS: Record<ShortcutId, ShortcutSpec> = \{/);
+  assert.match(shortcutsTs, /export function shortcutHint\(id: ShortcutId\): string \{/);
+  assert.match(shortcutsTs, /export function withShortcut\(label: string, id: ShortcutId\): string \{/);
+  assert.match(shortcutsTs, /return `\$\{label\}（\$\{shortcutHint\(id\)\}）`/);
+  assert.match(shortcutsTs, /export function renderShortcutHelp\(host: HTMLElement\): void \{/);
+  // 键位：单键动作都配了 Ctrl 变体；undo/redo 在编辑框里不抢浏览器原生文本撤销。
+  for (const [id, plain, safe] of [["help", "?", "Ctrl+?"], ["search", "/", "Ctrl+/"], ["fullscreen", "F", "Ctrl+F"]]) {
+    assert.match(shortcutsTs, new RegExp(`${id}: \\{ plain: "${plain.replace(/[.?+/]/g, "\\$&")}", safe: "${safe.replace(/[.?+/]/g, "\\$&")}"`), `${id} 缺少 Ctrl 变体`);
+  }
+  assert.match(shortcutsTs, /undo: \{ plain: "Ctrl\+Z", safe: null,/);
+  assert.match(shortcutsTs, /redo: \{ plain: "Ctrl\+Shift\+Z", safe: null,/);
+  // 按钮 hover 提示：title 带键位，aria-label 保持纯动作名（不影响读屏与 getByRole）。
+  assert.match(board, /id="undoAction" type="button" title="撤销（Ctrl\+Z）" aria-label="撤销"/);
+  assert.match(board, /id="redoAction" type="button" title="重做（Ctrl\+Shift\+Z）" aria-label="重做"/);
+  assert.match(board, /id="searchInput" type="search" title="聚焦搜索（\/ 或 Ctrl\+\/）"/);
+  assert.match(sidebar, /id="shortcutHelp"[^>]*title="查看键盘快捷键（\? 或 Ctrl\+\?）"[^>]*aria-label="查看键盘快捷键"/);
+  assert.match(taskWorkspace, /id="detailFullscreen" type="button" title="全屏显示任务工作区（F \/ Ctrl\+F）" aria-label="全屏显示任务工作区"/);
+  assert.match(taskWorkspace, /id="detailClose" type="button" title="关闭任务工作区（Esc）" aria-label="关闭任务工作区"/);
+  // 全屏按钮在运行时会改写 title（退出全屏），同样要带键位。
+  assert.match(events, /els\.detailFullscreen\.title = withShortcut\(label, "fullscreen"\)/);
+  // 编辑器工具栏：加粗/斜体带 Ctrl+B / Ctrl+I，并在输入框 keydown 里实现（编辑文档时生效）。
+  assert.match(markdownEditor, /withShortcut\("加粗", "bold"\)/);
+  assert.match(markdownEditor, /withShortcut\("斜体", "italic"\)/);
+  assert.match(markdownEditor, /if \(key === "b"\) \{/);
+  assert.match(markdownEditor, /if \(key === "i"\) \{/);
+  // 帮助弹窗改为注册表渲染。
+  assert.match(dialogs, /<dl class="shortcut-list" id="shortcutList"><\/dl>/);
+  assert.match(events, /renderShortcutHelp\(els\.shortcutList\)/);
+});
+
 test("reschedule workflow and detail timeline are present", () => {
   assert.match(uiMarkup, /id="rescheduleDialog"/);
   assert.match(uiMarkup, /data-reschedule-days="1"/);
@@ -273,7 +306,8 @@ test("任务工作区全屏开关与会话内复位（TEST-V10-032）", () => {
   assert.match(responsiveCss, /\.app-shell\.workspace-full \.detail-resizer \{ display: none; \}/);
   // ≤560px 面板本来就是整屏浮层：全屏按钮隐藏。
   assert.match(responsiveCss, /\.detail-fullscreen \{ display: none; \}/);
-  assert.match(dialogs, /<kbd>F<\/kbd>/);
+  // TEST-V10-039：帮助列表由 shortcuts.ts 注册表渲染，F 键位与 Ctrl 变体都在注册表里。
+  assert.match(shortcutsTs, /fullscreen: \{ plain: "F", safe: "Ctrl\+F", label: "全屏显示 \/ 退出任务工作区"/);
 });
 
 test("文件夹树常驻主面板，Esc 优先收起抽屉（TEST-V10-028）", () => {

@@ -2604,6 +2604,13 @@ test("Escape closes layers one at a time: help dialog then task workspace (TEST-
 
   await page.keyboard.press("?");
   await expect(page.locator("#shortcutDialog")).toBeVisible();
+  // TEST-V10-039：帮助列表由快捷键注册表渲染，单键动作同时给出 Ctrl 变体。
+  const helpRows = await page.evaluate(() => [...document.querySelectorAll("#shortcutList > div")].map((row) => `${row.querySelector("dt")?.textContent?.replace(/\s+/g, " ").trim()} ${row.querySelector("dd")?.textContent}`));
+  expect(helpRows.some((row) => row.startsWith("? / Ctrl + ?") && row.includes("快捷键帮助"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("/ / Ctrl + /") && row.includes("聚焦搜索框"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("F / Ctrl + F") && row.includes("全屏显示"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("Ctrl + B") && row.includes("加粗"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("↑ / ↓"))).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.locator("#shortcutDialog")).not.toBeVisible();
   // 第一下只关帮助弹窗，工作区仍然打开。
@@ -2615,6 +2622,53 @@ test("Escape closes layers one at a time: help dialog then task workspace (TEST-
   // 再按一次不应产生副作用。
   await page.keyboard.press("Escape");
   await expect(page.locator("#taskDetail.is-open")).not.toBeVisible();
+});
+
+test("buttons show their shortcut on hover and Ctrl variants work while editing (TEST-V10-039)", async ({ page }) => {
+  await persistDefaultState(page);
+  // 悬停提示带键位（aria-label 仍是纯动作名，选择器不受影响）。
+  await expect(page.locator("#undoAction")).toHaveAttribute("title", "撤销（Ctrl+Z）");
+  await expect(page.locator("#redoAction")).toHaveAttribute("title", "重做（Ctrl+Shift+Z）");
+  await expect(page.locator("#undoAction")).toHaveAttribute("aria-label", "撤销");
+  await expect(page.locator("#searchInput")).toHaveAttribute("title", "聚焦搜索（/ 或 Ctrl+/）");
+  await page.locator("#navToggle").click();
+  await expect(page.locator("#shortcutHelp")).toHaveAttribute("title", "查看键盘快捷键（? 或 Ctrl+?）");
+  await page.locator("#sidebarClose").click();
+
+  // 非输入态：/ 聚焦搜索。
+  await page.keyboard.press("/");
+  await expect(page.locator("#searchInput")).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // 打开工作区并聚焦编辑器：裸键 F 不生效（会作为正文输入），Ctrl+F 切换全屏。
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  await page.locator("#worklogEditor .markdown-source").click();
+  await page.keyboard.type("abc");
+  await expect(page.locator("#detailFullscreen")).toHaveAttribute("title", "全屏显示任务工作区（F / Ctrl+F）");
+  await page.keyboard.press("Control+f");
+  await expect(page.locator("#appShell")).toHaveClass(/workspace-full/);
+  await expect(page.locator("#detailFullscreen")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#detailFullscreen")).toHaveAttribute("title", "退出全屏（F / Ctrl+F）");
+  // 焦点仍留在编辑器里，文本没被吞。
+  await expect(page.locator("#worklogEditor .markdown-source")).toBeFocused();
+  // Ctrl+F 再按一次退出全屏。
+  await page.keyboard.press("Control+f");
+  await expect(page.locator("#appShell")).not.toHaveClass(/workspace-full/);
+
+  // 编辑器内 Ctrl+B / Ctrl+I：加粗、斜体包住选区（工具栏按钮的 hover 提示同样是这两个键）。
+  await expect(page.locator('#worklogEditor .markdown-tool[aria-label="加粗（Ctrl+B）"]')).toBeVisible();
+  await page.locator("#worklogEditor .markdown-source").press("Control+a");
+  await page.keyboard.press("Control+b");
+  await expect(page.locator("#worklogEditor .markdown-source")).toHaveValue("**abc**");
+  await page.keyboard.press("Control+i");
+  await expect(page.locator("#worklogEditor .markdown-source")).toHaveValue("***abc***");
+
+  // 编辑器内 Ctrl+/：聚焦搜索（裸键 / 会作为正文输入）。
+  await page.keyboard.press("Control+/");
+  await expect(page.locator("#searchInput")).toBeFocused();
+  await expect(page.locator("#worklogEditor .markdown-source")).toHaveValue("***abc***");
 });
 
 test("zoom view document column resizes from either edge and stays centered (TEST-V10-017)", async ({ page }) => {
@@ -3294,7 +3348,9 @@ test("task workspace toggles full screen and restores the panel width (TEST-V10-
       board: box("main.workspace"),
       resizer: box("#detailResizer"),
       pressed: button.getAttribute("aria-pressed"),
+      // TEST-V10-039：title 带键位提示，aria-label 保持纯动作名。
       label: button.getAttribute("title"),
+      accessibleName: button.getAttribute("aria-label"),
       minimize: button.querySelector("svg")?.classList.contains("lucide-minimize-2") ?? false,
       hiddenAsMobile: getComputedStyle(button).display === "none",
       widthPreference: getComputedStyle(document.documentElement).getPropertyValue("--workspace-width").trim(),
@@ -3321,7 +3377,8 @@ test("task workspace toggles full screen and restores the panel width (TEST-V10-
   expect(full.board.visibility).toBe("hidden");
   expect(full.resizer.display).toBe("none");
   expect(full.pressed).toBe("true");
-  expect(full.label).toBe("退出全屏");
+  expect(full.label).toBe("退出全屏（F / Ctrl+F）");
+  expect(full.accessibleName).toBe("退出全屏");
   expect(full.minimize).toBe(true);
   expect(full.widthPreference).toBe(normal.widthPreference);
 
