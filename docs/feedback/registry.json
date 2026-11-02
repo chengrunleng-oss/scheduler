@@ -2586,6 +2586,31 @@
         { "date": "2026-10-29", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求识别 Mermaid flowchart（附光梳测量链路图样例）。" },
         { "date": "2026-10-29", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 6e493fe：Mermaid 按需加载 + 消毒后注入 SVG + 主题感知调色板 + 屏幕/打印样式，补 ui 契约与 e2e。" }
       ]
+    },
+    {
+      "id": "TEST-V10-037",
+      "severity": "P2",
+      "category": "board-grouped-sections",
+      "kind": "enhancement",
+      "title": "每个文件夹的条目应分成待处理 / 已处理 / 不再需要三个可折叠分组，且已处理区保留优先级配色",
+      "status": "fixed",
+      "fix_commit": "de84c56",
+      "verified_by": [
+        "tests/ui.test.mjs「每个文件夹的条目分成待处理 / 已处理 / 不再需要三个可折叠分组（TEST-V10-037）」：断言 BOARD_GROUPS 常量、isBoardGroupExpanded/toggleBoardGroup 的键语义（pending 用 `<id>:pending-collapsed` 记录折叠、其余出现即展开）、旧数据裸 id → `<id>:completed` 的迁移、store 的 toggle-board-group（不进撤销历史）、渲染层三个分组标题按钮与 data-group/aria-expanded、已处理与不再需要行传入 priority band、样式规则（.board-group-heading、completed/discarded 的优先级色条兜底）、拖拽结构选择器。",
+        "e2e/workbench.spec.mjs「folder tasks split into three collapsible groups and handled rows keep priority colors (TEST-V10-037)」：同一文件夹下渲染出三个分组标题与计数；待处理默认展开、另两组默认折叠且互不影响；展开后已处理 / 不再需要的行都带 priority-band-high/low，getComputedStyle 的 border-left-color 等于 --priority-high-line / --priority-low-line 令牌且不等于 --completed / --discarded；折叠待处理只收起待办行；折叠状态刷新后保留（pending 折叠、另两组展开）。",
+        "e2e/workbench.spec.mjs 既有用例更新：completion remains undoable across refresh and finalizes into handled section（撤销窗口内不出现已处理分组；窗口结束后落入已处理分组并可展开恢复）、handled groups render after child folders and collapse entirely until expanded（子文件夹在上、已处理/不再需要各自折叠且状态持久化）、两个拖拽用例改为显式 targetPosition / 相邻占位断言。",
+        "2026-11-02 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 125 项、check:dist、Playwright e2e 121 项；视觉基线因任务树结构变化（新增分组标题、行位置下移）重采并提交 7 张 PNG。"
+      ],
+      "evidence": [
+        "用户要求：需要每个文件夹下的每个待办条目被分类为可折叠的待处理、已处理与不再需要三个条目；已处理区也要像待处理那样保留优先级高低的颜色视觉效果。",
+        "现状：renderDirectTasks 把条目平铺在文件夹下（逾期 + 高低优先级分区 + 分隔条），另有一个折叠的「已处理」区，内部再分「已完成 / 不再需要」两个不可折叠的小标题；已处理行的优先级色条被 .task-item.completed/.discarded 的 border-left-color 覆盖，只剩状态色。",
+        "既有契约：TEST-V08-016（已处理折叠态完全收起）、TEST-V09-004（已处理内再分两组）、TEST-V08-030（表头整条可折叠）、以及基于 expandedHandledContainers 裸容器 id 的展开状态存储。"
+      ],
+      "resolution": "① 三个独立可折叠分组：新增 createBoardGroupHeading（计数 + aria-expanded + data-group），待处理默认展开并保留原有 逾期/高/分隔条/低 结构，已处理与不再需要各自折叠、默认收起，空分组不渲染；子文件夹仍排在待处理之后、已处理之前。② 已处理 / 不再需要的行传入 priority band，左侧色条与底色沿用 --priority-high-line/--priority-low-line 与对应底色；状态色只对无优先级分组的行兜底。③ 展开状态沿用 preferences.expandedHandledContainers 一个数组：completed/discarded 出现即展开，pending 默认展开、用 `<id>:pending-collapsed` 记录折叠；normalizeBoardGroupKeys 迁移旧的裸容器 id 到 `<id>:completed`；store 新增 toggle-board-group（替换 toggle-handled-section，不进撤销历史）。④ 拖拽：落点占位限定在待处理区，任务行 before/after 判定用取整中线（taskDropEdge）消除分组标题带来的小数偏移。⑤ 视觉基线随任务树结构变化重采。",
+      "history": [
+        { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求每个文件夹的条目分成三个可折叠分组，并让已处理区保留优先级配色。" },
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit de84c56：三分组渲染 + 键语义与迁移 + 已处理行优先级配色 + 拖拽落点适配，补 ui 契约与 e2e，重采视觉基线。" }
+      ]
     }
   ]
 }
