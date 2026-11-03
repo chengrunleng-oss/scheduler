@@ -21,6 +21,20 @@
       <div class="field-grid display-grid">
         <label class="field"><span>主题</span><select id="themeSelect" aria-label="主题"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
       </div>
+      <!-- TEST-V10-043：界面风格（版式/密度）可选，与明暗主题正交。 -->
+      <div class="field">
+        <span>界面风格</span>
+        <div id="interfaceStyle" class="segmented interface-segments" role="group" aria-label="界面风格">
+          <button class="segment interface-style-segment active" data-style-value="default" type="button" aria-pressed="true">默认</button>
+          <button class="segment interface-style-segment" data-style-value="paper" type="button" aria-pressed="false">纸感</button>
+          <button class="segment interface-style-segment" data-style-value="compact" type="button" aria-pressed="false">紧凑</button>
+          <button class="segment interface-style-segment" data-style-value="minimal" type="button" aria-pressed="false">极简</button>
+          <button class="segment interface-style-segment" data-style-value="contrast" type="button" aria-pressed="false">高对比</button>
+          <button class="segment interface-style-segment" data-style-value="card" type="button" aria-pressed="false">卡片</button>
+          <button class="segment interface-style-segment" data-style-value="magazine" type="button" aria-pressed="false">杂志</button>
+          <button class="segment interface-style-segment" data-style-value="swiss" type="button" aria-pressed="false">瑞士</button>
+        </div>
+      </div>
       <button id="shortcutHelp" class="button ghost wide" type="button" title="查看键盘快捷键（? 或 Ctrl+?）" aria-label="查看键盘快捷键"><i data-lucide="keyboard"></i><span>键盘快捷键</span></button>
     </details>
 

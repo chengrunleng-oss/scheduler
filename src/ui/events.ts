@@ -13,7 +13,7 @@ import {
 import { createBackupArchive, parseBackupPackage } from "../backup.js";
 import { analyzeMerge, applyMergePlan, type MergeDecision, type MergePlan, type MergePlanItem } from "../merge.js";
 import type { AppStore } from "../store.js";
-import type { DefaultTaskDueDate, FolderScope, Priority, Task, TaskDraft, TaskFilter, ThemeMode, ViewMode, WorkspaceTab } from "../types.js";
+import type { DefaultTaskDueDate, FolderScope, InterfaceStyle, Priority, Task, TaskDraft, TaskFilter, ThemeMode, ViewMode, WorkspaceTab } from "../types.js";
 import type { WorkspaceBackend } from "../workspace-backend.js";
 import type { ImportRecoveryPoint, WorkspaceSnapshot } from "../workspace-backend.js";
 import type { Dialogs } from "./dialogs.js";
@@ -68,7 +68,7 @@ export function bindEvents(
 
   function readDetailDraft(task: Task): TaskDraft {
     return {
-      title: normalizeText(els.detailTitle.value), notes: normalizeMultilineKeep(els.detailNotes.value), priority: coercePriority(els.detailPriority.value),
+      title: normalizeText(els.detailTitle.value), notes: normalizeMultilineKeep(els.detailNotes.value), priority: els.detailPrioritySwitch.dataset.priority === "high" ? "high" : "low",
       dueDate: els.detailDueDate.value, tag: normalizeText(els.detailTag.value), status: task.status, folderId: els.detailFolder.value || null,
     };
   }
@@ -566,6 +566,30 @@ export function bindEvents(
     event.preventDefault();
     if (await saveOverview()) dialogs.toast("任务概览已保存。");
   });
+  // TEST-V10-043：优先级开关——一点即切，立即落库（与列表行的 Alt+1/2、拖过分隔线等价）。
+  els.detailPrioritySwitch.addEventListener("click", () => {
+    const task = store.getState().tasks.find((item) => item.id === selectedTaskId);
+    if (!task) return;
+    const next = els.detailPrioritySwitch.dataset.priority === "high" ? "low" : "high";
+    store.dispatch({ type: "set-task-priority", id: task.id, priority: next });
+    detailDirty = false;
+    requestRender();
+    void persistState();
+    dialogs.toast(next === "high" ? "已设为高优先级 · Ctrl+Z 撤销" : "已设为普通优先级 · Ctrl+Z 撤销");
+  });
+  // TEST-V10-043：日期快捷 chips——写回日期输入框并复用既有 input 事件（700ms 自动保存）。
+  els.dateChips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const offset = chip.dataset.dueOffset;
+      const clear = chip.dataset.dueClear === "true";
+      const date = new Date();
+      date.setDate(date.getDate() + (clear ? 0 : Number(offset ?? 0)));
+      const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      els.detailDueDate.value = clear ? "" : iso;
+      els.detailDueDate.dispatchEvent(new Event("input", { bubbles: true }));
+      els.detailDueDate.focus();
+    });
+  });
   els.cancelDetail.addEventListener("click", () => { detailDirty = false; requestRender(); });
   els.detailClose.addEventListener("click", closeDetail);
   els.workspaceTabs.addEventListener("click", async (event) => {
@@ -710,6 +734,16 @@ export function bindEvents(
     setFolderColumnCollapsed(!els.workspace.classList.contains("folder-panel-collapsed"));
   });
   window.addEventListener("resize", requestRender);
+  // TEST-V10-043：界面风格切换（与明暗主题正交，落在偏好里持久化）。
+  els.interfaceStyles.forEach((button) => {
+    button.addEventListener("click", () => {
+      const style = button.dataset.styleValue as InterfaceStyle | undefined;
+      if (!style) return;
+      store.dispatch({ type: "set-interface-style", interfaceStyle: style });
+      requestRender();
+      void persistState();
+    });
+  });
   els.undoAction.addEventListener("click", () => { void runHistoryOperation("undo"); });
   els.redoAction.addEventListener("click", () => { void runHistoryOperation("redo"); });
   // TEST-V10-013：拖拽范围由 workspaceSizeBounds 统一计算（旧实现写死 560–680）。

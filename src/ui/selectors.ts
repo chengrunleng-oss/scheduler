@@ -44,6 +44,8 @@ export interface Elements {
   undoAction: HTMLButtonElement;
   redoAction: HTMLButtonElement;
   themeSelect: HTMLSelectElement;
+  // TEST-V10-043：界面风格（版式/密度）分段按钮。
+  interfaceStyles: NodeListOf<HTMLButtonElement>;
   taskDetail: HTMLElement;
   detailResizer: HTMLElement;
   // TEST-V10-027：左侧导航栏分隔条。
@@ -74,7 +76,9 @@ export interface Elements {
   detailStatusBadge: HTMLElement;
   detailTitle: HTMLTextAreaElement;
   detailNotes: HTMLTextAreaElement;
-  detailPriority: HTMLSelectElement;
+  detailPrioritySwitch: HTMLButtonElement;
+  dateChips: NodeListOf<HTMLButtonElement>;
+  detailTagOptions: HTMLDataListElement;
   detailFolder: HTMLSelectElement;
   detailDueDate: HTMLInputElement;
   detailTag: HTMLInputElement;
@@ -218,6 +222,7 @@ export function queryElements(): Elements {
     folderTree: requiredElement("#folderTree"), workspaceTitle: requiredElement("#workspaceTitle"),
     taskList: requiredElement("#taskList"), emptyState: requiredElement("#emptyState"), emptyStateTitle: requiredElement("#emptyStateTitle"), emptyStateText: requiredElement("#emptyStateText"), emptyStateAction: requiredElement("#emptyStateAction"), dataMenu: requiredElement("#dataMenu"), shortcutHelp: requiredElement("#shortcutHelp"), shortcutDialog: requiredElement("#shortcutDialog"), shortcutList: requiredElement("#shortcutList"), dragHint: requiredElement("#dragHint"), searchInput: requiredElement("#searchInput"),
     statusFilters: document.querySelectorAll(".status-segment"), viewModes: document.querySelectorAll(".view-segment"),
+    interfaceStyles: document.querySelectorAll(".interface-style-segment"),
     metricActive: requiredElement("#metricActive"), metricCompleted: requiredElement("#metricCompleted"), metricDiscarded: requiredElement("#metricDiscarded"), metricDue: requiredElement("#metricDue"),
     exportData: requiredElement("#exportData"), importData: requiredElement("#importData"), importHistory: requiredElement("#importHistory"), importFile: requiredElement("#importFile"),
     workspaceStorageStatus: requiredElement("#workspaceStorageStatus"), workspaceStorageIndicator: requiredElement("#workspaceStorageIndicator"), chooseWorkspaceDirectory: requiredElement("#chooseWorkspaceDirectory"), reauthorizeWorkspaceDirectory: requiredElement("#reauthorizeWorkspaceDirectory"),
@@ -229,7 +234,7 @@ export function queryElements(): Elements {
     worklogDateDialog: requiredElement("#worklogDateDialog"), worklogDateForm: requiredElement("#worklogDateForm"), worklogDatePrompt: requiredElement("#worklogDatePrompt"), worklogNewDate: requiredElement("#worklogNewDate"),
     workspaceTabs: requiredElement("#workspaceTabs"), workspaceTabButtons: document.querySelectorAll(".workspace-tab"), workspaceContent: requiredElement("#workspaceContent"), workspacePanels: document.querySelectorAll(".workspace-panel"), detailForm: requiredElement("#detailForm"),
     detailStatusBadge: requiredElement("#detailStatusBadge"), detailTitle: requiredElement("#detailTitle"), detailNotes: requiredElement("#detailNotes"),
-    detailPriority: requiredElement("#detailPriority"), detailFolder: requiredElement("#detailFolder"), detailDueDate: requiredElement("#detailDueDate"),
+    detailPrioritySwitch: requiredElement("#detailPrioritySwitch"), dateChips: document.querySelectorAll(".date-chip"), detailTagOptions: requiredElement("#detailTagOptions"), detailFolder: requiredElement("#detailFolder"), detailDueDate: requiredElement("#detailDueDate"),
     detailTag: requiredElement("#detailTag"), detailRescheduleReason: requiredElement("#detailRescheduleReason"), detailCreatedAt: requiredElement("#detailCreatedAt"),
     detailUpdatedAt: requiredElement("#detailUpdatedAt"), timelineSection: requiredElement("#timelineSection"), rescheduleTimeline: requiredElement("#rescheduleTimeline"), cancelDetail: requiredElement("#cancelDetail"),
     overviewSaveStatus: requiredElement("#overviewSaveStatus"),

@@ -15,6 +15,7 @@ import type {
   TaskDraft,
   TaskFilter,
   TaskStatus,
+  InterfaceStyle,
   ThemeMode,
   ViewMode,
 } from "./types.js";
@@ -55,6 +56,7 @@ export function createDefaultState(now = Date.now()): AppState {
     preferences: {
       activeStatusFilter: "all",
       theme: "system",
+      interfaceStyle: "default",
       viewMode: "tree_manual",
       folderScope: "all",
       defaultTaskDueDate: "today",
@@ -108,6 +110,7 @@ export function createEmptyState(): AppState {
     preferences: {
       activeStatusFilter: "all",
       theme: "system",
+      interfaceStyle: "default",
       viewMode: "tree_manual",
       folderScope: "all",
       defaultTaskDueDate: "today",
@@ -233,6 +236,13 @@ export function coerceFilter(value: unknown): TaskFilter {
 
 export function coerceTheme(value: unknown): ThemeMode {
   return value === "light" || value === "dark" ? value : "system";
+}
+
+// TEST-V10-043：界面风格归一化（未知值回落到默认版式）。
+export function coerceInterfaceStyle(value: unknown): InterfaceStyle {
+  return value === "paper" || value === "compact" || value === "minimal" || value === "contrast" || value === "card" || value === "magazine" || value === "swiss"
+    ? value
+    : "default";
 }
 
 export function coerceViewMode(value: unknown): ViewMode {
@@ -483,6 +493,7 @@ function migrateLegacyState(source: UnknownRecord, now: number): AppState {
     preferences: {
       activeStatusFilter: coerceFilter(sourcePreferences.activeStatusFilter ?? sourcePreferences.activeFilter),
       theme: coerceTheme(sourcePreferences.theme),
+      interfaceStyle: coerceInterfaceStyle(sourcePreferences.interfaceStyle),
       viewMode: "tree_manual",
       folderScope: "all",
       defaultTaskDueDate: "today",
@@ -508,6 +519,7 @@ function hydratePreferences(value: unknown, legacyRoot: UnknownRecord, folderIds
   return {
     activeStatusFilter: coerceFilter(source.activeStatusFilter ?? source.activeFilter),
     theme: coerceTheme(source.theme),
+    interfaceStyle: coerceInterfaceStyle(source.interfaceStyle),
     viewMode: coerceViewMode(source.viewMode),
     folderScope,
     defaultTaskDueDate: coerceDefaultDueDate(source.defaultTaskDueDate),
@@ -796,6 +808,7 @@ function isValidV4Preferences(value: UnknownRecord): boolean {
   return (
     (value.activeStatusFilter === "all" || isTaskStatus(value.activeStatusFilter)) &&
     (value.theme === "system" || value.theme === "light" || value.theme === "dark") &&
+    (value.interfaceStyle === undefined || value.interfaceStyle === "default" || value.interfaceStyle === "paper" || value.interfaceStyle === "compact" || value.interfaceStyle === "minimal" || value.interfaceStyle === "contrast" || value.interfaceStyle === "card" || value.interfaceStyle === "magazine" || value.interfaceStyle === "swiss") &&
     ["tree_manual", "global_priority", "global_due_date", "priority_then_due_date"].includes(String(value.viewMode)) &&
     typeof value.folderScope === "string" &&
     ["today", "tomorrow", "next_workday", "in_3_days", "in_7_days", "this_friday", "next_monday", "none"].includes(String(value.defaultTaskDueDate)) &&

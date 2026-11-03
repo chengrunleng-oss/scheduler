@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss, renderer, events, dragDrop, types, workspace, workspaceBackend, workspaceDb, localDirectoryBackend, backup, markdownEditor, markdownRender, lightbox, icons, selectors, pdfExport, shortcutsTs] = await Promise.all([
+const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss, renderer, events, dragDrop, types, workspace, workspaceBackend, workspaceDb, localDirectoryBackend, backup, markdownEditor, markdownRender, lightbox, icons, selectors, pdfExport, shortcutsTs, stylesCss] = await Promise.all([
   readFile(new URL("../index.html", import.meta.url), "utf8"),
   readFile(new URL("../src/main.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/App.vue", import.meta.url), "utf8"),
@@ -33,6 +33,7 @@ const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, toke
   readFile(new URL("../src/ui/selectors.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/pdf-export.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/ui/shortcuts.ts", import.meta.url), "utf8"),
+  readFile(new URL("../src/styles/styles.css", import.meta.url), "utf8"),
 ]);
 const uiMarkup = [app, sidebar, board, taskWorkspace, dialogs].join("\n");
 const css = [tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss].join("\n");
@@ -220,6 +221,101 @@ test("按钮悬停提示带快捷键，且编辑文档时有 Ctrl 变体（TEST-
   // 帮助弹窗改为注册表渲染。
   assert.match(dialogs, /<dl class="shortcut-list" id="shortcutList"><\/dl>/);
   assert.match(events, /renderShortcutHelp\(els\.shortcutList\)/);
+});
+
+test("界面风格可选，概览用开关和快捷 chips 替代下拉（TEST-V10-043）", async () => {
+  const domain = await readFile(new URL("../src/domain.ts", import.meta.url), "utf8");
+  const store = await readFile(new URL("../src/store.ts", import.meta.url), "utf8");
+  // 偏好：风格与明暗主题正交，落在 preferences.interfaceStyle 里。
+  assert.match(types, /export type InterfaceStyle =\n  \| "default"\n  \| "paper"\n  \| "compact"\n  \| "minimal"\n  \| "contrast"\n  \| "card"\n  \| "magazine"\n  \| "swiss";/);
+  assert.match(domain, /export function coerceInterfaceStyle\(value: unknown\): InterfaceStyle \{/);
+  assert.match(domain, /return value === "paper" \|\| value === "compact" \|\| value === "minimal" \|\| value === "contrast" \|\| value === "card"/);
+  assert.match(domain, /interfaceStyle: coerceInterfaceStyle\(sourcePreferences\.interfaceStyle\)/);
+  assert.match(domain, /interfaceStyle: coerceInterfaceStyle\(source\.interfaceStyle\)/);
+  assert.match(store, /case "set-interface-style":/);
+  assert.match(store, /"set-interface-style",/);
+  // 渲染：html[data-style] + 当前风格高亮。
+  assert.match(renderer, /function applyInterfaceStyle\(style: InterfaceStyle\): void \{/);
+  assert.match(renderer, /document\.documentElement\.dataset\.style = style;/);
+  assert.match(renderer, /els\.interfaceStyles\.forEach/);
+  // 设置抽屉里的三档风格。
+  assert.match(sidebar, /id="interfaceStyle"/);
+  assert.match(sidebar, /data-style-value="default"/);
+  assert.match(sidebar, /data-style-value="paper"/);
+  assert.match(sidebar, /data-style-value="compact"/);
+  assert.match(sidebar, /data-style-value="minimal"/);
+  assert.match(sidebar, /data-style-value="contrast"/);
+  assert.match(sidebar, /data-style-value="card"/);
+  assert.match(sidebar, /data-style-value="magazine"/);
+  assert.match(sidebar, /data-style-value="swiss"/);
+  assert.match(events, /els\.interfaceStyles\.forEach/);
+  assert.match(events, /type: "set-interface-style"/);
+  // 风格样式：paper 弱化描边 / compact 收紧行高。
+  assert.match(stylesCss, /:root\[data-style="paper"\] \{/);
+  assert.match(stylesCss, /:root\[data-style="compact"\] \{/);
+  assert.match(stylesCss, /:root\[data-style="minimal"\] \{/);
+  assert.match(stylesCss, /:root\[data-style="contrast"\] \{/);
+  assert.match(stylesCss, /:root\[data-style="card"\] \{/);
+  assert.match(stylesCss, /:root\[data-style="magazine"\] \{/);
+  assert.match(stylesCss, /:root\[data-style="swiss"\] \{/);
+  // 瑞士风格：白底黑字单一红点、标题前红方块、大写 H/L 优先级、仅高优先级有红色侧标。
+  assert.match(stylesCss, /:root\[data-style="swiss"\] \.tree-group-heading strong::before \{ content: ""; display: inline-block; width: 9px; height: 9px;/);
+  assert.match(stylesCss, /:root\[data-style="swiss"\] \.priority\.high::after \{ content: "H"; color: #ffffff; \}/);
+  assert.match(stylesCss, /:root\[data-style="swiss"\] \.priority\.low::after \{ content: "L"; color: var\(--text\); \}/);
+  assert.match(stylesCss, /:root\[data-style="swiss"\] \.task-item\.priority-band-high \{ background: transparent; border-left: 0; box-shadow: inset 4px 0 0 var\(--priority-high-line\); padding-left: 14px; \}/);
+  // TEST-V10-045：每档风格都要有「浅色 + 深色 + 结构性版式」三部分，且颜色/排版确实不同。
+  for (const style of ["paper", "compact", "minimal", "contrast", "card", "magazine", "swiss"]) {
+    assert.match(stylesCss, new RegExp(`:root\\[data-style="${style}"\\]\\[data-theme="dark"\\] \\{`), `${style} 缺少深色 palette`);
+  }
+  assert.match(stylesCss, /:root\[data-style="paper"\] \.board::before/);
+  assert.match(stylesCss, /:root\[data-style="compact"\] \.task-item:nth-of-type\(even\)/);
+  assert.match(stylesCss, /:root\[data-style="minimal"\] \.tree-group-heading strong \{ font-size: 12px; font-weight: 700; letter-spacing: 0\.14em; text-transform: uppercase; \}/);
+  assert.match(stylesCss, /:root\[data-style="contrast"\] \.task-item\.selected \{ background: var\(--text\); color: var\(--surface\); \}/);
+  assert.match(stylesCss, /:root\[data-style="card"\] \.tree-group-heading \{[^}]*border-radius: 999px;/s);
+  assert.match(stylesCss, /:root\[data-style="magazine"\] \.tree-group-heading strong \{[^}]*font-family: "SimSun"/s);
+  // TEST-V10-046：优先级在每档风格里换视觉语言（不只换颜色）。
+  assert.match(stylesCss, /:root\[data-style="paper"\] \.priority \{ background: transparent; border: 0; border-bottom: 1px dashed currentcolor;/);
+  assert.match(stylesCss, /:root\[data-style="compact"\] \.priority \{ width: 18px; min-width: 18px; height: 18px;/);
+  assert.match(stylesCss, /:root\[data-style="minimal"\] \.priority\.high::after \{ content: "●"; \}/);
+  assert.match(stylesCss, /:root\[data-style="minimal"\] \.priority\.low::after \{ content: "○"; color: var\(--muted\); \}/);
+  assert.match(stylesCss, /:root\[data-style="contrast"\] \.priority\.high::after \{ content: "H"; \}/);
+  assert.match(stylesCss, /:root\[data-style="card"\] \.priority::before \{ content: ""; width: 6px; height: 6px; border-radius: 50%;/);
+  assert.match(stylesCss, /:root\[data-style="magazine"\] \.priority \{[^}]*font-family: "SimSun"/s);
+  // TEST-V10-047：所有风格都要能看出父子层级（子文件夹缩进 + 竖向引导线），窄屏收窄。
+  assert.match(stylesCss, /:root\[data-style\] \.tree-container\.folder-container \{ margin-left: 18px; \}/);
+  assert.match(stylesCss, /:root\[data-style\] \.tree-container\.folder-container::before \{/);
+  assert.match(stylesCss, /:root\[data-style="contrast"\] \.tree-container\.folder-container::before \{ width: 3px; background: var\(--text\); border-radius: 0; \}/);
+  assert.match(stylesCss, /:root\[data-style="paper"\] \.tree-container\.folder-container::before \{[^}]*border-left: 1px dashed/s);
+  assert.match(stylesCss, /@media \(max-width: 560px\) \{[^}]*\.tree-container\.folder-container \{ margin-left: 10px; \}/s);
+  // 主题预设文件最后加载，才能覆盖 tokens.css 的主题变量。
+  assert.match(styleIndex, /@import "\.\/styles\.css";\s*$/);
+  assert.match(stylesCss, /:root\[data-style="paper"\] \.task-item/);
+  assert.match(stylesCss, /:root\[data-style="compact"\] \.task-item \{ min-height: 40px;/);
+  // 概览：优先级只有两个值 → 开关（文字随状态变），不再是下拉。
+  assert.match(taskWorkspace, /id="detailPrioritySwitch" class="priority-switch" type="button" role="switch"/);
+  assert.doesNotMatch(taskWorkspace, /id="detailPriority"/);
+  assert.match(renderer, /els\.detailPrioritySwitch\.setAttribute\("aria-checked", String\(highPriority\)\)/);
+  assert.match(renderer, /textContent = highPriority \? "高优先级" : "普通优先级"/);
+  assert.match(events, /els\.detailPrioritySwitch\.addEventListener\("click"/);
+  assert.match(events, /type: "set-task-priority", id: task\.id, priority: next/);
+  assert.match(layoutCss, /\.priority-switch\.is-high/);
+  // 截止日期快捷 chips + 标签建议。
+  assert.match(taskWorkspace, /class="date-chip" data-due-offset="0">今天</);
+  assert.match(taskWorkspace, /data-due-offset="1">明天</);
+  assert.match(taskWorkspace, /data-due-offset="7">下周</);
+  assert.match(taskWorkspace, /data-due-clear="true">清除</);
+  assert.match(events, /els\.dateChips\.forEach/);
+  assert.match(taskWorkspace, /id="detailTagOptions"/);
+  assert.match(renderer, /els\.detailTagOptions\.replaceChildren/);
+  assert.match(layoutCss, /\.date-chip:hover/);
+  // TEST-V10-044：内容模块——标题单行 input、说明无框自适应，两块合成「内容卡」，计划字段单独一张卡。
+  assert.match(taskWorkspace, /<section class="detail-section detail-content-section" aria-label="任务内容">/);
+  assert.match(taskWorkspace, /<input id="detailTitle" type="text" maxlength="180" required placeholder="任务名称" \/>/);
+  assert.doesNotMatch(taskWorkspace, /<textarea id="detailTitle"/);
+  assert.match(taskWorkspace, /<textarea id="detailNotes" rows="2" maxlength="2000"/);
+  assert.match(taskWorkspace, /<section class="detail-section detail-plan-section" aria-label="任务计划">/);
+  assert.match(layoutCss, /\.detail-title-field input \{[^}]*font-size: 18px;/s);
+  assert.match(layoutCss, /\.detail-notes-field textarea \{[^}]*field-sizing: content;/s);
 });
 
 test("reschedule workflow and detail timeline are present", () => {

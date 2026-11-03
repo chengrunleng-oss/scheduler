@@ -360,6 +360,122 @@ test("folder tasks split into three collapsible groups and handled rows keep pri
   await expect(page.locator('.board-group-heading[data-group="discarded"][data-container-id="folder-work"]')).toHaveAttribute("aria-expanded", "true");
 });
 
+test("interface style switches and the overview uses a priority switch plus date chips (TEST-V10-043)", async ({ page }) => {
+  await persistDefaultState(page);
+  // 抽屉里的三档风格：默认 → 纸感 → 紧凑，写到 html[data-style] 并落盘。
+  await page.locator("#navToggle").click();
+  const segments = page.locator(".interface-style-segment");
+  await expect(segments).toHaveCount(8);
+  await expect(page.locator("html")).toHaveAttribute("data-style", "default");
+  await page.locator('.interface-style-segment[data-style-value="paper"]').click();
+  await expect(page.locator("html")).toHaveAttribute("data-style", "paper");
+  await expect(page.locator('.interface-style-segment[data-style-value="paper"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#sidebarClose").click();
+  await page.waitForFunction(() => document.documentElement.dataset.workspaceSaveState === "saved");
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.appReady === "true");
+  await expect(page.locator("html")).toHaveAttribute("data-style", "paper");
+  await openSettingsDrawer(page);
+  await page.locator('.interface-style-segment[data-style-value="compact"]').click();
+  await page.locator("#sidebarClose").click();
+  await expect(page.locator("html")).toHaveAttribute("data-style", "compact");
+  const compactRow = await page.locator(".task-item").first().evaluate((node) => Math.round(node.getBoundingClientRect().height));
+  await openSettingsDrawer(page);
+  await page.locator('.interface-style-segment[data-style-value="default"]').click();
+  await page.locator("#sidebarClose").click();
+  await expect(page.locator("html")).toHaveAttribute("data-style", "default");
+  const defaultRow = await page.locator(".task-item").first().evaluate((node) => Math.round(node.getBoundingClientRect().height));
+  expect(compactRow).toBeLessThan(defaultRow);
+  // TEST-V10-044：另外三档（极简 / 高对比 / 卡片）都能切到并写进 html[data-style]。
+  for (const style of ["minimal", "contrast", "card", "magazine", "swiss"]) {
+    await openSettingsDrawer(page);
+    await page.locator(`.interface-style-segment[data-style-value="${style}"]`).click();
+    await page.locator("#sidebarClose").click();
+    await expect(page.locator("html")).toHaveAttribute("data-style", style);
+  }
+  await openSettingsDrawer(page);
+  await page.locator('.interface-style-segment[data-style-value="default"]').click();
+  await page.locator("#sidebarClose").click();
+  await expect(page.locator("html")).toHaveAttribute("data-style", "default");
+
+  // 概览：优先级开关一点即切，文字与配色随状态变。
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await expect(page.locator("#taskDetail")).toHaveClass(/is-open/);
+
+  // TEST-V10-044：内容模块——标题是单行输入（不再是 3 行文本域），说明是无框自适应文本。
+  await expect(page.locator("#detailTitle")).toHaveAttribute("type", "text");
+  await expect(page.locator(".detail-content-section")).toBeVisible();
+  const contentHeights = await page.evaluate(() => {
+    const title = document.querySelector("#detailTitle").getBoundingClientRect();
+    const notes = document.querySelector("#detailNotes").getBoundingClientRect();
+    return { title: Math.round(title.height), notes: Math.round(notes.height) };
+  });
+  expect(contentHeights.title).toBeLessThanOrEqual(48);
+  expect(contentHeights.notes).toBeLessThanOrEqual(80);
+
+
+  const prioritySwitch = page.locator("#detailPrioritySwitch");
+  await expect(prioritySwitch).toBeVisible();
+  await expect(prioritySwitch).toHaveAttribute("role", "switch");
+  const before = await prioritySwitch.getAttribute("aria-checked");
+  await prioritySwitch.click();
+  await expect(prioritySwitch).not.toHaveAttribute("aria-checked", before ?? "");
+  const after = await prioritySwitch.getAttribute("aria-checked");
+  await expect(prioritySwitch.locator(".priority-switch-text")).toHaveText(after === "true" ? "高优先级" : "普通优先级");
+
+  // 截止日期快捷 chips：点「明天」写回日期输入框并自动保存。
+  await page.locator('.date-chip[data-due-offset="1"]').click();
+  await expect.poll(async () => page.locator("#detailDueDate").inputValue()).not.toBe("");
+  const tomorrow = await page.evaluate(() => {
+    const date = new Date();
+    date.setDate(date.getDate() + 1);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  });
+  await expect(page.locator("#detailDueDate")).toHaveValue(tomorrow);
+  await expect(page.locator("#overviewSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
+});
+
+test("every interface style shows folder hierarchy with indentation and a guide line (TEST-V10-047)", async ({ page }) => {
+  await persistDefaultState(page);
+  // 造两级子文件夹：工作 → 本周评审 → 边带测量。
+  await page.evaluate(async () => {
+    const state = (await globalThis.__workspaceBackendForTests.loadWorkspace()).state;
+    const now = Date.now();
+    state.folders.push(
+      { id: "folder-work-child", name: "本周评审", parentId: "folder-work", order: 0, collapsed: false, createdAt: now, updatedAt: now },
+      { id: "folder-work-grandchild", name: "边带测量", parentId: "folder-work-child", order: 0, collapsed: false, createdAt: now, updatedAt: now },
+    );
+    await globalThis.__workspaceBackendForTests.saveWorkspaceIndex(state);
+  });
+  await page.reload();
+  await expect(page.locator('[data-drop-folder-id="folder-work-grandchild"]')).toBeVisible();
+
+  const measure = () => page.evaluate(() => {
+    const x = (selector) => {
+      const node = document.querySelector(selector);
+      return node ? Math.round(node.getBoundingClientRect().x) : null;
+    };
+    return {
+      parent: x('[data-drop-folder-id="folder-work"]'),
+      child: x('[data-drop-folder-id="folder-work-child"]'),
+      grandchild: x('[data-drop-folder-id="folder-work-grandchild"]'),
+      sibling: x('[data-drop-folder-id="folder-personal"]'),
+    };
+  });
+
+  for (const style of ["default", "paper", "swiss", "minimal", "compact", "contrast", "card", "magazine"]) {
+    await openSettingsDrawer(page);
+    await page.locator(`.interface-style-segment[data-style-value="${style}"]`).click();
+    await page.locator("#sidebarClose").click();
+    await expect(page.locator("html")).toHaveAttribute("data-style", style);
+    await page.waitForTimeout(150);
+    const boxes = await measure();
+    expect(boxes.child - boxes.parent, `${style}: 子文件夹应比父级缩进`).toBeGreaterThanOrEqual(10);
+    expect(boxes.grandchild - boxes.child, `${style}: 孙级应比子级继续缩进`).toBeGreaterThanOrEqual(10);
+    expect(boxes.sibling, `${style}: 同级文件夹应回到父级缩进`).toBe(boxes.parent);
+  }
+});
+
 test("pending heading only renders when it adds information and handled groups sort by priority (TEST-V10-041)", async ({ page }) => {
   await persistDefaultState(page);
   await page.evaluate(async () => {
@@ -578,7 +694,10 @@ test("task drag previews the insertion and sibling motion before one atomic drop
   await expect(page.locator('.task-item[data-folder-id="folder-work"][data-priority="high"]')).toHaveCount(2);
   const source = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   const target = page.getByRole("listitem", { name: /实时预排列目标/ });
-  const handleBox = await source.getByRole("button", { name: "拖动任务" }).boundingBox();
+  // 重载后行会重绘一次，先等手柄可见再量，避免拿到 null 的 boundingBox。
+  const handle = source.getByRole("button", { name: "拖动任务" });
+  await expect(handle).toBeVisible();
+  const handleBox = await handle.boundingBox();
   expect(handleBox).not.toBeNull();
   const persistedBefore = await page.evaluate(async () => JSON.stringify((await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks));
   await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);

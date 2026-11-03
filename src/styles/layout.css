@@ -91,6 +91,9 @@
 .search-wrap input:focus { outline: 0; }
 .segmented { display: inline-flex; min-width: 0; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); padding: 3px; }
 .segment { min-height: 34px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); padding: 5px 10px; white-space: nowrap; font-size: 13px; }
+/* TEST-V10-044：界面风格有多档，在设置抽屉里要能换行而不是把抽屉撑出横向滚动。 */
+.interface-segments { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
+.interface-segments .segment { flex: 1 1 auto; min-width: 52px; text-align: center; }
 .segment.active { background: var(--teal); color: white; }
 .mode-hint { margin: 0; color: var(--teal); font-size: 12px; }
 .mode-hint.is-disabled { color: var(--muted); }
@@ -297,6 +300,45 @@
 .workspace-section-heading > h3 { margin: 0 auto 0 0; }
 .detail-status { width: max-content; border-radius: 999px; background: var(--low-soft); color: var(--low); padding: 5px 10px; font-size: 12px; font-weight: 700; }
 .detail-status.completed { background: var(--completed-soft); color: var(--completed); }
+/* TEST-V10-044：概览的「内容」与「计划」两块卡片——标题是单行大标题，说明是无框自适应文本，
+   两块卡片把可编辑内容与计划字段分开，避免一屏十几个同样大小的输入框。 */
+.detail-section { border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); padding: 4px 14px 10px; }
+.detail-content-section { display: grid; gap: 2px; padding: 10px 14px 12px; }
+.detail-title-field { display: block; }
+.detail-title-field input { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 6px 2px 8px; color: var(--text); font: inherit; font-size: 18px; font-weight: 700; line-height: 1.35; }
+.detail-title-field input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-bottom-color: transparent; }
+.detail-title-field input::placeholder { color: var(--muted); font-weight: 600; }
+.detail-notes-field { display: block; }
+.detail-notes-field textarea { width: 100%; min-height: 2.2em; border: 0; background: transparent; padding: 8px 2px 4px; color: var(--text); font: inherit; font-size: 14px; line-height: 1.65; resize: none; field-sizing: content; }
+.detail-notes-field textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.detail-notes-field textarea::placeholder { color: var(--muted); }
+.detail-content-section:hover, .detail-content-section:focus-within { border-color: var(--line-strong); }
+.detail-plan-section { display: grid; gap: 12px; background: color-mix(in srgb, var(--surface) 72%, var(--surface-muted)); }
+/* 计划卡里的两列字段各按自身高度对齐（否则「标签」会被「截止日期 + chips」撑高成一个大框）。 */
+.detail-plan-section .field-grid { align-items: start; }
+.detail-plan-section .field { align-self: start; }
+
+/* TEST-V10-043：优先级开关——两值用「开/关」表达，配色与列表行色条一致，文字随状态变化。 */
+.priority-switch { display: flex; width: 100%; align-items: center; gap: 10px; height: 41px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; font-weight: 650; text-align: left; cursor: pointer; transition: border-color 120ms ease, background 120ms ease, color 120ms ease; }
+.priority-switch:hover { border-color: var(--muted); }
+.priority-switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.priority-switch-track { position: relative; flex: 0 0 auto; width: 42px; height: 24px; border-radius: 999px; background: var(--surface-muted); border: 1px solid var(--line-strong); transition: background 140ms ease, border-color 140ms ease; }
+.priority-switch-thumb { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background 140ms ease; }
+.priority-switch.is-high { border-color: var(--priority-high-line); background: var(--priority-high-row); color: var(--priority-high-line); }
+.priority-switch.is-high .priority-switch-track { background: color-mix(in srgb, var(--priority-high-row) 60%, var(--priority-high-line)); border-color: var(--priority-high-line); }
+.priority-switch.is-high .priority-switch-thumb { transform: translateX(18px); background: var(--priority-high-line); }
+.priority-switch:not(.is-high) { border-color: var(--priority-low-line); background: var(--priority-low-row); color: var(--priority-low-line); }
+.priority-switch:not(.is-high) .priority-switch-track { border-color: var(--priority-low-line); }
+.priority-switch:not(.is-high) .priority-switch-thumb { background: var(--priority-low-line); }
+.priority-switch-text { flex: 0 0 auto; }
+.priority-switch-hint { margin-left: auto; color: var(--muted); font-size: 11px; font-weight: 500; }
+
+/* TEST-V10-043：截止日期快捷 chips（不必打开日历就能设今天/明天/下周/清除）。 */
+.date-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.date-chip { height: 26px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; transition: border-color 120ms ease, color 120ms ease; }
+.date-chip:hover { border-color: var(--teal); color: var(--teal); }
+.date-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.date-chip-clear { color: var(--muted); }
 .detail-status.discarded { background: var(--discarded-soft); color: var(--discarded); }
 .detail-status.pending { background: var(--pending-soft); color: var(--pending); }
 .timestamps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 0; }

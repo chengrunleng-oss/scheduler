@@ -5,6 +5,16 @@ export type TaskFilter = "all" | TaskStatus;
 // TEST-V10-037：任务树里每个文件夹的三个可折叠分组（待处理 / 已处理 / 不再需要）。
 export type BoardGroup = "pending" | "completed" | "discarded";
 export type ThemeMode = "system" | "light" | "dark";
+// TEST-V10-043：界面风格（版式/密度）可选，与明暗主题正交。
+export type InterfaceStyle =
+  | "default"
+  | "paper"
+  | "compact"
+  | "minimal"
+  | "contrast"
+  | "card"
+  | "magazine"
+  | "swiss";
 export type ViewMode = "tree_manual" | "global_priority" | "global_due_date" | "priority_then_due_date";
 export type DefaultTaskDueDate = "today" | "tomorrow" | "next_workday" | "in_3_days" | "in_7_days" | "this_friday" | "next_monday" | "none";
 export type FolderScope = "all" | "root" | string;
@@ -85,6 +95,7 @@ export interface FolderDraft {
 export interface Preferences {
   activeStatusFilter: TaskFilter;
   theme: ThemeMode;
+  interfaceStyle: InterfaceStyle;
   viewMode: ViewMode;
   folderScope: FolderScope;
   defaultTaskDueDate: DefaultTaskDueDate;
@@ -155,6 +166,7 @@ export type StateAction =
   | { type: "delete-task"; id: string }
   | { type: "set-status-filter"; filter: TaskFilter }
   | { type: "set-theme"; theme: ThemeMode }
+  | { type: "set-interface-style"; interfaceStyle: InterfaceStyle }
   | { type: "set-view-mode"; viewMode: ViewMode }
   | { type: "set-folder-scope"; folderScope: FolderScope }
   | { type: "set-default-task-values"; dueDate: DefaultTaskDueDate; priority: Priority }

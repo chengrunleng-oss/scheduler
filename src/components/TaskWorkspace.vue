@@ -16,17 +16,45 @@
         <form id="detailForm" class="detail-form" autocomplete="off">
           <div class="detail-fields">
             <div class="status-line"><div id="detailStatusBadge" class="detail-status"></div><span id="overviewSaveStatus" class="save-status" aria-live="polite">已保存</span></div>
-            <label class="field"><span>任务名称</span><textarea id="detailTitle" rows="3" maxlength="180" required></textarea></label>
-            <label class="field"><span>说明</span><textarea id="detailNotes" rows="5" maxlength="2000" placeholder="补充背景、步骤或结果"></textarea></label>
+            <!-- TEST-V10-044：内容模块——标题是单行大标题（不是 3 行文本域），说明是无框自适应文本，
+                 两块合成一张「内容卡」，与下面的「计划」卡在视觉上分开。 -->
+            <section class="detail-section detail-content-section" aria-label="任务内容">
+              <label class="detail-title-field">
+                <span class="sr-only">任务名称</span>
+                <input id="detailTitle" type="text" maxlength="180" required placeholder="任务名称" />
+              </label>
+              <label class="detail-notes-field">
+                <span class="sr-only">说明</span>
+                <textarea id="detailNotes" rows="2" maxlength="2000" placeholder="补充背景、步骤或结果"></textarea>
+              </label>
+            </section>
+            <section class="detail-section detail-plan-section" aria-label="任务计划">
             <div class="field-grid">
-              <label class="field"><span>优先级</span><select id="detailPriority"><option value="high">高</option><option value="low">低</option></select></label>
+              <!-- TEST-V10-043：优先级只有两个值，用开关而不是下拉；开关文字随状态变化，配色与列表色条一致。 -->
+              <div class="field"><span>优先级</span>
+                <button id="detailPrioritySwitch" class="priority-switch" type="button" role="switch" aria-checked="false" aria-label="高优先级">
+                  <span class="priority-switch-track"><span class="priority-switch-thumb"></span></span>
+                  <span class="priority-switch-text">普通优先级</span>
+                  <span class="priority-switch-hint">Alt+1 / Alt+2</span>
+                </button>
+              </div>
               <label class="field"><span>文件夹</span><select id="detailFolder"></select></label>
             </div>
             <div class="field-grid">
-              <label class="field"><span>截止日期</span><input id="detailDueDate" type="date" /></label>
-              <label class="field"><span>标签</span><input id="detailTag" type="text" maxlength="24" /></label>
+              <div class="field"><span>截止日期</span>
+                <input id="detailDueDate" type="date" />
+                <!-- TEST-V10-043：日期快捷 chips，不必打开日历就能设今天/明天/下周/清除。 -->
+                <div class="date-chips" role="group" aria-label="截止日期快捷设置">
+                  <button type="button" class="date-chip" data-due-offset="0">今天</button>
+                  <button type="button" class="date-chip" data-due-offset="1">明天</button>
+                  <button type="button" class="date-chip" data-due-offset="7">下周</button>
+                  <button type="button" class="date-chip date-chip-clear" data-due-clear="true">清除</button>
+                </div>
+              </div>
+              <label class="field"><span>标签</span><input id="detailTag" type="text" maxlength="24" list="detailTagOptions" /><datalist id="detailTagOptions"></datalist></label>
             </div>
             <label class="field"><span>改期原因</span><input id="detailRescheduleReason" type="text" maxlength="120" placeholder="延期时可选填" /></label>
+            </section>
             <dl class="timestamps"><div><dt>创建时间</dt><dd id="detailCreatedAt">-</dd></div><div><dt>更新时间</dt><dd id="detailUpdatedAt">-</dd></div></dl>
             <section id="timelineSection" class="timeline-section" aria-labelledby="timelineTitle" hidden><h3 id="timelineTitle">变更记录</h3><ol id="rescheduleTimeline" class="timeline"></ol></section>
           </div>

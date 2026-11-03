@@ -263,7 +263,11 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       return state.preferences.activeStatusFilter === action.filter ? state : { ...state, preferences: { ...state.preferences, activeStatusFilter: action.filter } };
 
     case "set-theme":
-      return state.preferences.theme === action.theme ? state : { ...state, preferences: { ...state.preferences, theme: action.theme } };
+      return state.preferences.theme === action.theme ? state : { ...state, preferences: { ...state.preferences, theme: action.theme } }
+    case "set-interface-style":
+      return state.preferences.interfaceStyle === action.interfaceStyle
+        ? state
+        : { ...state, preferences: { ...state.preferences, interfaceStyle: action.interfaceStyle } };
 
     case "set-view-mode":
       return state.preferences.viewMode === action.viewMode ? state : { ...state, preferences: { ...state.preferences, viewMode: action.viewMode } };
@@ -528,6 +532,7 @@ function isHistoryAction(action: StateAction): boolean {
   return ![
     "set-status-filter",
     "set-theme",
+    "set-interface-style",
     "set-view-mode",
     "set-folder-scope",
     "set-default-task-values",

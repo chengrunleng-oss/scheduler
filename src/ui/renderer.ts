@@ -15,7 +15,7 @@ import {
   taskComparator,
   toISODate,
 } from "../domain.js";
-import type { AppState, BoardGroup, Folder, Priority, Task, ThemeMode, WorkspaceTab } from "../types.js";
+import type { AppState, BoardGroup, Folder, InterfaceStyle, Priority, Task, ThemeMode, WorkspaceTab } from "../types.js";
 import { FOLDER_PANEL_WIDTH, SIDEBAR_WIDTH_DEFAULT, WORKSPACE_BOARD_MIN, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth, clampZoomDocWidth, folderPanelReservation, workspaceSizeBounds } from "../workspace-size.js";
 import { createElement, setHidden } from "./dom.js";
 import { icon, type IconName } from "./icons.js";
@@ -51,6 +51,7 @@ export function createRenderer(els: Elements): Renderer {
   return {
     render(state, view, canUndo, canRedo) {
       applyTheme(state.preferences.theme);
+      applyInterfaceStyle(state.preferences.interfaceStyle);
       setRecentWorklogDays(state.preferences.recentWorklogDays);
       recentActivitySets = computeRecentActivitySets(state.tasks, state.folders);
       renderControls(state, view, canUndo, canRedo);
@@ -73,6 +74,11 @@ export function createRenderer(els: Elements): Renderer {
       item.setAttribute("aria-pressed", String(active));
     });
     els.themeSelect.value = state.preferences.theme;
+    els.interfaceStyles.forEach((item) => {
+      const active = item.dataset.styleValue === state.preferences.interfaceStyle;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-pressed", String(active));
+    });
     els.defaultDueDate.value = state.preferences.defaultTaskDueDate;
     els.defaultPriority.value = state.preferences.defaultTaskPriority;
     els.recentWorklogDays.value = String(state.preferences.recentWorklogDays);
@@ -161,7 +167,19 @@ export function createRenderer(els: Elements): Renderer {
     };
     writeIfNotEditing(els.detailTitle, task.title);
     writeIfNotEditing(els.detailNotes, task.notes);
-    writeIfNotEditing(els.detailPriority, task.priority);
+    // TEST-V10-043：优先级开关（文字随状态变化，配色与列表色条一致）。
+    const highPriority = (view.detailDirty ? els.detailPrioritySwitch.dataset.priority : task.priority) === "high";
+    els.detailPrioritySwitch.dataset.priority = highPriority ? "high" : "low";
+    els.detailPrioritySwitch.setAttribute("aria-checked", String(highPriority));
+    els.detailPrioritySwitch.classList.toggle("is-high", highPriority);
+    els.detailPrioritySwitch.querySelector(".priority-switch-text")!.textContent = highPriority ? "高优先级" : "普通优先级";
+    // TEST-V10-043：标签建议来自已有标签，避免同义标签手打不一致。
+    const tags = [...new Set(state.tasks.map((item) => item.tag.trim()).filter(Boolean))].slice(0, 20);
+    els.detailTagOptions.replaceChildren(...tags.map((tag) => {
+      const option = document.createElement("option");
+      option.value = tag;
+      return option;
+    }));
     writeIfNotEditing(els.detailFolder, task.folderId ?? "");
     writeIfNotEditing(els.detailDueDate, task.dueDate);
     writeIfNotEditing(els.detailTag, task.tag);
@@ -648,6 +666,11 @@ function renderTimeline(task: Task, container: HTMLOListElement): void {
     if (record.reason) item.append(createElement("p", { text: record.reason }));
     container.append(item);
   }
+}
+
+// TEST-V10-043：界面风格（版式/密度）与明暗主题正交，挂在 html[data-style] 上。
+function applyInterfaceStyle(style: InterfaceStyle): void {
+  document.documentElement.dataset.style = style;
 }
 
 function applyTheme(theme: ThemeMode): void {
