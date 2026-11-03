@@ -2685,6 +2685,30 @@
         { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户选择实现两个可选项：已处理按优先级分区、待处理标题按需显示。" },
         { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 157f5a7：标题按 siblingGroups/折叠态按需渲染 + 已处理/不再需要 byPriorityThenResolved 排序，补 ui 契约与 e2e，重采任务树视觉基线。" }
       ]
+    },
+    {
+      "id": "TEST-V10-042",
+      "severity": "P2",
+      "category": "layout-density-and-mobile-polish",
+      "kind": "enhancement",
+      "title": "整页排版打磨：首屏密度、任务行瘦身、移动端标题竖排、分隔条把手悬空",
+      "status": "fixed",
+      "fix_commit": "314c46f",
+      "verified_by": [
+        "tests/ui.test.mjs：更新 `.brand` 高度契约（64→56px，保证「打开设置 / 关闭设置」两个按钮重合）；新增 TEST-V10-040/041 相关样式与渲染断言保持通过。",
+        "e2e/workbench.spec.mjs：拖拽落点从 `targetPosition.y=60` 改为 40（行高 68→50 后 60 已在行外）；「点标题仍选中 / 关面板后仍能拖」用例在关闭面板后加 260ms 等待（面板 190ms 宽度过渡竞态）；「窄任务区标题不被压扁（TEST-V10-026）」与「优先级分隔条可键盘调节」在新行高下继续通过（分隔条热区保持 44×40）。",
+        "真实浏览器度量：1440×900 首条任务 y=460→376（工具条 2 行→1 行、顶栏 64→56、根容器去卡片化、行高 68→50）；390px 文件夹名恢复单行（此前 1 字 1 行），任务行 134→118px；分隔条把手默认隐藏、hover 显形且不再探出卡片。",
+        "2026-11-03 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 126 项、check:dist、Playwright e2e 123 项；视觉基线因版面结构变化重采 7 张并随 fix 提交。"
+      ],
+      "evidence": [
+        "用户提问「整个页面的排版还能优化与美化吗」，并要求先看效果再提交。",
+        "量化后的问题：1440×900 下首条任务在 y≈460（占 51% 屏高）；任务行固定 66px 最小高、`#标签` 独占第二行；文件夹卡片三层嵌套；390px 下文件夹名被按钮挤成竖排；高/低优先级分隔条的把手因 −8px 负边距悬在卡片外。"
+      ],
+      "resolution": "① 工具栏合并（视图模式 + 状态筛选一行）、顶栏与抽屉标题栏 56px、根容器退化为分区标题。② 去掉「无标签」占位、标签与标题同行做成胶囊、行最小高 48、把手 26px、操作按钮默认半透明 hover 显形。③ 移动端标题单行省略、≤520px 收纳次要按钮、任务行按钮收紧、≤880px 隐藏拖动提示。④ 分隔条把手去掉负边距并默认透明，hover/聚焦/拖动才显形。",
+      "history": [
+        { "date": "2026-11-03", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求优化整页排版，先看效果再提交。" },
+        { "date": "2026-11-03", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 314c46f：首屏密度 + 行高瘦身 + 移动端修复 + 分隔条把手归位，补测试同步并重采 7 张视觉基线。" }
+      ]
     }
   ]
 }
