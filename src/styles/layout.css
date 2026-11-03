@@ -2,7 +2,7 @@
 /* TEST-V10-028：侧栏只承担设置，在所有宽度下都是覆盖式抽屉（不占布局宽度，主面板不重排）。 */
 .sidebar { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(var(--sidebar-user-width, 232px), 88vw); min-width: 0; overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); transform: translateX(-102%); }
 .sidebar.is-open { transform: translateX(0); }
-.brand { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 64px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.brand { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 56px; padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
 /* TEST-V10-031：标题贴抽屉右上角（与右侧内边距对齐）。 */
 .brand-copy { justify-self: end; text-align: right; }
 .brand h1, .brand p, .workspace-title h2, .section-heading h2, .detail-header h2, .timeline-section h3 { margin: 0; }
@@ -40,12 +40,12 @@
 .metric small { color: var(--muted); font-size: 12px; }
 
 /* TEST-V10-028：主面板 = 文件夹树列 + 任务列，顶栏横跨两列；.board 仍自成容器查询上下文。 */
-.workspace { min-width: 0; min-height: 0; display: grid; grid-template-columns: var(--folder-panel-width, 236px) minmax(0, 1fr); grid-template-rows: 64px minmax(0, 1fr); grid-template-areas: "topbar topbar" "folders board"; }
+.workspace { min-width: 0; min-height: 0; display: grid; grid-template-columns: var(--folder-panel-width, 236px) minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr); grid-template-areas: "topbar topbar" "folders board"; }
 .workspace.folder-panel-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
 .workspace.folder-panel-collapsed .folder-panel { display: none; }
 .folder-panel { grid-area: folders; min-width: 0; overflow-y: auto; border-right: 1px solid var(--line); padding: 14px 10px 18px; }
 .folder-panel .section-heading { margin-bottom: 8px; padding-inline: 4px; }
-.topbar { grid-area: topbar; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--line); background: var(--surface); padding: 10px 20px; }
+.topbar { grid-area: topbar; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--line); background: var(--surface); padding: 8px 20px; }
 .workspace-title, .topbar-actions { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .workspace-title h2 { overflow: hidden; font-size: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .topbar-actions { flex: 0 0 auto; }
@@ -79,9 +79,12 @@
    取决于任务区（而不是视口）有多宽，这样拖拽工作区分隔条把任务区压窄时也能触发。
    注意 container-type 会带来 inline-size 与 layout 包含：面板内 position: fixed 的
    拖拽改期横条（挂在 #taskList 里）改为相对任务区定位，任务区底部与视口底部一致，位置不受影响。 */
-.board { grid-area: board; min-width: 0; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; padding: 16px 20px 20px; overflow: hidden; container-type: inline-size; container-name: task-board; }
-.board-toolbar, .filterbar { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 14px; }
-.board-toolbar { padding-bottom: 12px; }
+.board { grid-area: board; min-width: 0; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 2px; padding: 12px 20px 16px; overflow: hidden; container-type: inline-size; container-name: task-board; }
+.board-toolbar { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.board-toolbar { padding-bottom: 10px; }
+.board-toolbar .search-wrap { flex: 1 1 240px; max-width: 430px; }
+.board-toolbar .status-segments { margin-left: 0; }
+.board-toolbar .mode-hint { flex: 0 0 auto; margin-left: auto; }
 .filterbar { padding-bottom: 10px; }
 .search-wrap { display: flex; width: min(440px, 40%); min-width: 220px; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); padding: 0 10px; }
 .search-wrap input { min-height: 40px; border: 0; background: transparent; padding-inline: 0; }
@@ -100,18 +103,21 @@
    否则表头的右侧三列比行整体偏左 3px，弹性列间距也会随之算错。 */
 .list-head { min-height: 36px; border-block: 1px solid var(--line); color: var(--muted); padding: 0 10px 0 14px; font-size: 12px; font-weight: 650; }
 .task-list { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 6px 0 20px; }
-.task-item { position: relative; min-width: 0; min-height: 66px; margin: 3px 0; border: 1px solid var(--line); border-left: 4px solid transparent; border-radius: 7px; background: var(--surface); padding: 5px 10px; transition: border-color 120ms ease, background 120ms ease, opacity 120ms ease; }
+/* TEST-V10-042：任务行不再被 66px 的最小高度撑开——单行内容约 44-48px；触控尺寸由 40px 的操作按钮保证。 */
+.task-item { position: relative; min-width: 0; min-height: 48px; margin: 3px 0; border: 1px solid var(--line); border-left: 4px solid transparent; border-radius: 7px; background: var(--surface); padding: 4px 10px; transition: border-color 120ms ease, background 120ms ease, opacity 120ms ease; }
 .task-main { min-width: 0; overflow: hidden; }
 .task-item.is-draggable .task-main { cursor: grab; touch-action: pan-y; }
 .task-item.is-dragging .task-main { cursor: grabbing; }
-.task-title-line { display: flex; min-width: 0; align-items: flex-start; gap: 8px; }
+.task-main { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 1px; }
+.task-title-line { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: 8px; }
+.task-meta { border-radius: 999px; background: color-mix(in srgb, var(--surface-muted) 70%, transparent); padding: 1px 8px; font-size: 11px; }
 .task-title-line strong { min-width: 0; overflow-wrap: break-word; word-break: normal; line-height: 1.42; }
 .status-dot { flex: 0 0 auto; width: 9px; height: 9px; margin: 6px 5px 0; border-radius: 50%; background: var(--low); }
 .completed .status-dot { background: var(--completed); }
 .discarded .status-dot { background: var(--discarded); }
-.drag-handle { flex: 0 0 40px; margin-top: -5px; border-color: transparent; background: transparent; cursor: grab; touch-action: none; }
+.drag-handle { flex: 0 0 26px; width: 26px; height: 26px; margin-top: 0; border-color: transparent; background: transparent; cursor: grab; touch-action: none; }
 .drag-handle:active { cursor: grabbing; }
-.task-meta { display: flex; min-width: 0; align-items: center; gap: 4px; margin: 5px 0 0 40px; color: var(--muted); font-size: 12px; white-space: normal; }
+.task-meta { display: flex; min-width: 0; align-items: center; gap: 4px; margin: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .task-notes { display: block; min-width: 0; margin: 4px 0 0 40px; overflow: hidden; border: 0; background: transparent; color: var(--muted); padding: 0; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: text; font-size: 12px; }
 .task-notes:hover { color: var(--teal); }
 .task-notes-editor { display: block; min-width: 0; margin: 4px 0 0 40px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; line-height: 1.4; resize: vertical; }
@@ -122,6 +128,10 @@
 .task-item time { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .task-item.overdue time { color: var(--overdue); font-weight: 700; }
 .task-actions { display: flex; min-width: 0; justify-content: flex-end; gap: 5px; }
+.task-actions .icon-button { opacity: 0.6; transition: opacity 120ms ease; }
+.task-item:hover .task-actions .icon-button,
+.task-item:focus-within .task-actions .icon-button,
+.task-item.selected .task-actions .icon-button { opacity: 1; }
 .task-actions .icon-button { flex: 0 0 40px; }
 
 .group-heading { display: flex; min-height: 46px; align-items: center; gap: 8px; margin-top: 10px; border-bottom: 1px solid var(--line-strong); color: var(--text); padding: 5px 12px; font-size: 13px; font-weight: 700; }
@@ -159,7 +169,11 @@
 .subheading { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 5px 8px 1px; padding: 4px 8px; color: var(--muted); font-size: 12px; font-weight: 700; }
 .subheading span { min-width: 22px; border-radius: 999px; background: var(--surface-muted); padding: 2px 6px; text-align: center; }
 .overdue-heading { color: var(--overdue); }
-.priority-divider { position: relative; z-index: 3; display: flex; width: 44px; height: 40px; align-items: center; justify-content: center; margin: -20px 0 -20px -8px; border: 0; background: transparent; padding: 0; color: var(--text); }
+.priority-divider { position: relative; z-index: 3; display: flex; width: 44px; height: 40px; align-items: center; justify-content: center; margin: -18px 0 -18px 0; border: 0; background: transparent; padding: 0; color: var(--text); }
+.priority-divider .priority-threshold { opacity: 0; transition: opacity 140ms ease; }
+.priority-divider:hover .priority-threshold,
+.priority-divider:focus-within .priority-threshold,
+.priority-divider.is-dragging .priority-threshold { opacity: 1; }
 .priority-threshold { position: relative; display: grid; width: 28px; height: 32px; overflow: hidden; grid-template-rows: 1fr 1fr; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-raised); box-shadow: 0 2px 5px rgb(28 48 54 / 14%); }
 .priority-threshold-high { background: var(--priority-high-selected); }
 .priority-threshold-low { background: var(--priority-low-selected); }
@@ -417,6 +431,12 @@
 .worklog-records .compact-field input { width: 122px; }
 /* 记录列里的「新建记录 + 补记日期」工具条（折叠时随其余内容一起隐藏）。 */
 .records-create { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* TEST-V10-042：根容器（未分类）退化成一层「分区标题 + 内容」：不画卡片、不额外缩进，
+   子文件夹卡片直接贴在主面板上，首屏少一层嵌套、少 20px 内边距。 */
+.tree-container.root-container { margin: 0; border-color: transparent; border-radius: 0; background: transparent; padding: 0; box-shadow: none; }
+.tree-container.root-container > .tree-group-heading { margin-top: 0; background: transparent; }
+.tree-container.root-container > .tree-container-contents > .tree-container:first-child { margin-top: 4px; }
+
 /* TEST-V08-026/036/039：记录列折叠时只留标题条（与 .editor-section 的折叠行为一致）。 */
 .worklog-history-section.section-collapsed > :not(.workspace-section-heading) { display: none; }
 .editor-section.record-section { margin: 0; min-height: 0; }

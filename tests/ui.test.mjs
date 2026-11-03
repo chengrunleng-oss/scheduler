@@ -337,7 +337,7 @@ test("文件夹树常驻主面板，Esc 优先收起抽屉（TEST-V10-028）", (
   assert.doesNotMatch(sidebar, /任务工作台/);
   assert.doesNotMatch(sidebar, /brand-mark/);
   assert.doesNotMatch(layoutCss, /\.brand-mark \{/);
-  assert.match(layoutCss, /\.brand \{[^}]*grid-template-columns: 40px minmax\(0, 1fr\)[^}]*min-height: 64px[^}]*padding: 12px 20px/s);
+  assert.match(layoutCss, /\.brand \{[^}]*grid-template-columns: 40px minmax\(0, 1fr\)[^}]*min-height: 56px[^}]*padding: 8px 20px/s);
   assert.match(layoutCss, /\.brand-copy \{[^}]*justify-self: end/s);
   assert.match(sidebar, /id="sidebarClose"[\s\S]*?class="brand-copy"/);
   // TEST-V10-030：没有其它层时，Esc 也能收起文件夹列。

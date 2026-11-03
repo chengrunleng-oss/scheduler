@@ -536,19 +536,22 @@ function createTaskNode(task: Task, state: AppState, view: ViewState, depth: num
     titleLine.append(handle);
   } else titleLine.append(createElement("span", { className: "status-dot" }));
   titleLine.append(createElement("strong", { text: task.title }));
+  // TEST-V10-042：不再渲染「无标签」占位（之前几乎每行都挂一句废话，还把行高撑到 68px）；
+  // 标签与标题同一行（CSS .task-main flex-wrap），meta 只在有内容时出现。
   const meta = createElement("small", { className: "task-meta" });
   if (global) {
     const path = createElement("button", { className: "folder-path", text: getFolderPath(state.folders, task.folderId), title: "在任务树中定位" });
     path.type = "button";
     path.dataset.action = "locate-task";
     meta.append(path);
-  } else meta.append(document.createTextNode(task.tag ? `#${task.tag}` : "无标签"));
+  } else if (task.tag.trim()) meta.append(document.createTextNode(`#${task.tag}`));
   if (pending && task.pendingResolution) {
     const seconds = Math.max(0, Math.ceil((task.pendingResolution.executeAt - Date.now()) / 1_000));
     meta.append(document.createTextNode(` · ${seconds} 秒内可撤销`));
     node.style.setProperty("--pending-progress", `${Math.max(0, Math.min(100, ((task.pendingResolution.executeAt - Date.now()) / 8_000) * 100))}%`);
   }
-  main.append(titleLine, meta);
+  main.append(titleLine);
+  if (meta.childNodes.length) main.append(meta);
   // TEST-V09-005：开启“列表显示说明”时，在紧凑任务行内展示说明并可就地编辑（工作区双卡布局除外）。
   if (state.preferences.showTaskNotesInList && task.notes) {
     const notes = createElement("button", { className: "task-notes", text: task.notes });

@@ -524,6 +524,8 @@ test("task name, tag, and six-dot handle each start drag while click still selec
   await row.locator(".task-title-line strong").click();
   await expect(page.locator("#taskDetail")).toHaveClass(/is-open/);
   await page.locator("#detailClose").click();
+  // 面板收起有 190ms 的宽度过渡；等版面稳定后再取拖拽起点，避免坐标在动画中途失效。
+  await page.waitForTimeout(260);
 
   await row.locator(".task-title-line strong").dragTo(target);
   await expect(row).toHaveAttribute("data-folder-id", "folder-personal", { timeout: 20_000 });
@@ -553,7 +555,7 @@ test("task drag supports exact reorder, undo, redo, root drop, and self-drop no-
   const second = page.getByRole("listitem", { name: /同组第二项/ });
   // TEST-V10-037：任务行现在位于「待处理」分组内，行高/位置带小数；落点显式指定行的下缘，
   // 避免「拖到正中间」在 before/after 边界上抖动。
-  await first.getByRole("button", { name: "拖动任务" }).dragTo(second, { targetPosition: { x: 40, y: 60 } });
+  await first.getByRole("button", { name: "拖动任务" }).dragTo(second, { targetPosition: { x: 40, y: 40 } });
   expect(await titles()).toEqual(["同组第二项", primaryTask]);
   await page.getByRole("button", { name: "撤销" }).click();
   await expect(workRows.locator("strong")).toHaveText([primaryTask, "同组第二项"]);

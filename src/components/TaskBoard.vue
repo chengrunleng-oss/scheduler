@@ -42,8 +42,7 @@
           <button class="segment view-segment" data-view="global_due_date" type="button">全局日期</button>
           <button class="segment view-segment" data-view="priority_then_due_date" type="button">优先级＋日期</button>
         </div>
-      </div>
-      <div class="filterbar">
+        <!-- TEST-V10-042：状态筛选并入同一行，窄屏由 CSS 折行，省掉一整行工具条。 -->
         <div class="segmented status-segments" role="group" aria-label="任务状态筛选">
           <button class="segment status-segment active" data-filter="all" type="button">全部</button>
           <button class="segment status-segment" data-filter="active" type="button">待办</button>
