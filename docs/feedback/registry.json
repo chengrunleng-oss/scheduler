@@ -2709,6 +2709,78 @@
         { "date": "2026-11-03", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求优化整页排版，先看效果再提交。" },
         { "date": "2026-11-03", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 314c46f：首屏密度 + 行高瘦身 + 移动端修复 + 分隔条把手归位，补测试同步并重采 7 张视觉基线。" }
       ]
+    },
+    {
+      "id": "TEST-V10-043",
+      "severity": "P2",
+      "category": "interface-style-presets",
+      "kind": "enhancement",
+      "title": "界面风格可选（八档主题预设）+ 概览控件语汇重做",
+      "status": "fixed",
+      "fix_commit": "ea8e91d",
+      "verified_by": [
+        "tests/ui.test.mjs「界面风格可选，概览用开关和快捷 chips 替代下拉（TEST-V10-043）」：断言 InterfaceStyle 八档联合类型、coerceInterfaceStyle 归一化、两处默认偏好、set-interface-style 动作与撤销历史、applyInterfaceStyle 写 html[data-style]、设置抽屉八个 data-style-value 分段、styles.css 里每档的「浅色 + 深色 + 版式」三部分，以及概览的开关/chips/内容与计划分区。",
+        "e2e/workbench.spec.mjs「interface style switches and the overview uses a priority switch plus date chips (TEST-V10-043)」：设置抽屉里八档依次切换并写 html[data-style]、刷新后保持、紧凑行高 < 默认行高、优先级开关 aria-checked 与文案随状态翻转、日期 chips 写回 date 输入框并自动保存、内容区标题高度 ≤48 / 说明 ≤80。",
+        "真实浏览器度量：标题输入 90px→44px、说明改为自适应（field-sizing: content）、概览拆成「内容卡 + 计划卡 + 时间戳页脚」；紧凑风格任务行 40px、默认 50px、纸感 57px。",
+        "2026-11-03 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 127 项、check:dist、Playwright e2e 125 项；视觉基线重采 workspace-* 五张并随 fix 提交（import-center 两张仅时间戳噪声未提交）。"
+      ],
+      "evidence": [
+        "用户反馈：整个界面各功能框呈现方式非常单一，几乎全是「选中 + 下拉框」，即使只有两个取值（优先级）也用下拉；并希望整体排版有更明确的风格、最好能选。",
+        "现状：6 个 <select>（优先级、文件夹、默认优先级、默认截止日期、主题、移动目标/位置）、3 个原生 date input，而分段控件只有 2 处；概览里任务名称是 3 行 textarea（90px）、说明是 5 行 textarea（138px），一屏十几个同样大小的输入框。"
+      ],
+      "resolution": "① 新增 preferences.interfaceStyle（default/paper/compact/minimal/contrast/card/magazine/swiss）与 set-interface-style 动作；新增 src/styles/styles.css 最后加载，覆盖 tokens.css；每档 = 浅色 palette + 深色 palette + 结构性版式规则。② 设置抽屉加「界面风格」分段控件（八档自动换行）。③ 概览控件重做：优先级改 role=switch 开关（一点即切、文字随状态变、配色随风格、Alt+1/2 提示、可撤销 toast）、截止日期加今天/明天/下周/清除 chips、标签带已有标签建议；任务名称改单行大标题 input、说明改无框自适应文本，合成「内容卡」，计划字段收进「计划卡」，时间戳降级为页脚。④ 优先级在每档风格里另有一套视觉语言（见 TEST-V10-046）。",
+      "history": [
+        { "date": "2026-11-03", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户指出控件呈现单一（都是下拉），并提出可做主题风格可选。" },
+        { "date": "2026-11-03", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ea8e91d：八档主题预设 + 设置抽屉风格切换 + 概览控件语汇重做（开关/chips/内容卡计划卡），补 ui 契约与 e2e。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-046",
+      "severity": "P2",
+      "category": "priority-visual-language",
+      "kind": "enhancement",
+      "title": "优先级在每档风格里换「视觉语言」，而不只是换颜色",
+      "status": "fixed",
+      "fix_commit": "ea8e91d",
+      "verified_by": [
+        "tests/ui.test.mjs：逐档断言优先级的表达方式——纸感 `.priority` 衬线 + 虚线下划线、紧凑 18×18 方块、极简 `.priority.high::after { content: \"●\" }` / low `○`、高对比 `content: \"H\"` / `\"L\"` 黑底白字、卡片 `::before` 6px 圆点、杂志衬线斜体、瑞士红方块 H / 空心描边 L。",
+        "e2e/workbench.spec.mjs：八档风格切换用例覆盖到 swiss（html[data-style] 落盘）；「every interface style shows folder hierarchy…」在多档下同时校验几何，间接验证行内优先级块不会撑破布局。",
+        "真实浏览器截图核对：八档风格下同一批任务行的高/低优先级分别呈现为虚线小字、小方块、实心/空心圆、黑底 H/L、圆点胶囊、斜体小字、红方块 H 等，颜色与形状都随风格变化。",
+        "2026-11-03 门禁：npm run verify 全绿（node --test 127 项、Playwright e2e 125 项）。"
+      ],
+      "evidence": [
+        "用户反馈：其它主题下优先级的颜色也应该换风格，否则各档风格之间区分度还是不够。",
+        "现状：八档风格只替换了主色与优先级色相/底色，高/低仍统一是「药丸 + 整行淡底」，视觉语言没有变化。"
+      ],
+      "resolution": "给每档风格定义优先级的形状与排版语言：纸感=衬线小字+虚线下划线+点状侧标；紧凑=18px 小方块+2px 侧条（行底交给斑马纹）；极简=实心●/空心○ 完全不用颜色；高对比=黑底白字 H/L + 饱和整行；卡片=带圆点的胶囊+粗色条；杂志=衬线斜体+细下划线；瑞士=红色实心方块 H / 空心描边方块 L。顺带修掉上一版给 .priority-divider 加 border-top 导致行间出现 44px 短黑线的缺陷。",
+      "history": [
+        { "date": "2026-11-03", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求各主题下优先级也换风格以拉开区分度。" },
+        { "date": "2026-11-03", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ea8e91d：每档风格的优先级形状/排版语言 + 移除分隔条短横线 artifact，补 ui 契约。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-047",
+      "severity": "P2",
+      "category": "folder-hierarchy-cues",
+      "kind": "defect",
+      "title": "所有风格都要能一眼看出父子文件夹 / 条目的归属关系",
+      "status": "fixed",
+      "fix_commit": "ea8e91d",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「every interface style shows folder hierarchy with indentation and a guide line (TEST-V10-047)」：三层文件夹（工作 → 本周评审 → 边带测量）在全部八档风格下逐档校验——子级比父级缩进 ≥10px、孙级继续缩进 ≥10px、同级文件夹（个人）回到父级同一缩进。实测 22–40px/级。",
+        "tests/ui.test.mjs：断言 `:root[data-style] .tree-container.folder-container { margin-left: 18px }`、层级引导线 `::before`、高对比 3px 粗线 / 纸感虚线等分档笔触，以及 ≤560px 窄屏缩进收到 10px。",
+        "真实浏览器截图：纸感（虚线引导线）、瑞士（1px 黑线）、卡片（青绿线 + 卡片逐级右移）下层级清晰可读；窄屏缩进收窄避免标题被挤没。",
+        "2026-11-03 门禁：npm run verify 全绿（node --test 127 项、Playwright e2e 125 项）；视觉基线重采 workspace-overview/standard/tablet/empty/mobile 五张。"
+      ],
+      "evidence": [
+        "用户反馈：所有风格都需要有能让人明显看出来父子文件夹或条目所属关系的东西（例如缩进）。",
+        "现状：默认/紧凑/卡片靠卡片内边距 + 背景层区分层级；纸感/极简/杂志/瑞士把卡片边框与背景清掉后，嵌套文件夹全部左对齐，层级完全看不出来。"
+      ],
+      "resolution": "统一层级提示层：每个非根 `.tree-container.folder-container` 缩进 18px（深度 3/4 级 22px），并用 `::before` 画一条竖向引导线；每档风格换笔触（纸感虚线、极简/瑞士 1px 实线、高对比 3px 粗黑线、杂志双线、卡片/紧凑浅色线）。窄屏 ≤560px 缩进 10px、线宽 1px，避免深层文件夹挤掉标题。任务行随所在文件夹一起缩进，同级文件夹对齐。",
+      "history": [
+        { "date": "2026-11-03", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈扁平化风格下看不出父子文件夹归属，要求所有风格都有缩进等层级提示。" },
+        { "date": "2026-11-03", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ea8e91d：统一层级缩进 + 每档引导线笔触 + 窄屏收窄，新增八档几何 e2e 与 ui 契约。" }
+      ]
     }
   ]
 }
