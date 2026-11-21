@@ -65,9 +65,8 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
     await page.locator("#workspaceSetupImport").click();
     await page.waitForFunction(() => document.documentElement.dataset.appReady === "true" && document.querySelector("#workspaceStorageStatus")?.textContent?.includes("本地目录"));
   }
-  await page.locator("#themeSelect").evaluate((select, value) => {
-    select.value = value;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+  await page.locator("#themeQuickToggle").evaluate((toggle, value) => {
+    if (toggle.getAttribute("aria-checked") !== String(value === "dark")) toggle.click();
   }, theme);
   if (combinedSort) {
     await page.locator('.sort-toggle[data-sort="priority"]').click();

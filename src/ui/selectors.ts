@@ -62,7 +62,8 @@ export interface Elements {
   reauthorizeWorkspaceDirectory: HTMLButtonElement;
   undoAction: HTMLButtonElement;
   redoAction: HTMLButtonElement;
-  themeSelect: HTMLSelectElement;
+  themeToggles: NodeListOf<HTMLButtonElement>;
+  themeSystem: HTMLInputElement;
   // TEST-V10-043：界面风格（版式/密度）分段按钮。
   interfaceStyles: NodeListOf<HTMLButtonElement>;
   taskDetail: HTMLElement;
@@ -250,7 +251,7 @@ export function queryElements(): Elements {
     metricActive: requiredElement("#metricActive"), metricCompleted: requiredElement("#metricCompleted"), metricDiscarded: requiredElement("#metricDiscarded"), metricDue: requiredElement("#metricDue"),
     exportData: requiredElement("#exportData"), importData: requiredElement("#importData"), importHistory: requiredElement("#importHistory"), importFile: requiredElement("#importFile"),
     workspaceStorageStatus: requiredElement("#workspaceStorageStatus"), workspaceStorageIndicator: requiredElement("#workspaceStorageIndicator"), chooseWorkspaceDirectory: requiredElement("#chooseWorkspaceDirectory"), reauthorizeWorkspaceDirectory: requiredElement("#reauthorizeWorkspaceDirectory"),
-    undoAction: requiredElement("#undoAction"), redoAction: requiredElement("#redoAction"), themeSelect: requiredElement("#themeSelect"),
+    undoAction: requiredElement("#undoAction"), redoAction: requiredElement("#redoAction"), themeToggles: document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]"), themeSystem: requiredElement("#themeSystem"),
     taskDetail: requiredElement("#taskDetail"), detailResizer: requiredElement("#detailResizer"), sidebarResizer: requiredElement("#sidebarResizer"), zoomEdgeLeft: requiredElement("#zoomEdgeLeft"), zoomEdgeRight: requiredElement("#zoomEdgeRight"), detailClose: requiredElement("#detailClose"), detailFullscreen: requiredElement("#detailFullscreen"), detailEmpty: requiredElement("#detailEmpty"),
     zoomDaily: requiredElement("#zoomDaily"), zoomHistory: requiredElement("#zoomHistory"), collapseDaily: requiredElement("#collapseDaily"), collapseHistory: requiredElement("#collapseHistory"), historyZoomToc: requiredElement("#historyZoomToc"),
     exportWorklogPdf: requiredElement("#exportWorklogPdf"),

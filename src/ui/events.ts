@@ -22,7 +22,7 @@ import type { DefaultTaskDueDate, InterfaceStyle, Priority, Task, TaskDraft, Tas
 import type { WorkspaceBackend } from "../workspace-backend.js";
 import type { ImportRecoveryPoint, WorkspaceSnapshot } from "../workspace-backend.js";
 import type { Dialogs } from "./dialogs.js";
-import { consumeSuppressedTaskClick } from "./drag-drop.js";
+import { consumeSuppressedFolderClick, consumeSuppressedTaskClick } from "./drag-drop.js";
 import { icon } from "./icons.js";
 import { isLightboxOpen } from "./lightbox.js";
 import { fillFolderSelect, type InlineCreateState, type ViewState } from "./renderer.js";
@@ -519,7 +519,13 @@ export function bindEvents(
     store.dispatch({ type: "set-folder-scope", folderScope: [] });
     announce("已取消全部文件夹选择。");
   });
-  els.themeSelect.addEventListener("change", () => store.dispatch({ type: "set-theme", theme: els.themeSelect.value as ThemeMode }));
+  els.themeToggles.forEach((toggle) => toggle.addEventListener("click", () => {
+    store.dispatch({ type: "set-theme", theme: document.documentElement.dataset.theme === "dark" ? "light" : "dark" });
+  }));
+  els.themeSystem.addEventListener("change", () => {
+    const theme: ThemeMode = els.themeSystem.checked ? "system" : document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    store.dispatch({ type: "set-theme", theme });
+  });
   const saveDefaults = () => {
     store.dispatch({ type: "set-default-task-values", dueDate: els.defaultDueDate.value as DefaultTaskDueDate, priority: els.defaultPriority.value as Priority });
   };
@@ -619,6 +625,7 @@ export function bindEvents(
     const target = event.target as HTMLElement;
     // TEST-V08-011：点击文件夹头部的按钮以外区域（标题、图标、计数、留白）切换展开/折叠。
     const heading = target.closest<HTMLElement>(".tree-group-heading[data-toggle-folder-id]");
+    if (heading?.dataset.toggleFolderId && consumeSuppressedFolderClick(heading.dataset.toggleFolderId)) return;
     if (heading && !target.closest("button, summary, input, select, a")) {
       store.dispatch({ type: "toggle-folder", id: heading.dataset.toggleFolderId ?? "" });
       return;
@@ -739,6 +746,7 @@ export function bindEvents(
     const action = button?.dataset.action;
     const folderId = button?.dataset.folderId;
     if (!action) return;
+    if (folderId && consumeSuppressedFolderClick(folderId)) return;
     if (action === "select-folder" && folderId) {
       const state = store.getState();
       const previousSelection = getSelectedFolderIds(state.folders, state.preferences.folderScope);

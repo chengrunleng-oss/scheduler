@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openSettingsDrawer } from "./sidebar-helpers.mjs";
+import { openSettingsDrawer, setTheme } from "./sidebar-helpers.mjs";
 import { readFile } from "node:fs/promises";
 import JSZip from "jszip";
 
@@ -59,7 +59,7 @@ async function createFolderTask(page, folderName, title, priority = "high") {
 async function persistDefaultState(page) {
   // TEST-V10-028：主题设置现在在覆盖式抽屉里（侧栏只承担设置）。
   await page.locator("#navToggle").click();
-  await page.locator("#themeSelect").selectOption("light");
+  await setTheme(page, "light");
   await page.locator("#sidebarClose").click();
 }
 
@@ -831,7 +831,7 @@ test("priority-aware selection stays distinct and every non-control task region 
   const low = page.getByRole("listitem", { name: /安排一段不被打扰的专注时间/ });
   for (const theme of ["light", "dark"]) {
     await openSettingsDrawer(page);
-    await page.locator("#themeSelect").selectOption(theme);
+    await setTheme(page, theme);
     await high.locator(".task-title-line strong").click();
     const highColor = await high.evaluate((node) => getComputedStyle(node).backgroundColor);
     await low.locator(".priority").click();
@@ -2016,7 +2016,7 @@ test("mermaid flowchart blocks compile to inline SVG with theme-aware palette (T
   expect(diagram.errorNote).toContain("图表语法有误，已保留源码");
 
   // 切到深色主题：编辑器重绘编译稿，图表换成深色调色板。
-  await page.locator("#themeSelect").selectOption("dark");
+  await setTheme(page, "dark");
   await expect.poll(() => page.evaluate(() => {
     const style = document.querySelector("#worklogEditor .markdown-preview .mermaid-diagram svg style")?.textContent ?? "";
     return /#242a2f|#2b3237|#202528/.test(style);
@@ -2455,7 +2455,7 @@ test("markdown document surfaces stay distinct in every theme (TEST-V08-044)", a
     };
   });
   // 浅色主题：文档表面为暖纸白，与整体背景和面板表面都不同；源码窗格用略深的控件表面，记录行是纯白便利贴。
-  await page.locator("#themeSelect").selectOption("light");
+  await setTheme(page, "light");
   const light = await readColors();
   expect(light.doc).toBe("#fdfcf4");
   expect(light.editor).toBe("rgb(253, 252, 244)");
@@ -2467,7 +2467,7 @@ test("markdown document surfaces stay distinct in every theme (TEST-V08-044)", a
   expect(light.row).not.toBe(light.editor);
   expect(light.source).not.toBe(light.editor);
   // 深色主题：文档表面为提亮的冷灰，同样与背景/面板区分；源码窗格更深、记录行是嵌套色。
-  await page.locator("#themeSelect").selectOption("dark");
+  await setTheme(page, "dark");
   const dark = await readColors();
   expect(dark.doc).toBe("#242a2f");
   expect(dark.editor).toBe("rgb(36, 42, 47)");
@@ -2548,7 +2548,7 @@ test("worklog sections render as sticky notes with nested history records (TEST-
     };
   });
   // 浅色：工作记录区块都是暖纸白父便利贴，历史条目是纯白子便利贴（嵌套层次分明）。
-  await page.locator("#themeSelect").selectOption("light");
+  await setTheme(page, "light");
   const light = await read();
   for (const section of [light.daily, light.history]) {
     expect(section.bg).toBe("rgb(253, 252, 244)");
@@ -2560,7 +2560,7 @@ test("worklog sections render as sticky notes with nested history records (TEST-
   // TEST-V10-034：紧凑两行卡片（日期+进度 / 摘要），未选中行不含操作按钮。
   expect(light.collapsedItemHeight).toBeLessThanOrEqual(70);
   // 深色：父便利贴为提亮冷灰，子便利贴为更深的嵌套色。
-  await page.locator("#themeSelect").selectOption("dark");
+  await setTheme(page, "dark");
   const dark = await read();
   for (const section of [dark.daily, dark.history]) {
     expect(section.bg).toBe("rgb(36, 42, 47)");
@@ -3744,7 +3744,7 @@ test("窄桌面用覆盖式抽屉承载设置，文件夹树留在主面板（TE
   await expect(sidebar).toBeInViewport();
   // 等滑入动画结束再量位置/宽度。
   await page.waitForTimeout(300);
-  await expect(page.locator("#themeSelect")).toBeVisible();
+  await expect(page.locator("#themeToggle")).toBeVisible();
   // 这条分支只跟踪 GUI：不含 AI 助手区，这里改用「任务概览」指标代表抽屉里的设置内容可见。
   await expect(page.locator("#metricActive")).toBeVisible();
   await expect(sidebar).toHaveCSS("width", "232px");
@@ -3796,6 +3796,34 @@ test("窄桌面用覆盖式抽屉承载设置，文件夹树留在主面板（TE
   await expect(page.locator("#folderPanel")).not.toBeInViewport();
 });
 
+test("theme switches update immediately, persist, and override system preference with keyboard access", async ({ page }) => {
+  await setTheme(page, "system");
+  await page.emulateMedia({ colorScheme: "dark" });
+  const quick = page.locator("#themeQuickToggle");
+  await expect(quick).toHaveAttribute("aria-checked", "true");
+  await quick.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator("html")).toHaveAttribute("data-theme-preference", "light");
+  await expect(page.locator("#themeToggle")).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator("#themeSystem")).not.toBeChecked();
+  await page.waitForFunction(() => document.documentElement.dataset.workspaceSaveState === "saved");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await quick.focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(quick).toHaveAttribute("aria-checked", "true");
+  await openSettingsDrawer(page);
+  await page.locator("#themeToggle").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await quick.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+});
+
 test("system theme and reduced motion keep the visual hierarchy without animated movement", async ({ browser }) => {
   const context = await browser.newContext({
     colorScheme: "dark",
@@ -3806,7 +3834,7 @@ test("system theme and reduced motion keep the visual hierarchy without animated
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.locator("#themeSelect").selectOption("system");
+  await setTheme(page, "system");
   const values = await page.evaluate(() => {
     const root = getComputedStyle(document.documentElement);
     const row = document.querySelector(".task-item") ?? document.querySelector("main");
@@ -3828,18 +3856,18 @@ test("system theme and reduced motion keep the visual hierarchy without animated
   });
   for (const style of ["default", "paper", "compact", "minimal", "contrast", "card", "magazine", "swiss"]) {
     await page.locator(`[data-style-value="${style}"]`).click();
-    await page.locator("#themeSelect").selectOption("dark");
+    await setTheme(page, "dark");
     const darkPalette = await readPalette();
-    await page.locator("#themeSelect").selectOption("system");
+    await setTheme(page, "system");
     expect(await readPalette()).toEqual(darkPalette);
     await page.emulateMedia({ colorScheme: "light" });
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     const systemLightPalette = await readPalette();
-    await page.locator("#themeSelect").selectOption("light");
+    await setTheme(page, "light");
     expect(await readPalette()).toEqual(systemLightPalette);
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await page.locator("#themeSelect").selectOption("system");
+    await setTheme(page, "system");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     expect(await readPalette()).toEqual(darkPalette);
   }
@@ -3899,7 +3927,7 @@ test("four-level folders retain parent edges, alternating neutral layers, and no
   expect(geometry.documentOverflow).toBeLessThanOrEqual(1);
   expect(geometry.rowOverflow).toBeLessThanOrEqual(1);
 
-  await page.locator("#themeSelect").evaluate((select) => { select.value = "dark"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await setTheme(page, "dark");
   await page.evaluate(() => { document.documentElement.style.zoom = "150%"; });
   await expect.poll(() => page.evaluate((ids) => ids.map((id) => Boolean(document.querySelector(`[data-tree-folder-id="${id}"]`))), folderIds)).toEqual([true, true, true, true]);
   await expect(page.locator('[data-tree-folder-id="depth-4"] .task-item[data-folder-id="depth-4"]')).toBeVisible();
@@ -3910,7 +3938,7 @@ test("four-level folders retain parent edges, alternating neutral layers, and no
 });
 
 test("manual dark theme uses distinct charcoal surfaces with readable contrast", async ({ page }) => {
-  await page.locator("#themeSelect").selectOption("dark");
+  await setTheme(page, "dark");
   const colors = await page.evaluate(() => {
     const root = getComputedStyle(document.documentElement);
     const parse = (value) => {

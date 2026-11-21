@@ -135,9 +135,9 @@ const workspace = createWorkspaceController(els, store, backend, dialogs, persis
 const bindings = bindEvents(els, store, dialogs, workspace, backend, persistState, render, refreshActivity);
 createDailySummaryController(els, store, backend, () => bindings.flushWorkspace(), (taskId, workDate, recordId) => bindings.openTask(taskId, "worklog", workDate, recordId));
 installImageLightbox();
-const dragAndDrop = createDragAndDrop(els.taskList, store, bindings.getViewState, (message) => {
+const dragAndDrop = createDragAndDrop(els.taskList, store, (message) => {
   els.liveRegion.textContent = message;
-});
+}, els.folderTree);
 store.subscribe((state) => {
   void persistState();
   bindings.reconcileResolutionTimers();

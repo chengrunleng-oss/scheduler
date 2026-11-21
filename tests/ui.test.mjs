@@ -106,7 +106,7 @@ test("tree inline creation uses distinct folder and task icon actions", () => {
   assert.doesNotMatch(uiMarkup, /id="taskForm"/);
 });
 
-test("drag and drop uses Pragmatic DnD, explicit handles, auto-scroll, and gated activation", () => {
+test("drag and drop uses Pragmatic DnD, explicit handles, auto-scroll, and writable activation", () => {
   assert.match(dragDrop, /pragmatic-drag-and-drop\/element\/adapter/);
   assert.match(dragDrop, /pragmatic-drag-and-drop-auto-scroll\/element/);
   assert.match(dragDrop, /dragHandle:\s*handle/);
@@ -115,7 +115,7 @@ test("drag and drop uses Pragmatic DnD, explicit handles, auto-scroll, and gated
   assert.match(dragDrop, /autoScrollForElements/);
   assert.match(dragDrop, /setTimeout\([^]*600/s);
   assert.match(dragDrop, /viewMode === "tree_manual"/);
-  assert.match(dragDrop, /\["completed", "discarded"\]/);
+  assert.match(dragDrop, /dataset\.workspaceWritable/);
 });
 
 test("drag preview uses a transient placeholder, FLIP motion, and reduced-motion fallback", () => {
@@ -183,7 +183,7 @@ test("每个文件夹的条目分成待处理 / 已处理 / 不再需要三个�
   assert.match(renderer, /heading\.dataset\.action = "toggle-board-group"/);
   assert.match(renderer, /heading\.dataset\.group = group/);
   assert.match(renderer, /\["completed", "已处理", completed\],\s*\["discarded", "不再需要", discarded\],/);
-  assert.match(renderer, /createTaskNode\(task, state, view, depth, isDragMode\(state, view\), task\.priority\)/);
+  assert.match(renderer, /createTaskNode\(task, state, view, depth, true, task\.priority\)/);
   assert.doesNotMatch(renderer, /createGroupHeading\("已完成"/);
   assert.doesNotMatch(renderer, /handled-heading/);
   // 样式：分组标题 + 已完成/不再需要行保留优先级色条与底色。

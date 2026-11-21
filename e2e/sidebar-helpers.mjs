@@ -10,3 +10,20 @@ export async function closeSettingsDrawer(page) {
   const open = await page.locator("#sidebar").evaluate((element) => element.classList.contains("is-open"));
   if (open) await page.keyboard.press("Escape");
 }
+
+export async function setTheme(page, theme) {
+  const drawerOpen = await page.locator("#sidebar").evaluate((element) => element.classList.contains("is-open"));
+  if (theme === "system") {
+    await openSettingsDrawer(page);
+    await page.locator("#themeSystem").check();
+    if (!drawerOpen) await closeSettingsDrawer(page);
+    return;
+  }
+  const toggle = page.locator(drawerOpen ? "#themeToggle" : "#themeQuickToggle");
+  if (await toggle.getAttribute("aria-checked") !== String(theme === "dark")) await toggle.click();
+  else if (await page.locator("html").getAttribute("data-theme-preference") === "system") {
+    await openSettingsDrawer(page);
+    await page.locator("#themeSystem").uncheck();
+    if (!drawerOpen) await closeSettingsDrawer(page);
+  }
+}

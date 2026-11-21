@@ -10,6 +10,7 @@
         <h2 id="workspaceTitle">全部任务</h2>
       </div>
       <div class="topbar-actions">
+        <button id="themeQuickToggle" class="theme-switch" data-theme-toggle type="button" role="switch" aria-label="深色主题" aria-checked="false" title="切换为深色主题"><span class="theme-switch-track" aria-hidden="true"><span class="theme-switch-thumb"></span></span></button>
         <button class="icon-button" id="undoAction" type="button" title="撤销（Ctrl+Z）" aria-label="撤销"><i data-lucide="undo-2"></i></button>
         <button class="icon-button" id="redoAction" type="button" title="重做（Ctrl+Shift+Z）" aria-label="重做"><i data-lucide="redo-2"></i></button>
         <input id="importFile" class="file-input" type="file" accept="application/zip,application/json,.zip,.json" />

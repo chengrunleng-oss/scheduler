@@ -97,7 +97,7 @@ export function createRenderer(els: Elements): Renderer {
     els.activeFilterSummary.textContent = filters.join(" · ");
     els.newTaskAction.disabled = document.documentElement.dataset.workspaceWritable !== "true";
     els.dailySummaryAction.disabled = document.documentElement.dataset.workspaceWritable !== "true";
-    els.themeSelect.value = state.preferences.theme;
+    els.themeSystem.checked = state.preferences.theme === "system";
     els.interfaceStyles.forEach((item) => {
       const active = item.dataset.styleValue === state.preferences.interfaceStyle;
       item.classList.toggle("active", active);
@@ -127,9 +127,8 @@ export function createRenderer(els: Elements): Renderer {
     els.appShell.classList.toggle("workspace-open", workspaceOpen);
     els.undoAction.disabled = !canUndo;
     els.redoAction.disabled = !canRedo;
-    const dragEnabled = isDragMode(state, view);
-    els.dragHint.textContent = dragEnabled ? "可拖动待办任务和左侧优先级标签" : state.preferences.viewMode !== "tree_manual" ? "关闭排序后可调整手动顺序" : "清除任务筛选后可拖动";
-    els.dragHint.classList.toggle("is-disabled", !dragEnabled);
+    els.dragHint.textContent = state.preferences.viewMode !== "tree_manual" ? "可拖到文件夹；调整行顺序请关闭排序" : "拖动任务或文件夹可移动，拖到同级边缘可排序";
+    els.dragHint.classList.remove("is-disabled");
     const scopeLabel = describeFolderSelection(state);
     els.workspaceTitle.textContent = scopeLabel;
     els.workspaceTitle.title = scopeLabel;
@@ -235,6 +234,7 @@ function renderFolderTree(state: AppState, container: HTMLElement): void {
     const checked = selectionState(new Set([folder.id, ...descendantIds]), selectedIds);
     const count = state.tasks.filter((task) => task.folderId === folder.id || Boolean(task.folderId && descendantIds.has(task.folderId))).length;
     const row = createElement("div", { className: `folder-row${checked === "true" ? " selected" : checked === "mixed" ? " partially-selected" : ""}` });
+    row.dataset.folderDropId = folder.id;
     row.style.setProperty("--depth", String(depth));
     const toggle = iconButton("toggle-navigation-folder", navCollapsed ? "ChevronRight" : "ChevronDown", navCollapsed ? "展开导航文件夹" : "折叠导航文件夹", "folder-toggle");
     toggle.dataset.folderId = folder.id;
@@ -273,6 +273,7 @@ function describeFolderSelection(state: AppState): string {
 
 function createScopeRow(scope: "all" | "root", label: string, count: number, checked: "true" | "false" | "mixed", iconName: IconName): HTMLElement {
   const row = createElement("div", { className: `folder-row root-folder-row${checked === "true" ? " selected" : checked === "mixed" ? " partially-selected" : ""}` });
+  if (scope === "root") row.dataset.folderDropId = "root";
   const button = createElement("button", { className: "folder-name", title: label });
   button.type = "button";
   button.dataset.action = "select-folder";
@@ -311,7 +312,7 @@ function renderTreeView(state: AppState, visibleTasks: Task[], view: ViewState, 
       : includeRootFolders ? visibleTasks.length : direct.length;
     if (!showEmpty && branchCount === 0 && view.inlineCreate?.folderId !== folderId) return;
     const sortableCount = direct.filter((task) => task.status === "active" && !isOverdue(task)).length;
-    const heading = createTreeHeading(state, folder, branchCount, sortableCount, depth, isDragMode(state, view));
+    const heading = createTreeHeading(state, folder, branchCount, sortableCount, depth, true);
     const layer = folder ? Math.max(1, Math.min(4, getFolderDepth(state.folders, folder.id))) : 0;
     const branch = createElement("section", { className: `tree-container tree-depth-${layer}${folder ? " folder-container" : " root-container"}` });
     branch.dataset.treeFolderId = folderId ?? "root";
@@ -454,14 +455,14 @@ function createInlineForm(state: AppState, inline: InlineCreateState): HTMLEleme
 
 function renderDirectTasks(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
   if (view.query) {
-    for (const task of [...tasks].sort(taskComparator(state.preferences.viewMode))) container.append(createTaskNode(task, state, view, depth, false, task.priority));
+    for (const task of [...tasks].sort(taskComparator(state.preferences.viewMode))) container.append(createTaskNode(task, state, view, depth, true, task.priority));
     return;
   }
   // TEST-V10-037：只看「已完成 / 不再需要」时保持平铺列表，但同样保留优先级配色。
   if (state.preferences.activeStatusFilter === "completed" || state.preferences.activeStatusFilter === "discarded") {
     const compare = state.preferences.viewMode === "tree_manual" ? (a: Task, b: Task) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0) : taskComparator(state.preferences.viewMode);
     for (const task of [...tasks].sort(compare)) {
-      container.append(createTaskNode(task, state, view, depth, false, task.priority));
+      container.append(createTaskNode(task, state, view, depth, true, task.priority));
     }
     return;
   }
@@ -492,7 +493,7 @@ function createPriorityDivider(folderId: string | null, draggable: boolean): HTM
 // 否则文件夹标题本身已经足够，多一行标题只是噪音。
 function renderPendingGroup(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
   const today = toISODate();
-  const dragEnabled = isDragMode(state, view);
+  const dragEnabled = true;
   // 撤销窗口内的条目状态已是目标状态，但仍要留在待处理分组里（否则「8 秒内可撤销」的行会消失）。
   const pending = tasks.filter((task) => task.status === "active" || Boolean(task.pendingResolution));
   // 空分组不渲染，避免每个文件夹都挂一条「待处理 0」。
@@ -507,7 +508,7 @@ function renderPendingGroup(state: AppState, tasks: Task[], view: ViewState, fol
   if (!expanded) return;
   if (state.preferences.viewMode !== "tree_manual") {
     for (const task of [...pending].sort(taskComparator(state.preferences.viewMode))) {
-      container.append(createTaskNode(task, state, view, depth, false, task.priority));
+      container.append(createTaskNode(task, state, view, depth, dragEnabled, task.priority));
     }
     return;
   }
@@ -521,7 +522,7 @@ function renderPendingGroup(state: AppState, tasks: Task[], view: ViewState, fol
   const high = [...ordinary.filter((task) => task.priority === "high"), ...waiting.filter((task) => task.priority === "high")].sort(stableTaskOrder);
   const low = [...ordinary.filter((task) => task.priority === "low"), ...waiting.filter((task) => task.priority === "low")].sort(stableTaskOrder);
   for (const task of high) container.append(createTaskNode(task, state, view, depth, dragEnabled, "high"));
-  if (state.preferences.activeStatusFilter !== "all" || ordinary.length || waiting.length) container.append(createPriorityDivider(folderId, dragEnabled));
+  if (state.preferences.activeStatusFilter !== "all" || ordinary.length || waiting.length) container.append(createPriorityDivider(folderId, isDragMode(state, view)));
   for (const task of low) container.append(createTaskNode(task, state, view, depth, dragEnabled, "low"));
 }
 
@@ -545,7 +546,7 @@ function renderHandledSections(state: AppState, tasks: Task[], view: ViewState, 
     const expanded = isBoardGroupExpanded(state.preferences.expandedHandledContainers, containerId, group);
     container.append(createBoardGroupHeading(label, members.length, expanded, containerId, group));
     if (!expanded) continue;
-    for (const task of members) container.append(createTaskNode(task, state, view, depth, isDragMode(state, view), task.priority));
+    for (const task of members) container.append(createTaskNode(task, state, view, depth, true, task.priority));
   }
 }
 
@@ -714,6 +715,11 @@ systemColorScheme.addEventListener("change", () => {
 function applyTheme(theme: ThemeMode): void {
   document.documentElement.dataset.themePreference = theme;
   document.documentElement.dataset.theme = theme === "system" ? (systemColorScheme.matches ? "dark" : "light") : theme;
+  const dark = document.documentElement.dataset.theme === "dark";
+  document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]").forEach((toggle) => {
+    toggle.setAttribute("aria-checked", String(dark));
+    toggle.title = dark ? "切换为浅色主题" : "切换为深色主题";
+  });
 }
 
 function formatDueDate(task: Task): string {

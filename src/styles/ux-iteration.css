@@ -1,4 +1,18 @@
 /* Primary actions stay outside the scrolling task list in every view. */
+.theme-settings { display: grid; gap: 8px; margin-bottom: 14px; }
+.theme-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.theme-switch { display: inline-flex; flex: 0 0 auto; min-width: 48px; min-height: 40px; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); padding: 4px; cursor: pointer; }
+.theme-switch-track { display: block; position: relative; width: 40px; height: 24px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-muted); }
+.theme-switch-thumb { display: block; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--text); }
+.theme-switch[aria-checked="true"] .theme-switch-track { border-color: var(--teal); background: var(--teal); }
+.theme-switch[aria-checked="true"] .theme-switch-thumb { left: 19px; background: var(--on-accent); }
+.theme-switch:hover { background: var(--surface-muted); }
+.theme-switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.folder-name[draggable="true"] { cursor: grab; }
+.folder-name.is-dragging { opacity: 0.35; }
+.folder-row.drop-target { outline: 2px solid var(--focus); outline-offset: -2px; background: var(--teal-soft); }
+.folder-row.drop-before { box-shadow: inset 0 4px 0 var(--teal); }
+.folder-row.drop-after { box-shadow: inset 0 -4px 0 var(--teal); }
 .board { grid-template-areas: "toolbar" "head" "tasks" "empty"; }
 .board-toolbar { grid-area: toolbar; flex-direction: row; align-content: flex-start; }
 .list-head { grid-area: head; }

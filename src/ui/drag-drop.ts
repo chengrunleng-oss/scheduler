@@ -5,13 +5,19 @@ import { addDays, canMoveFolder, isOverdue, toISODate } from "../domain.js";
 import type { AppStore } from "../store.js";
 import type { Folder, Priority, Task } from "../types.js";
 import { icon } from "./icons.js";
-import type { ViewState } from "./renderer.js";
 
 export interface DragAndDropController {
   refresh(): void;
 }
 
 let suppressedTaskClick: { taskId: string; expiresAt: number } | null = null;
+let suppressedFolderClick: { folderId: string; expiresAt: number } | null = null;
+
+export function consumeSuppressedFolderClick(folderId: string): boolean {
+  if (!suppressedFolderClick || suppressedFolderClick.folderId !== folderId || suppressedFolderClick.expiresAt < performance.now()) return false;
+  suppressedFolderClick = null;
+  return true;
+}
 
 export function consumeSuppressedTaskClick(taskId: string): boolean {
   if (!suppressedTaskClick || suppressedTaskClick.taskId !== taskId || suppressedTaskClick.expiresAt < performance.now()) return false;
@@ -28,9 +34,14 @@ function taskDropEdge(clientY: number, rect: DOMRect): "before" | "after" {
 export function createDragAndDrop(
   container: HTMLElement,
   store: AppStore,
-  getViewState: () => ViewState,
   announce: (message: string) => void,
+  navigation: HTMLElement,
 ): DragAndDropController {
+  // 拖放后的尾随 click 需要忽略；用户重新按下鼠标后，应立即恢复正常点击。
+  for (const surface of [container, navigation]) surface.addEventListener("pointerdown", () => {
+    suppressedTaskClick = null;
+    suppressedFolderClick = null;
+  }, { capture: true });
   let cleanup = () => {};
   let dragActive = false;
   let refreshPending = false;
@@ -198,8 +209,9 @@ export function createDragAndDrop(
     if (row?.dataset.id && row !== taskPreview?.row) {
       return { kind: "task-target", targetId: row.dataset.id, edge: taskDropEdge(input.clientY, row.getBoundingClientRect()) };
     }
-    const heading = element.closest<HTMLElement>(".tree-group-heading");
-    if (heading?.dataset.dropFolderId) return { kind: "folder-target", folderId: heading.dataset.dropFolderId };
+    const heading = element.closest<HTMLElement>(".tree-group-heading, .folder-row[data-folder-drop-id]");
+    const folderId = heading?.dataset.dropFolderId ?? heading?.dataset.folderDropId;
+    if (folderId) return { kind: "folder-target", folderId };
     const branch = element.closest<HTMLElement>(".tree-container");
     if (branch?.dataset.treeFolderId) return { kind: "folder-target", folderId: branch.dataset.treeFolderId };
     return null;
@@ -230,7 +242,7 @@ export function createDragAndDrop(
     toggle.replaceChildren(icon(expanded ? "ChevronDown" : "ChevronRight"));
   }
 
-  // TEST-V10-018：整条文件夹可拖，但行内交互控件上不启动拖拽（捕获阶段拦截，先于 Pragmatic DnD 的 pointerdown）。
+  // 记录按下的位置，在原生 dragstart 里阻止操作按钮触发拖动；握柄本身仍可拖。
   function folderDragGuard(heading: HTMLElement): void {
     if (heading.dataset.dragGuardBound) return;
     heading.dataset.dragGuardBound = "true";
@@ -238,7 +250,8 @@ export function createDragAndDrop(
       "pointerdown",
       (event) => {
         const target = event.target as HTMLElement;
-        if (target.closest("button, select, input, textarea, a, summary, label")) event.stopPropagation();
+        const control = target.closest("button, select, input, textarea, a, summary, label");
+        heading.dataset.dragBlocked = String(Boolean(control && !control.classList.contains("folder-drag-handle")));
       },
       { capture: true },
     );
@@ -251,7 +264,9 @@ export function createDragAndDrop(
     const ratio = (input.clientY - rect.top) / rect.height;
     if (rect.height <= 0) return "center";
     const folders = store.getState().folders;
-    const targetFolderId = element.dataset.dropFolderId === "root" ? null : element.dataset.dropFolderId ?? null;
+    const rawFolderId = element.dataset.dropFolderId ?? element.dataset.folderDropId;
+    const targetFolderId = rawFolderId === "root" ? null : rawFolderId ?? null;
+    if (!targetFolderId) return "center";
     const source = folders.find((f) => f.id === sourceFolderId);
     const target = folders.find((f) => f.id === (targetFolderId ?? ""));
     const sameParent = (source?.parentId ?? null) === (target?.parentId ?? null);
@@ -268,10 +283,7 @@ export function createDragAndDrop(
       finishTaskPreview();
       cleanup();
       clearHoverTimers();
-      const state = store.getState();
-      const view = getViewState();
-      const eligible = state.preferences.viewMode === "tree_manual" && !view.query && (!view.quickFilter || view.quickFilter === "all") && !view.tagFilter && !["completed", "discarded"].includes(state.preferences.activeStatusFilter);
-      if (!eligible) return;
+      if (document.documentElement.dataset.workspaceWritable !== "true") return;
 
       const cleanups: Array<() => void> = [];
       for (const row of container.querySelectorAll<HTMLElement>(".task-item.is-draggable")) {
@@ -316,10 +328,37 @@ export function createDragAndDrop(
         cleanups.push(draggable({
           element: heading,
           dragHandle: heading,
+          canDrag: () => heading.dataset.dragBlocked !== "true",
           getInitialData: () => ({ kind: "folder", folderId }),
           onDragStart: () => { dragActive = true; heading.classList.add("is-dragging"); },
-          onDrop: () => heading.classList.remove("is-dragging"),
+          onDrop: () => {
+            heading.classList.remove("is-dragging");
+            suppressedFolderClick = { folderId, expiresAt: performance.now() + 600 };
+          },
         }));
+      }
+
+      for (const name of navigation.querySelectorAll<HTMLElement>('.folder-name[data-folder-id]:not([data-folder-id="all"], [data-folder-id="root"])')) {
+        const folderId = name.dataset.folderId!;
+        cleanups.push(draggable({
+          element: name,
+          dragHandle: name,
+          getInitialData: () => ({ kind: "folder", folderId }),
+          onDragStart: () => { dragActive = true; name.classList.add("is-dragging"); },
+          onDrop: () => {
+            name.classList.remove("is-dragging");
+            suppressedFolderClick = { folderId, expiresAt: performance.now() + 600 };
+          },
+        }));
+      }
+
+      function acceptsTaskTarget(taskId: string, targetId: string): boolean {
+        if (taskId === targetId) return false;
+        const state = store.getState();
+        if (state.preferences.viewMode === "tree_manual") return true;
+        const source = state.tasks.find((task) => task.id === taskId);
+        const target = state.tasks.find((task) => task.id === targetId);
+        return Boolean(source && target && (source.folderId !== target.folderId || source.priority !== target.priority || source.status !== target.status));
       }
 
       for (const row of container.querySelectorAll<HTMLElement>(".task-item.is-draggable")) {
@@ -327,7 +366,7 @@ export function createDragAndDrop(
         if (!targetId) continue;
         cleanups.push(dropTargetForElements({
           element: row,
-          canDrop: ({ source }) => (source.data.kind === "task" && source.data.taskId !== targetId) || source.data.kind === "divider",
+          canDrop: ({ source }) => (source.data.kind === "task" && acceptsTaskTarget(String(source.data.taskId), targetId)) || source.data.kind === "divider",
           getData: ({ input, element }) => {
             return { kind: "task-target", targetId, edge: taskDropEdge(input.clientY, element.getBoundingClientRect()) };
           },
@@ -337,8 +376,10 @@ export function createDragAndDrop(
         }));
       }
 
-      for (const heading of container.querySelectorAll<HTMLElement>(".tree-group-heading")) {
-        const folderId = heading.dataset.dropFolderId === "root" ? null : heading.dataset.dropFolderId ?? null;
+      const folderTargets = [...container.querySelectorAll<HTMLElement>(".tree-group-heading"), ...navigation.querySelectorAll<HTMLElement>(".folder-row[data-folder-drop-id]")];
+      for (const heading of folderTargets) {
+        const rawFolderId = heading.dataset.dropFolderId ?? heading.dataset.folderDropId;
+        const folderId = rawFolderId === "root" ? null : rawFolderId ?? null;
         cleanups.push(dropTargetForElements({
           element: heading,
           canDrop: ({ source }) => {
@@ -353,7 +394,7 @@ export function createDragAndDrop(
             return sourceFolder?.parentId === targetFolder?.parentId || canMoveFolder(folders, src, folderId);
           },
           getData: ({ source, input, element }) => {
-            const edge = folderDropEdge(input, element as HTMLElement, String(source.data.folderId ?? ""));
+            const edge = source.data.kind === "folder" ? folderDropEdge(input, element as HTMLElement, String(source.data.folderId ?? "")) : "center";
             // TEST-V10-018：用落点判定同步显示上/下间隙高亮（getData 同时携带 input+element+source）。
             element.classList.remove("drop-before", "drop-after");
             if (edge === "before") element.classList.add("drop-before");
@@ -363,7 +404,7 @@ export function createDragAndDrop(
           getIsSticky: () => true,
           onDragEnter: () => {
             heading.classList.add("drop-target");
-            if (!folderId) return;
+            if (!folderId || navigation.contains(heading)) return;
             const folder = store.getState().folders.find((item) => item.id === folderId);
             if (!folder?.collapsed || hoverTimers.has(folderId)) return;
             hoverTimers.set(folderId, window.setTimeout(() => {
@@ -398,21 +439,30 @@ export function createDragAndDrop(
 
       cleanups.push(
         autoScrollForElements({ element: container, getAllowedAxis: () => "vertical", getConfiguration: () => ({ maxScrollSpeed: "fast" }) }),
+        autoScrollForElements({ element: navigation.closest<HTMLElement>(".folder-panel") ?? navigation, getAllowedAxis: () => "vertical" }),
         autoScrollWindowForElements({ getAllowedAxis: () => "vertical" }),
         monitorForElements({
           canMonitor: ({ source }) => source.data.kind === "task" || source.data.kind === "divider" || source.data.kind === "folder",
           onDropTargetChange: ({ source, location }) => {
             if (source.data.kind !== "task") return;
-            updateTaskPreview(location.current.dropTargets[0]?.data ?? resolveTargetAtPoint(location.current.input));
+            const target = location.current.dropTargets[0]?.data ?? resolveTargetAtPoint(location.current.input);
+            updateTaskPreview(target?.kind === "task-target" && !acceptsTaskTarget(String(source.data.taskId), String(target.targetId)) ? null : target);
           },
           onDrop: ({ source, location }) => {
             try {
               clearHoverTimers();
-              const target = location.current.dropTargets[0]?.data ?? resolveTargetAtPoint(location.current.input);
+              let target = location.current.dropTargets[0]?.data ?? resolveTargetAtPoint(location.current.input);
+              if (source.data.kind === "task" && target?.kind === "task-target" && !acceptsTaskTarget(String(source.data.taskId), String(target.targetId))) target = null;
               if (source.data.kind === "folder") {
                 const folderId = String(source.data.folderId ?? "");
                 const destination = target && target.kind === "folder-target" ? resolveFolderDestination(store.getState().folders, folderId, target) : null;
                 if (!destination) { collapseTemporaryFolders(null); return; }
+                const state = store.getState();
+                if (state.preferences.viewMode !== "tree_manual" && state.folders.find((folder) => folder.id === folderId)?.parentId === destination.parentId) {
+                  collapseTemporaryFolders(null);
+                  announce("文件夹当前按规则排序，关闭排序后可调整同级顺序。");
+                  return;
+                }
                 store.dispatch({ type: "move-folder", id: folderId, parentId: destination.parentId, targetIndex: destination.targetIndex });
                 collapseTemporaryFolders(destination.parentId);
                 announce("已移动文件夹。");
@@ -439,6 +489,7 @@ export function createDragAndDrop(
                 }
                 // 已处理任务：拖到文件夹=移动(保留状态)；拖到待办(active)任务行=恢复为待办；拖到已处理行=保持不变。
                 if (task && (task.status === "completed" || task.status === "discarded")) {
+                  finishTaskPreview();
                   if (target?.kind === "folder-target") {
                     const folderId = String(target.folderId ?? "root") === "root" ? null : String(target.folderId ?? "");
                     store.dispatch({ type: "move-handled-task", id: taskId, folderId });
@@ -463,6 +514,11 @@ export function createDragAndDrop(
                 const destination = task && target ? resolveTaskDestination(store.getState().tasks, task, target) : null;
                 finishTaskPreview();
                 if (!task || !destination) { collapseTemporaryFolders(null); return; }
+                if (store.getState().preferences.viewMode !== "tree_manual" && task.folderId === destination.folderId && task.priority === destination.priority) {
+                  collapseTemporaryFolders(null);
+                  announce("任务当前按规则排序，关闭排序后可调整行顺序。");
+                  return;
+                }
                 store.dispatch({ type: "move-task", id: task.id, ...destination });
                 collapseTemporaryFolders(destination.folderId);
                 announce(`已移动“${task.title}”。`);

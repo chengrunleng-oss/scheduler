@@ -25,10 +25,11 @@ const [taskBoard, appSidebar, taskWorkspace, appDialogs, rendererTs, mainTs, eve
   readFile(new URL("../src/ui/shortcuts.ts", import.meta.url), "utf8"),
 ]);
 
-test("主题入口移入侧栏「显示」区块，移动端不再隐藏（TEST-V10-005）", () => {
+test("主题开关同时出现在顶栏和显示设置，支持跟随系统（TEST-V10-005）", () => {
   assert.match(appSidebar, /class="sidebar-section display-section"/);
-  assert.match(appSidebar, /id="themeSelect"/);
-  assert.doesNotMatch(taskBoard, /id="themeSelect"/);
+  assert.match(appSidebar, /id="themeToggle"/);
+  assert.match(appSidebar, /id="themeSystem"/);
+  assert.match(taskBoard, /id="themeQuickToggle"/);
   assert.doesNotMatch(responsiveCss, /\.theme-control \{ display: none; \}/);
 });
 

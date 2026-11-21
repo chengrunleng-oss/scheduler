@@ -18,8 +18,9 @@
 
     <details class="sidebar-section display-section" open>
       <summary><span><i data-lucide="settings-2"></i>显示</span></summary>
-      <div class="field-grid display-grid">
-        <label class="field"><span>主题</span><select id="themeSelect" aria-label="主题"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+      <div class="theme-settings">
+        <div class="theme-setting-row"><span>深色主题</span><button id="themeToggle" class="theme-switch" data-theme-toggle type="button" role="switch" aria-label="深色主题" aria-checked="false"><span class="theme-switch-track" aria-hidden="true"><span class="theme-switch-thumb"></span></span></button></div>
+        <label class="field field-inline"><span>跟随系统</span><input id="themeSystem" type="checkbox" aria-label="主题跟随系统" /></label>
       </div>
       <!-- TEST-V10-043：界面风格（版式/密度）可选，与明暗主题正交。 -->
       <div class="field">
