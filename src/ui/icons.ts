@@ -1,4 +1,6 @@
 import {
+  ArrowDownWideNarrow,
+  CalendarArrowDown,
   Ban,
   Bold,
   CalendarClock,
@@ -67,6 +69,8 @@ import {
 } from "lucide";
 
 const ICONS = {
+  ArrowDownWideNarrow,
+  CalendarArrowDown,
   Ban,
   Bold,
   CalendarClock,

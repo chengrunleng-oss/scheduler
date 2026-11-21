@@ -96,8 +96,8 @@ test("search results can move to a hidden folder through navigation without clea
   await expect(task).toHaveAttribute("data-folder-id", "folder-work");
 });
 
-test("sorting and quick filters allow task and folder moves while retaining automatic ordering", async ({ page }) => {
-  await page.locator('.sort-toggle[data-sort="dueDate"]').click();
+test("sorting and quick filters retain task and folder dragging in the current order", async ({ page }) => {
+  await page.locator('.sort-action[data-sort="dueDate"]').click();
   await page.locator('[data-quick-filter="today"]').click();
   const task = page.locator('.task-item[data-id="task-1"]');
   await task.getByRole("button", { name: "拖动任务" }).dragTo(page.locator('#folderTree .folder-row[data-folder-drop-id="folder-personal"]'));
@@ -105,13 +105,13 @@ test("sorting and quick filters allow task and folder moves while retaining auto
   await page.locator('#folderTree .folder-name[data-folder-id="folder-personal"]').dragTo(page.locator('#folderTree .folder-row[data-folder-drop-id="folder-work"]'));
   let state = await savedState(page);
   expect(state.folders.find((folder) => folder.id === "folder-personal").parentId).toBe("folder-work");
-  expect(state.preferences.viewMode).toBe("global_due_date");
+  expect(state.preferences.viewMode).toBeUndefined();
   await expect(page.locator('[data-quick-filter="today"]')).toHaveAttribute("aria-pressed", "true");
   const before = state.tasks.map(({ id, order }) => ({ id, order }));
   await task.getByRole("button", { name: "拖动任务" }).dragTo(page.locator('.tree-group-heading[data-drop-folder-id="folder-personal"]'));
   state = await savedState(page);
   expect(state.tasks.map(({ id, order }) => ({ id, order }))).toEqual(before);
-  await expect(page.locator("#liveRegion")).toContainText("关闭排序");
+  await expect(page.locator("#liveRegion")).not.toContainText("关闭排序");
 });
 
 test("folder grip remains usable under a tag filter and navigation supports sibling edges", async ({ page }) => {

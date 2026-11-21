@@ -128,7 +128,7 @@ export function createDragAndDrop(
     });
   }
 
-  function placePreviewInFolder(folderId: string | null, priority: Priority): void {
+  function placePreviewInFolder(folderId: string | null, _priority: Priority): void {
     if (!taskPreview) return;
     const folderKey = folderId ?? "root";
     const branch = container.querySelector<HTMLElement>(`.tree-container[data-tree-folder-id="${CSS.escape(folderKey)}"]`);
@@ -141,17 +141,12 @@ export function createDragAndDrop(
     const pendingScope = handledIndex < 0 ? children : children.slice(0, handledIndex);
     const peers = pendingScope.filter((child): child is HTMLElement => (
       child instanceof HTMLElement
-      && child.matches(`.task-item.is-draggable[data-priority="${priority}"]`)
+      && child.matches(`.task-item.is-draggable[data-status="active"]`)
       && child !== sourceRow
     ));
     const lastPeer = peers.at(-1);
     if (lastPeer) {
       lastPeer.after(taskPreview.placeholder);
-      return;
-    }
-    const divider = pendingScope.find((child): child is HTMLElement => child instanceof HTMLElement && child.classList.contains("priority-divider"));
-    if (divider) {
-      contents.insertBefore(taskPreview.placeholder, priority === "high" ? divider : divider.nextSibling);
       return;
     }
     if (handledIndex >= 0) {
@@ -307,17 +302,6 @@ export function createDragAndDrop(
         }));
       }
 
-      for (const divider of container.querySelectorAll<HTMLElement>(".priority-divider.is-draggable")) {
-        const folderId = divider.dataset.dividerFolderId === "root" ? null : divider.dataset.dividerFolderId ?? null;
-        cleanups.push(draggable({
-          element: divider,
-          getInitialData: () => ({ kind: "divider", folderId: folderId ?? "root" }),
-          onDragStart: () => { dragActive = true; divider.classList.add("is-dragging"); },
-          onDrop: () => divider.classList.remove("is-dragging"),
-        }));
-      }
-
-      // TEST-V09-007：文件夹拖拽源（专用 GripVertical 手柄）。文件夹落点在下方表头 drop target 上统一注册。
       for (const handle of container.querySelectorAll<HTMLElement>(".folder-drag-handle[data-folder-id]")) {
         const heading = handle.closest<HTMLElement>(".tree-group-heading");
         const rawFolderId = handle.dataset.folderId;
@@ -354,11 +338,7 @@ export function createDragAndDrop(
 
       function acceptsTaskTarget(taskId: string, targetId: string): boolean {
         if (taskId === targetId) return false;
-        const state = store.getState();
-        if (state.preferences.viewMode === "tree_manual") return true;
-        const source = state.tasks.find((task) => task.id === taskId);
-        const target = state.tasks.find((task) => task.id === targetId);
-        return Boolean(source && target && (source.folderId !== target.folderId || source.priority !== target.priority || source.status !== target.status));
+        return true;
       }
 
       for (const row of container.querySelectorAll<HTMLElement>(".task-item.is-draggable")) {
@@ -366,7 +346,7 @@ export function createDragAndDrop(
         if (!targetId) continue;
         cleanups.push(dropTargetForElements({
           element: row,
-          canDrop: ({ source }) => (source.data.kind === "task" && acceptsTaskTarget(String(source.data.taskId), targetId)) || source.data.kind === "divider",
+          canDrop: ({ source }) => (source.data.kind === "task" && acceptsTaskTarget(String(source.data.taskId), targetId)),
           getData: ({ input, element }) => {
             return { kind: "task-target", targetId, edge: taskDropEdge(input.clientY, element.getBoundingClientRect()) };
           },
@@ -442,7 +422,7 @@ export function createDragAndDrop(
         autoScrollForElements({ element: navigation.closest<HTMLElement>(".folder-panel") ?? navigation, getAllowedAxis: () => "vertical" }),
         autoScrollWindowForElements({ getAllowedAxis: () => "vertical" }),
         monitorForElements({
-          canMonitor: ({ source }) => source.data.kind === "task" || source.data.kind === "divider" || source.data.kind === "folder",
+          canMonitor: ({ source }) => source.data.kind === "task" || source.data.kind === "folder",
           onDropTargetChange: ({ source, location }) => {
             if (source.data.kind !== "task") return;
             const target = location.current.dropTargets[0]?.data ?? resolveTargetAtPoint(location.current.input);
@@ -457,12 +437,6 @@ export function createDragAndDrop(
                 const folderId = String(source.data.folderId ?? "");
                 const destination = target && target.kind === "folder-target" ? resolveFolderDestination(store.getState().folders, folderId, target) : null;
                 if (!destination) { collapseTemporaryFolders(null); return; }
-                const state = store.getState();
-                if (state.preferences.viewMode !== "tree_manual" && state.folders.find((folder) => folder.id === folderId)?.parentId === destination.parentId) {
-                  collapseTemporaryFolders(null);
-                  announce("文件夹当前按规则排序，关闭排序后可调整同级顺序。");
-                  return;
-                }
                 store.dispatch({ type: "move-folder", id: folderId, parentId: destination.parentId, targetIndex: destination.targetIndex });
                 collapseTemporaryFolders(destination.parentId);
                 announce("已移动文件夹。");
@@ -502,41 +476,16 @@ export function createDragAndDrop(
                   collapseTemporaryFolders(null);
                   return;
                 }
-                // TEST-V09-006：过期任务——拖到文件夹=移动(保留其在另文件夹的逾期区)；拖到改期横条=改期。
-                if (task && isOverdue(task) && target?.kind === "folder-target") {
-                  const folderId = String(target.folderId ?? "root") === "root" ? null : String(target.folderId ?? "");
-                  store.dispatch({ type: "move-overdue-task", id: taskId, folderId });
-                  finishTaskPreview();
-                  collapseTemporaryFolders(folderId);
-                  announce(`已将“${task.title}”移动。`);
-                  return;
-                }
                 const destination = task && target ? resolveTaskDestination(store.getState().tasks, task, target) : null;
                 finishTaskPreview();
                 if (!task || !destination) { collapseTemporaryFolders(null); return; }
-                if (store.getState().preferences.viewMode !== "tree_manual" && task.folderId === destination.folderId && task.priority === destination.priority) {
-                  collapseTemporaryFolders(null);
-                  announce("任务当前按规则排序，关闭排序后可调整行顺序。");
-                  return;
-                }
                 store.dispatch({ type: "move-task", id: task.id, ...destination });
                 collapseTemporaryFolders(destination.folderId);
                 announce(`已移动“${task.title}”。`);
                 return;
               }
               if (!target) { collapseTemporaryFolders(null); return; }
-              if (source.data.kind === "divider" && target.kind === "task-target") {
-                const rawFolderId = String(source.data.folderId ?? "root");
-                const folderId = rawFolderId === "root" ? null : rawFolderId;
-                const task = store.getState().tasks.find((item) => item.id === String(target.targetId ?? ""));
-                if (!task || task.folderId !== folderId) { collapseTemporaryFolders(null); return; }
-                const ordered = store.getState().tasks.filter((item) => item.status === "active" && !isOverdue(item) && item.folderId === folderId).sort(stableTaskOrder);
-                const targetIndex = ordered.findIndex((item) => item.id === task.id);
-                const highCount = targetIndex + (target.edge === "after" ? 1 : 0);
-                store.dispatch({ type: "move-priority-divider", folderId, highCount });
-                collapseTemporaryFolders(folderId);
-                announce("已调整高、低优先级分界线。");
-              }
+
             } finally {
               rescheduleBar.hidden = true;
               finishTaskPreview();
@@ -559,15 +508,15 @@ function resolveTaskDestination(tasks: Task[], source: Task, target: Record<stri
   if (target.kind === "folder-target") {
     const rawFolderId = String(target.folderId ?? "root");
     const folderId = rawFolderId === "root" ? null : rawFolderId;
-    const targetIndex = tasks.filter((task) => task.id !== source.id && task.status === "active" && !isOverdue(task) && task.folderId === folderId && task.priority === source.priority).length;
+    const targetIndex = tasks.filter((task) => task.id !== source.id && task.status === "active" && !task.pendingResolution && task.folderId === folderId).length;
     return { folderId, priority: source.priority, targetIndex };
   }
   if (target.kind !== "task-target") return null;
   const targetTask = tasks.find((task) => task.id === String(target.targetId ?? ""));
-  if (!targetTask || targetTask.id === source.id || targetTask.status !== "active" || isOverdue(targetTask)) return null;
-  const peers = tasks.filter((task) => task.id !== source.id && task.status === "active" && !isOverdue(task) && task.folderId === targetTask.folderId && task.priority === targetTask.priority).sort(stableTaskOrder);
+  if (!targetTask || targetTask.id === source.id || targetTask.status !== "active" || targetTask.pendingResolution) return null;
+  const peers = tasks.filter((task) => task.id !== source.id && task.status === "active" && !task.pendingResolution && task.folderId === targetTask.folderId).sort(stableTaskOrder);
   const index = peers.findIndex((task) => task.id === targetTask.id);
-  return { folderId: targetTask.folderId, priority: targetTask.priority, targetIndex: Math.max(0, index + (target.edge === "after" ? 1 : 0)) };
+  return { folderId: targetTask.folderId, priority: source.priority, targetIndex: Math.max(0, index + (target.edge === "after" ? 1 : 0)) };
 }
 
 function stableTaskOrder(a: Task, b: Task): number {

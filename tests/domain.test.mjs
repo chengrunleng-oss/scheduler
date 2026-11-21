@@ -52,7 +52,7 @@ test("schema v3 migrates to v5, removes medium priority, and maps views", () => 
   const state = hydrateState(v3, now);
 
   assert.equal(state.schemaVersion, 5);
-  assert.equal(state.preferences.viewMode, "global_priority");
+  assert.equal(state.preferences.viewMode, undefined);
   assert.equal(state.preferences.defaultTaskPriority, "low");
   assert.ok(state.tasks.every((task) => task.priority === "high" || task.priority === "low"));
   assert.ok(state.tasks.every((task) => task.pendingResolution === null && Array.isArray(task.rescheduleHistory)));
@@ -362,7 +362,7 @@ test("task scope filtering selects exact folders, explicitly includes root tasks
   assert.deepEqual(selectVisibleTasks(state, "找不到"), []);
 });
 
-test("sort options round-trip all combinations and preserve new modes through backup hydration", () => {
+test("legacy sort options remain readable and are materialized once during hydration", () => {
   for (const mode of ["tree_manual", "global_priority", "global_due_date", "priority_then_due_date", "due_date_then_priority"]) {
     assert.equal(getTaskSortMode(getTaskSortOptions(mode)), mode);
   }
@@ -371,7 +371,8 @@ test("sort options round-trip all combinations and preserve new modes through ba
   const state = createDefaultState(now);
   state.preferences.viewMode = "due_date_then_priority";
   assert.equal(validateBackupPayload(state).valid, true);
-  assert.equal(hydrateState(state, now).preferences.viewMode, "due_date_then_priority");
+  assert.equal(hydrateState(state, now).preferences.viewMode, undefined);
+  assert.deepEqual(hydrateState(hydrateState(state, now), now), hydrateState(state, now));
 });
 
 test("task sorting uses only enabled criteria and honors priority/date precedence", () => {

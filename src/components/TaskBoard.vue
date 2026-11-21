@@ -61,11 +61,10 @@
           <button id="dailySummaryAction" class="button ghost compact-button" type="button" title="查看跨任务的每日工作记录"><i data-lucide="notebook-tabs"></i><span>每日汇总</span></button>
         </div>
         <div class="task-sort-controls" role="group" aria-label="任务排序">
-          <div class="segmented sort-toggles">
-            <button class="segment sort-toggle" data-sort="priority" type="button" title="各目录内按优先级排列；文件夹按所选分支内待办的最高优先级排列" aria-pressed="false">优先级排序</button>
-            <button class="segment sort-toggle" data-sort="dueDate" type="button" title="各目录内按截止日期排列；文件夹按所选分支内待办的最早截止日期排列" aria-pressed="false">日期排序</button>
+          <div class="sort-actions">
+            <button class="button sort-action" data-sort="priority" type="button" title="各目录内按优先级排列；文件夹按所选分支内待办的最高优先级排列；相同项保留当前顺序"><i data-lucide="arrow-down-wide-narrow"></i>优先级排序</button>
+            <button class="button sort-action" data-sort="dueDate" type="button" title="各目录内按截止日期排列；文件夹按所选分支内待办的最早截止日期排列；相同项保留当前顺序"><i data-lucide="calendar-arrow-down"></i>日期排序</button>
           </div>
-          <label id="sortPrecedenceWrap" class="sort-precedence" hidden><span class="sr-only">组合排序顺序</span><select id="sortPrecedence" aria-label="组合排序顺序"><option value="priority">优先级优先</option><option value="dueDate">日期优先</option></select></label>
         </div>
         <!-- TEST-V10-042：状态筛选并入同一行，窄屏由 CSS 折行，省掉一整行工具条。 -->
         <div class="segmented status-segments" role="group" aria-label="任务状态筛选">
@@ -74,7 +73,7 @@
           <button class="segment status-segment" data-filter="completed" type="button">已完成</button>
           <button class="segment status-segment" data-filter="discarded" type="button">不再需要</button>
         </div>
-        <p id="dragHint" class="mode-hint">关闭排序时可拖动待办任务和优先级分界线</p>
+        <p id="dragHint" class="mode-hint">点击排序整理当前顺序，也可随时拖动调整</p>
         <div id="activeFilters" class="active-filters" role="group" aria-label="当前筛选" hidden><span id="activeTagFilter" class="filter-chip" hidden></span><span id="activeFilterSummary" class="filter-summary"></span><button id="clearTaskFilters" class="button text-button" type="button">清除筛选</button></div>
       </div>
       <div class="list-head" aria-hidden="true"><span>任务</span><span>优先级</span><span>截止日期</span><span>操作</span></div>

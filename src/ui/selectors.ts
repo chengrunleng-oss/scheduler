@@ -45,9 +45,7 @@ export interface Elements {
   dragHint: HTMLElement;
   searchInput: HTMLInputElement;
   statusFilters: NodeListOf<HTMLButtonElement>;
-  sortToggles: NodeListOf<HTMLButtonElement>;
-  sortPrecedence: HTMLSelectElement;
-  sortPrecedenceWrap: HTMLElement;
+  sortActions: NodeListOf<HTMLButtonElement>;
   metricActive: HTMLElement;
   metricCompleted: HTMLElement;
   metricDiscarded: HTMLElement;
@@ -246,7 +244,7 @@ export function queryElements(): Elements {
     workspaceWelcome: requiredElement("#workspaceWelcome"), createWorkspaceDirectory: requiredElement("#createWorkspaceDirectory"), openWorkspaceDirectory: requiredElement("#openWorkspaceDirectory"),
     dailySummaryAction: requiredElement("#dailySummaryAction"), dailySummaryDialog: requiredElement("#dailySummaryDialog"), dailySummaryDate: requiredElement("#dailySummaryDate"), dailySummaryContent: requiredElement("#dailySummaryContent"), dailySummaryClose: requiredElement("#dailySummaryClose"), dailySummaryCopy: requiredElement("#dailySummaryCopy"), dailySummaryRetry: requiredElement("#dailySummaryRetry"),
     taskList: requiredElement("#taskList"), emptyState: requiredElement("#emptyState"), emptyStateTitle: requiredElement("#emptyStateTitle"), emptyStateText: requiredElement("#emptyStateText"), emptyStateAction: requiredElement("#emptyStateAction"), dataMenu: requiredElement("#dataMenu"), shortcutHelp: requiredElement("#shortcutHelp"), shortcutDialog: requiredElement("#shortcutDialog"), shortcutList: requiredElement("#shortcutList"), dragHint: requiredElement("#dragHint"), searchInput: requiredElement("#searchInput"),
-    statusFilters: document.querySelectorAll(".status-segment"), sortToggles: document.querySelectorAll(".sort-toggle"), sortPrecedence: requiredElement("#sortPrecedence"), sortPrecedenceWrap: requiredElement("#sortPrecedenceWrap"),
+    statusFilters: document.querySelectorAll(".status-segment"), sortActions: document.querySelectorAll(".sort-action"),
     interfaceStyles: document.querySelectorAll(".interface-style-segment"),
     metricActive: requiredElement("#metricActive"), metricCompleted: requiredElement("#metricCompleted"), metricDiscarded: requiredElement("#metricDiscarded"), metricDue: requiredElement("#metricDue"),
     exportData: requiredElement("#exportData"), importData: requiredElement("#importData"), importHistory: requiredElement("#importHistory"), importFile: requiredElement("#importFile"),

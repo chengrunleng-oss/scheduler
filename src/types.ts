@@ -16,6 +16,7 @@ export type InterfaceStyle =
   | "card"
   | "magazine"
   | "swiss";
+/** Read-only compatibility for importing older workspaces. New state stores only order. */
 export type ViewMode = "tree_manual" | "global_priority" | "global_due_date" | "priority_then_due_date" | "due_date_then_priority";
 export interface TaskSortOptions {
   priority: boolean;
@@ -102,7 +103,6 @@ export interface Preferences {
   activeStatusFilter: TaskFilter;
   theme: ThemeMode;
   interfaceStyle: InterfaceStyle;
-  viewMode: ViewMode;
   folderScope: FolderScope;
   defaultTaskDueDate: DefaultTaskDueDate;
   defaultTaskPriority: Priority;
@@ -161,19 +161,17 @@ export type StateAction =
   | { type: "set-task-description"; id: string; descriptionMarkdown: string; now?: number }
   | { type: "move-task"; id: string; folderId: string | null; targetIndex: number; priority: Priority; now?: number }
   | { type: "set-task-priority"; id: string; priority: Priority; now?: number }
-  | { type: "move-priority-divider"; folderId: string | null; highCount: number; now?: number }
   | { type: "start-task-resolution"; id: string; targetStatus: ResolvedStatus; executeAt?: number; now?: number }
   | { type: "cancel-task-resolution"; id: string; now?: number }
   | { type: "finalize-task-resolution"; id: string; now?: number }
   | { type: "finalize-expired-resolutions"; now?: number }
   | { type: "restore-task"; id: string; now?: number }
   | { type: "reschedule-task"; id: string; dueDate: string; reason?: string; source: RescheduleSource; now?: number }
-  | { type: "apply-suggested-order"; folderId: string | null; now?: number }
   | { type: "delete-task"; id: string }
   | { type: "set-status-filter"; filter: TaskFilter }
   | { type: "set-theme"; theme: ThemeMode }
   | { type: "set-interface-style"; interfaceStyle: InterfaceStyle }
-  | { type: "set-view-mode"; viewMode: ViewMode }
+  | { type: "sort-current-order"; criterion: "priority" | "dueDate"; taskIds?: string[]; now?: number }
   | { type: "set-folder-scope"; folderScope: FolderScope }
   | { type: "set-default-task-values"; dueDate: DefaultTaskDueDate; priority: Priority }
   | { type: "set-recent-worklog-days"; days: number }

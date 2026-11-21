@@ -79,6 +79,7 @@ async function waitForWorkspaceTask(page, title) {
 }
 
 async function dragWithHover(page, source, hoverTarget, dropTarget = hoverTarget, hoverMs = 700) {
+  await page.waitForFunction(() => !document.getAnimations().some((animation) => animation.effect?.getTiming().duration === 380));
   const sourceBox = await source.boundingBox();
   const hoverBox = await hoverTarget.boundingBox();
   expect(sourceBox).not.toBeNull();
@@ -93,18 +94,16 @@ async function dragWithHover(page, source, hoverTarget, dropTarget = hoverTarget
   await page.mouse.up();
 }
 
-test("task ordering exposes independent priority and date switches", async ({ page }) => {
+test("task ordering exposes stable priority and date actions", async ({ page }) => {
   await expect(page.locator("#defaultPriority option")).toHaveCount(2);
   await expect(page.locator('option[value="medium"]')).toHaveCount(0);
   await expect(page.locator("#sortMode")).toHaveCount(0);
   await expect(page.locator(".view-segment")).toHaveCount(0);
-  await expect(page.locator(".sort-toggle")).toHaveCount(2);
-  await expect(page.locator("#sortPrecedence")).toBeHidden();
-  await page.locator('.sort-toggle[data-sort="priority"]').click();
-  await page.locator('.sort-toggle[data-sort="dueDate"]').click();
-  await expect(page.locator('.sort-toggle[data-sort="priority"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator('.sort-toggle[data-sort="dueDate"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#sortPrecedence")).toBeVisible();
+  await expect(page.locator(".sort-action")).toHaveCount(2);
+  await expect(page.locator("#sortPrecedence")).toHaveCount(0);
+  await page.locator('.sort-action[data-sort="dueDate"]').click();
+  await page.locator('.sort-action[data-sort="priority"]').click();
+  await expect(page.locator('.sort-action[aria-pressed]')).toHaveCount(0);
 });
 
 test("folder headings create tasks and child folders inline", async ({ page }) => {
@@ -116,7 +115,7 @@ test("folder headings create tasks and child folders inline", async ({ page }) =
   await taskForm.locator('select[name="priority"]').selectOption("low");
   await taskForm.locator('input[name="title"]').press("Enter");
   await expect(page.getByRole("listitem", { name: /行内创建任务/ })).toBeVisible();
-  await expect(workHeading.getByRole("button", { name: "建议按截止日期整理" })).toBeVisible();
+  await expect(page.locator('.sort-action[data-sort="dueDate"]')).toBeVisible();
 
   await workHeading.getByRole("button", { name: "新建子文件夹" }).click();
   const folderForm = page.locator('form.inline-create[data-inline-kind="folder"]');
@@ -317,7 +316,7 @@ test("folder tasks split into three collapsible groups and handled rows keep pri
       const row = [...document.querySelectorAll(".task-item")].find((node) => node.querySelector("strong")?.textContent === title);
       if (!row) return null;
       const style = getComputedStyle(row);
-      return { border: style.borderLeftColor, background: style.backgroundColor, classes: [...row.classList].filter((name) => name.startsWith("priority-band")).join(" ") };
+      return { border: style.borderLeftColor, background: style.backgroundColor, marker: getComputedStyle(row.querySelector(".priority")).color, classes: [...row.classList].filter((name) => name.startsWith("priority-band")).join(" ") };
     };
     const root = getComputedStyle(document.documentElement);
     return {
@@ -347,11 +346,11 @@ test("folder tasks split into three collapsible groups and handled rows keep pri
   expect(colors.high.dropped.classes).toContain("priority-band-high");
   expect(colors.high.done.border).toBe(colors.high.row.border);
   expect(colors.high.dropped.border).toBe(colors.high.row.border);
-  expect(colors.high.done.border).toBe(toRgb(colors.tokens.highLine));
-  expect(colors.high.done.border).not.toBe(toRgb(colors.tokens.completed));
-  expect(colors.low.done.border).toBe(toRgb(colors.tokens.lowLine));
-  expect(colors.low.dropped.border).toBe(toRgb(colors.tokens.lowLine));
-  expect(colors.low.dropped.border).not.toBe(toRgb(colors.tokens.discarded));
+  expect(colors.high.done.marker).toBe(colors.high.row.marker);
+  expect(colors.high.dropped.marker).toBe(colors.high.row.marker);
+  expect(colors.low.done.marker).toBe(colors.low.dropped.marker);
+  expect(colors.high.done.marker).not.toBe(colors.low.done.marker);
+  expect(colors.high.done.background).toBe(colors.low.done.background);
 
   // 折叠待处理只收起待办行，已处理 / 不再需要保持展开；折叠状态刷新后保留。
   await pending.click();
@@ -517,7 +516,7 @@ test("pending heading only renders when it adds information and handled groups s
   await expect(page.getByRole("listitem", { name: /仅待办-高/ })).toBeVisible();
   await expect(page.getByRole("listitem", { name: /仅待办-低/ })).toBeVisible();
 
-  // 混合文件夹：三个分组标题并列；已处理 / 不再需要内部按优先级分区（高在前），同优先级内按时间倒序。
+  // 混合文件夹：三个分组标题并列；已处理 / 不再需要内部保留当前顺序。
   await expect(page.locator('.board-group-heading[data-container-id="folder-mixed"]')).toHaveCount(3);
   const order = await page.evaluate(() => {
     const branch = document.querySelector('.tree-container[data-tree-folder-id="folder-mixed"]');
@@ -528,8 +527,8 @@ test("pending heading only renders when it adds information and handled groups s
   });
   const completedTitles = order.filter((row) => row.title.includes("已完成")).map((row) => row.title);
   const discardedTitles = order.filter((row) => row.title.includes("弃用")).map((row) => row.title);
-  expect(completedTitles).toEqual(["混合-已完成高较旧", "混合-已完成低较新"]);
-  expect(discardedTitles).toEqual(["混合-弃用高较旧", "混合-弃用低较新"]);
+  expect(completedTitles).toEqual(["混合-已完成低较新", "混合-已完成高较旧"]);
+  expect(discardedTitles).toEqual(["混合-弃用低较新", "混合-弃用高较旧"]);
 
   // 折叠待处理：标题必须重新出现（否则没有展开入口）。
   await page.locator('.board-group-heading[data-container-id="folder-mixed"][data-group="pending"]').click();
@@ -594,7 +593,7 @@ test("active filter keeps independent pending tasks in place until each timer re
   await expect(page.getByRole("listitem", { name: new RegExp(secondTitle) })).toBeVisible();
 });
 
-test("overdue task is isolated, rescheduled to the future, and records a timeline", async ({ page }) => {
+test("overdue task retains free ordering, can be rescheduled, and records a timeline", async ({ page }) => {
   const today = new Date();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   const past = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, "0")}-${String(yesterday.getDate()).padStart(2, "0")}`;
@@ -609,11 +608,11 @@ test("overdue task is isolated, rescheduled to the future, and records a timelin
 
   await overdue.getByRole("button", { name: "更多任务操作" }).click();
   const moreDialog = page.locator("#moveDialog");
-  await expect(moreDialog.locator("#moveRestriction")).toBeVisible();
+  await expect(moreDialog.locator("#moveRestriction")).toBeHidden();
   await expect(moreDialog.getByLabel("目标文件夹")).toBeEnabled();
   await expect(moreDialog.getByLabel("优先级")).toBeEnabled();
-  await expect(moreDialog.locator("#movePrevious")).toBeDisabled();
-  await expect(moreDialog.locator("#moveNext")).toBeDisabled();
+  await expect(moreDialog.locator("#movePrevious")).toBeEnabled();
+  await expect(moreDialog.locator("#moveNext")).toBeEnabled();
   await expect(moreDialog.getByRole("button", { name: "删除任务" })).toBeVisible();
   await expect(moreDialog.locator("#moveSubmit")).toBeEnabled();
   await moreDialog.getByLabel("目标文件夹").selectOption("folder-personal");
@@ -773,56 +772,33 @@ test("invalid drop restores preview immediately and reduced motion skips FLIP an
   await expect(highPriorityTitles).toHaveText(orderBefore);
 });
 
-test("priority divider changes crossed priorities atomically and persists", async ({ page }) => {
-  const low = await createFolderTask(page, "工作", "分界线低优先级", "low");
+test("cross-priority drag preserves priority and persists as the current order", async ({ page }) => {
+  const low = await createFolderTask(page, "工作", "自由排序低优先级", "low");
+  const high = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   await waitForWorkspaceSave(page);
-  await page.reload();
-  const divider = page.locator('[data-divider-folder-id="folder-work"]');
-  await divider.dragTo(low);
-  await expect(low).toHaveAttribute("data-priority", "high");
-  await waitForWorkspaceSave(page);
-  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks.find((task) => task.title === "分界线低优先级")?.priority)).toBe("high");
-  await page.getByRole("button", { name: "撤销" }).click();
+  await page.locator('.sort-action[data-sort="priority"]').click();
+  await low.getByRole("button", { name: "拖动任务" }).dragTo(high, { targetPosition: { x: 180, y: 3 } });
   await expect(low).toHaveAttribute("data-priority", "low");
-  await waitForWorkspaceSave(page);
-  await page.getByRole("button", { name: "重做" }).click();
-  await expect(low).toHaveAttribute("data-priority", "high");
-  await waitForWorkspaceSave(page);
-  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks.find((task) => task.title === "分界线低优先级")?.priority)).toBe("high");
-  for (let cycle = 0; cycle < 3; cycle += 1) {
-    await page.getByRole("button", { name: "撤销" }).click();
-    await expect(low).toHaveAttribute("data-priority", "low");
-    await page.getByRole("button", { name: "重做" }).click();
-    await expect(low).toHaveAttribute("data-priority", "high");
-  }
+  const titles = page.locator('.task-item[data-folder-id="folder-work"] strong');
+  await expect(titles).toHaveText(["自由排序低优先级", primaryTask]);
   await waitForWorkspaceSave(page);
   await page.reload();
-  await expect(low).toHaveAttribute("data-priority", "high");
+  await expect(titles).toHaveText(["自由排序低优先级", primaryTask]);
 });
 
-test("priority groups use two compact full-row fills and a keyboard-adjustable left label", async ({ page }) => {
-  const low = await createFolderTask(page, "工作", "冷色低优先级", "low");
-  await waitForWorkspaceSave(page);
-  await page.reload();
+test("clean rows use priority markers and keyboard priority edits retain position", async ({ page }) => {
+  const low = await createFolderTask(page, "工作", "普通优先级标记", "low");
   const high = page.getByRole("listitem", { name: new RegExp(primaryTask) });
-  const divider = page.locator('[data-divider-folder-id="folder-work"]');
-  await expect(page.locator(".priority-heading")).toHaveCount(0);
-  await expect(high).toHaveClass(/priority-band-high/);
-  await expect(low).toHaveClass(/priority-band-low/);
+  await expect(page.locator('.priority-divider')).toHaveCount(0);
   const colors = await Promise.all([high, low].map((row) => row.evaluate((node) => getComputedStyle(node).backgroundColor)));
-  const surface = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--surface").trim());
-  expect(colors[0]).not.toBe(colors[1]);
-  expect(colors[0]).not.toBe(surface);
-  expect(colors[1]).not.toBe(surface);
-  const geometry = await Promise.all([high, divider, low].map((item) => item.boundingBox()));
-  expect(geometry.every(Boolean)).toBe(true);
-  expect(geometry[1].width).toBeGreaterThanOrEqual(40);
-  expect(geometry[1].height).toBeGreaterThanOrEqual(40);
-  expect(geometry[2].y - (geometry[0].y + geometry[0].height)).toBeLessThan(20);
-  await divider.focus();
-  await page.keyboard.press("ArrowDown");
+  expect(colors[0]).toBe(colors[1]);
+  const marks = await Promise.all([high, low].map((row) => row.locator('.priority').evaluate((node) => getComputedStyle(node).color)));
+  expect(marks[0]).not.toBe(marks[1]);
+  await low.focus();
+  await page.keyboard.press("Alt+1");
   await expect(low).toHaveAttribute("data-priority", "high");
-  await page.getByRole("button", { name: "撤销" }).click();
+  await expect(page.locator('.task-item[data-folder-id="folder-work"] strong')).toHaveText([primaryTask, "普通优先级标记"]);
+  await page.locator("#undoAction").click();
   await expect(low).toHaveAttribute("data-priority", "low");
 });
 
@@ -836,7 +812,7 @@ test("priority-aware selection stays distinct and every non-control task region 
     const highColor = await high.evaluate((node) => getComputedStyle(node).backgroundColor);
     await low.locator(".priority").click();
     const lowColor = await low.evaluate((node) => getComputedStyle(node).backgroundColor);
-    expect(highColor).not.toBe(lowColor);
+    expect(highColor).toBe(lowColor);
     await expect(low).toHaveAttribute("aria-current", "true");
   }
 
@@ -849,15 +825,8 @@ test("priority-aware selection stays distinct and every non-control task region 
   await expect(high).toHaveAttribute("aria-current", "true");
 });
 
-test("priority threshold, folder headings, and workspace resizer use discoverable quiet styling", async ({ page }) => {
-  const divider = page.locator('[data-divider-folder-id="folder-work"]');
-  await expect(divider).toHaveAttribute("title", "拖动调整优先级分界");
-  await expect(divider).toHaveText("");
-  await expect(divider.locator(".priority-threshold-high")).toHaveCount(1);
-  await expect(divider.locator(".priority-threshold-low")).toHaveCount(1);
-  const threshold = await divider.locator(".priority-threshold").boundingBox();
-  expect(Math.round(threshold.width)).toBe(28);
-  expect(Math.round(threshold.height)).toBe(32);
+test("folder headings and workspace resizer use discoverable quiet styling", async ({ page }) => {
+  await expect(page.locator('.priority-divider')).toHaveCount(0);
   const folderBorders = await page.locator(".tree-group-heading").evaluateAll((headings) => headings.map((heading) => getComputedStyle(heading).borderBottomStyle));
   expect(folderBorders.every((style) => style === "none")).toBe(true);
 
@@ -901,13 +870,13 @@ test("clicking the folder heading body toggles collapse while inner action butto
     if (filter === "query") await page.locator("#searchInput").fill(primaryTask);
     if (filter === "date") await page.getByRole("button", { name: "今天与逾期", exact: true }).click();
     if (filter === "tag") await workContents.getByRole("button", { name: "筛选标签 重点", exact: true }).click();
-    if (filter === "sort") await page.locator('.sort-toggle[data-sort="priority"]').click();
+    if (filter === "sort") await page.locator('.sort-action[data-sort="priority"]').click();
     await expect(workContents.locator(".task-item").first()).toBeVisible();
     await workHeading.getByRole("button", { name: "折叠文件夹", exact: true }).click();
     await expect(workContents).toBeHidden();
     await workHeading.locator("strong").click();
     await expect(workContents.locator(".task-item").first()).toBeVisible();
-    if (filter === "sort") await page.locator('.sort-toggle[data-sort="priority"]').click();
+    if (filter === "sort") await page.locator('.sort-action[data-sort="priority"]').click();
     else await page.locator("#clearTaskFilters").click();
   }
   // 头部内的操作按钮保持独立行为，不会触发折叠
@@ -944,7 +913,7 @@ test("opening a task preserves wide column headers and hides them for a narrow t
 });
 
 test("sorted task search keeps the folder hierarchy", async ({ page }) => {
-  await page.locator('.sort-toggle[data-sort="priority"]').click();
+  await page.locator('.sort-action[data-sort="priority"]').click();
   await page.locator("#searchInput").fill("重点");
   const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
   await expect(row).toBeVisible();
@@ -952,7 +921,7 @@ test("sorted task search keeps the folder hierarchy", async ({ page }) => {
   await expect(page.locator('[data-drop-folder-id="folder-work"]')).toBeVisible();
   await page.locator("#clearTaskFilters").click();
   await expect(page.locator("#searchInput")).toHaveValue("");
-  await expect(page.locator('.sort-toggle[data-sort="priority"]')).toHaveAttribute("aria-pressed", "true");
+  expect(await page.locator('.sort-action[data-sort="priority"]').getAttribute("aria-pressed")).toBeNull();
   await row.locator(".task-main").click();
   await expect(page.locator("#detailForm")).toBeVisible();
 });
@@ -2460,7 +2429,7 @@ test("markdown document surfaces stay distinct in every theme (TEST-V08-044)", a
   expect(light.doc).toBe("#fdfcf4");
   expect(light.editor).toBe("rgb(253, 252, 244)");
   expect(light.preview).toBe("rgb(253, 252, 244)");
-  expect(light.source).toBe("rgb(244, 247, 247)");
+  expect(light.source).toBe("rgb(245, 247, 248)");
   expect(light.row).toBe("rgb(255, 255, 255)");
   expect(light.doc).not.toBe(light.bg);
   expect(light.doc).not.toBe(light.surface);
@@ -3426,7 +3395,7 @@ test("task row right-hand columns stay content-tight and the gutter scales with 
   const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
   const title = "右侧列宽收敛与弹性列间距";
   await createRootTask(page, title, { dueDate: future });
-  await page.locator('.sort-toggle[data-sort="priority"]').click();
+  await page.locator('.sort-action[data-sort="priority"]').click();
   const row = page.getByRole("listitem", { name: new RegExp(title) });
   await expect(row).toBeVisible();
 
@@ -3874,7 +3843,7 @@ test("system theme and reduced motion keep the visual hierarchy without animated
   await context.close();
 });
 
-test("four-level folders retain parent edges, alternating neutral layers, and no overflow", async ({ page }) => {
+test("four-level folders retain guide lines, neutral rows, and no overflow", async ({ page }) => {
   await persistDefaultState(page);
   await page.evaluate(async () => {
     const state = (await globalThis.__workspaceBackendForTests.loadWorkspace()).state;
@@ -3914,14 +3883,14 @@ test("four-level folders retain parent edges, alternating neutral layers, and no
     return { layers, documentOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, rowOverflow: row.scrollWidth - row.clientWidth };
   });
   let geometry = await inspectLayers();
-  expect(new Set(geometry.layers.map((layer) => layer.background)).size).toBe(2);
+  expect(new Set(geometry.layers.map((layer) => layer.background)).size).toBe(1);
   geometry.layers.forEach((layer, index) => {
     expect(layer.className).toContain(`tree-depth-${index + 1}`);
     expect(layer.leftInset).toBeGreaterThanOrEqual(5);
-    expect(layer.rightInset).toBeGreaterThanOrEqual(2);
+    expect(layer.rightInset).toBeGreaterThanOrEqual(0);
     if (index) {
       expect(layer.width).toBeLessThan(geometry.layers[index - 1].width);
-      expect(layer.background).not.toBe(geometry.layers[index - 1].background);
+      expect(layer.background).toBe(geometry.layers[index - 1].background);
     }
   });
   expect(geometry.documentOverflow).toBeLessThanOrEqual(1);
@@ -3932,7 +3901,7 @@ test("four-level folders retain parent edges, alternating neutral layers, and no
   await expect.poll(() => page.evaluate((ids) => ids.map((id) => Boolean(document.querySelector(`[data-tree-folder-id="${id}"]`))), folderIds)).toEqual([true, true, true, true]);
   await expect(page.locator('[data-tree-folder-id="depth-4"] .task-item[data-folder-id="depth-4"]')).toBeVisible();
   geometry = await inspectLayers();
-  expect(new Set(geometry.layers.map((layer) => layer.background)).size).toBe(2);
+  expect(new Set(geometry.layers.map((layer) => layer.background)).size).toBe(1);
   expect(geometry.documentOverflow).toBeLessThanOrEqual(1);
   expect(geometry.rowOverflow).toBeLessThanOrEqual(1);
 });

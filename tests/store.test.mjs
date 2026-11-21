@@ -56,18 +56,6 @@ test("move-task atomically changes folder, priority, and target position and is 
   assert.equal(store.getState().tasks.find((task) => task.id === "task-1").priority, "low");
 });
 
-test("priority divider changes every crossed task in one history entry", () => {
-  const state = addTasks(createDefaultState(now), [
-    { title: "第三项", folderId: "folder-work", priority: "low" },
-    { title: "第四项", folderId: "folder-work", priority: "low" },
-  ]);
-  const store = createStore(state);
-  store.dispatch({ type: "move-priority-divider", folderId: "folder-work", highCount: 3, now: now + 10 });
-  const work = store.getState().tasks.filter((task) => task.folderId === "folder-work" && task.status === "active").sort((a, b) => a.order - b.order);
-  assert.deepEqual(work.map((task) => task.priority), ["high", "high", "high"]);
-  store.undo();
-  assert.deepEqual(store.getState().tasks.filter((task) => task.folderId === "folder-work").map((task) => task.priority), ["high", "low", "low"]);
-});
 
 test("overdue tasks can change folder and priority without changing their deadline and remain undoable", () => {
   const state = createDefaultState(now);
@@ -177,14 +165,13 @@ test("detail postponement records history and undo restores date and timeline to
   assert.equal(store.getState().tasks[0].dueDate, "2026-08-20");
 });
 
-test("sorting, defaults, filters, and navigation collapse persist without undo noise", () => {
+test("defaults, filters, and navigation collapse persist without undo noise", () => {
   const store = createStore(createDefaultState(now));
-  store.dispatch({ type: "set-view-mode", viewMode: "priority_then_due_date" });
   store.dispatch({ type: "set-status-filter", filter: "discarded" });
   store.dispatch({ type: "set-folder-scope", folderScope: "folder-personal" });
   store.dispatch({ type: "set-default-task-values", dueDate: "next_workday", priority: "high" });
   store.dispatch({ type: "toggle-navigation-folder", id: "folder-personal" });
-  assert.equal(store.getState().preferences.viewMode, "priority_then_due_date");
+  assert.equal(store.getState().preferences.viewMode, undefined);
   assert.equal(store.getState().preferences.defaultTaskDueDate, "next_workday");
   assert.deepEqual(store.getState().preferences.navigationCollapsedFolders, ["folder-personal"]);
   assert.equal(store.canUndo(), false);

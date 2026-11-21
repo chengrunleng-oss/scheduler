@@ -55,11 +55,11 @@ const choice = (page, id) => page.locator(`#folderTree [data-action="select-fold
 const taskIds = (page) => page.locator('#taskList .task-item[data-status="active"]').evaluateAll((nodes) => nodes.map((node) => node.dataset.id));
 
 async function setSort(page, priority, dueDate, first = "priority") {
-  for (const [kind, active] of [["priority", priority], ["dueDate", dueDate]]) {
-    const toggle = page.locator(`.sort-toggle[data-sort="${kind}"]`);
-    if ((await toggle.getAttribute("aria-pressed")) !== String(active)) await toggle.click();
+  const criteria = priority && dueDate ? (first === "priority" ? ["dueDate", "priority"] : ["priority", "dueDate"]) : priority ? ["priority"] : dueDate ? ["dueDate"] : [];
+  for (const criterion of criteria) {
+    await page.locator(`.sort-action[data-sort="${criterion}"]`).click();
+    await expect(page.locator('#taskList')).toHaveAttribute('aria-busy', 'false');
   }
-  if (priority && dueDate) await page.locator("#sortPrecedence").selectOption(first);
 }
 
 async function folderOrder(page, parent = "root") {
@@ -72,43 +72,75 @@ async function directTaskOrder(page, folder) {
   return page.locator(`#taskList .task-item[data-folder-id="${folder}"][data-status="active"]`).evaluateAll((nodes) => nodes.map((node) => node.dataset.id));
 }
 
-test("sort switches keep the hierarchy and apply branch aggregates with the selected precedence", async ({ page }) => {
-  await expect(page.locator("[data-view]")).toHaveCount(0);
-  await expect(page.locator(".sort-toggle")).toHaveCount(2);
-  await expect(page.locator("#sortPrecedence")).toBeHidden();
+test("sort actions compose stably, keep the hierarchy, and persist the current order", async ({ page }) => {
+  await expect(page.locator(".sort-action")).toHaveCount(2);
+  await expect(page.locator("#sortPrecedence")).toHaveCount(0);
+  await expect(page.locator('.sort-action[aria-pressed]')).toHaveCount(0);
   expect(await folderOrder(page)).toEqual(["a", "b", "c"]);
-  expect(await folderOrder(page, "a")).toEqual(["a-early", "a-high"]);
-
+  await setSort(page, false, true);
+  expect(await folderOrder(page)).toEqual(["c", "a", "b"]);
+  expect(await directTaskOrder(page, "a")).toEqual(["a-low", "a-high-early", "a-high-late"]);
   await setSort(page, true, false);
   expect(await folderOrder(page)).toEqual(["a", "b", "c"]);
-  expect(await folderOrder(page, "a")).toEqual(["a-high", "a-early"]);
-  await expect(page.locator("#sortPrecedence")).toBeHidden();
-
-  await setSort(page, false, true);
-  // Completed work in B has the earliest date but must not affect the pending branch order.
-  expect(await folderOrder(page)).toEqual(["c", "a", "b"]);
-  expect(await folderOrder(page, "a")).toEqual(["a-early", "a-high"]);
-  expect(await directTaskOrder(page, "a")).toEqual(["a-low", "a-high-early", "a-high-late"]);
-
-  await setSort(page, true, true, "priority");
-  await expect(page.locator("#sortPrecedence")).toBeVisible();
-  expect(await folderOrder(page)).toEqual(["a", "b", "c"]);
-  expect(await folderOrder(page, "a")).toEqual(["a-high", "a-early"]);
   expect(await directTaskOrder(page, "a")).toEqual(["a-high-early", "a-high-late", "a-low"]);
-
-  await page.locator("#sortPrecedence").selectOption("dueDate");
-  expect(await folderOrder(page)).toEqual(["c", "a", "b"]);
-  expect(await folderOrder(page, "a")).toEqual(["a-early", "a-high"]);
+  expect(await folderOrder(page, "a")).toEqual(["a-high", "a-early"]);
+  await page.locator("#undoAction").click();
+  await expect.poll(() => folderOrder(page)).toEqual(["c", "a", "b"]);
   expect(await directTaskOrder(page, "a")).toEqual(["a-low", "a-high-early", "a-high-late"]);
-  for (const [id, parent] of [["a-early", "a"], ["a-high", "a"], ["a", "root"], ["b", "root"], ["c", "root"]]) {
-    expect(await page.locator(`[data-tree-folder-id="${id}"]`).evaluate((node) => node.parentElement?.closest("[data-tree-folder-id]")?.dataset.treeFolderId)).toBe(parent);
-  }
-  await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.preferences.viewMode)).toBe("due_date_then_priority");
+  await page.locator("#redoAction").click();
+  await expect.poll(() => folderOrder(page)).toEqual(["a", "b", "c"]);
+  await page.waitForFunction(() => document.documentElement.dataset.workspaceSaveState === "saved");
   await page.reload();
-  await expect(page.locator('.sort-toggle[data-sort="priority"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator('.sort-toggle[data-sort="dueDate"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#sortPrecedence")).toHaveValue("dueDate");
-  expect(await folderOrder(page)).toEqual(["c", "a", "b"]);
+  await expect.poll(() => directTaskOrder(page, "a")).toEqual(["a-high-early", "a-high-late", "a-low"]);
+  expect(await folderOrder(page)).toEqual(["a", "b", "c"]);
+  const state = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state);
+  expect(state.preferences.viewMode).toBeUndefined();
+});
+
+test("sorting animates only visible expanded items and supports rapid repeated actions", async ({ page }) => {
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    window.orderAnimations = [];
+    Element.prototype.animate = function(frames, options) {
+      if (options?.duration === 380) window.orderAnimations.push({ id: this.dataset.id ?? this.dataset.dropFolderId ?? this.dataset.folderDropId, hidden: Boolean(this.closest('[hidden]')), frames });
+      return animate.call(this, frames, options);
+    };
+  });
+  await page.locator('[data-drop-folder-id="a"] [data-action="toggle-folder"]').click();
+  await setSort(page, false, true);
+  const animations = await page.evaluate(() => window.orderAnimations);
+  expect(animations.length).toBeGreaterThan(0);
+  expect(animations.every((entry) => !entry.hidden)).toBe(true);
+  expect(animations.some((entry) => entry.id === 'a-low' || entry.id === 'a-high-late')).toBe(false);
+  await page.evaluate(() => {
+    document.querySelector('.sort-action[data-sort="priority"]').click();
+    document.querySelector('.sort-action[data-sort="dueDate"]').click();
+  });
+  await expect(page.locator('#taskList')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('.task-item[data-id="a-low"]')).toBeHidden();
+  await page.locator('[data-drop-folder-id="a"] [data-action="toggle-folder"]').click();
+  expect(await directTaskOrder(page, "a")).toEqual(["a-low", "a-high-early", "a-high-late"]);
+  await page.waitForFunction(() => !document.getAnimations().some((animation) => animation.effect?.getTiming().duration === 380));
+  expect(await page.locator('.task-item[data-id="a-low"]').evaluate((node) => getComputedStyle(node).transform)).toBe("none");
+});
+
+test("narrow folder headers keep child creation available in the menu", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const heading = page.locator('[data-drop-folder-id="a"]');
+  await heading.locator('.folder-menu-trigger').click();
+  await heading.getByRole('button', { name: '添加子文件夹', exact: true }).click();
+  const form = page.locator('form.inline-create[data-inline-kind="folder"][data-folder-id="a"]');
+  await expect(form).toBeVisible();
+  await form.locator('input[name="title"]').fill('手机中新建分支');
+  await form.locator('input[name="title"]').press('Enter');
+  await expect(page.getByRole('checkbox', { name: '手机中新建分支', exact: true })).toHaveCount(1);
+});
+
+test("reduced motion sorts immediately without moving animations", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await setSort(page, false, true);
+  expect(await directTaskOrder(page, "a")).toEqual(["a-low", "a-high-early", "a-high-late"]);
+  expect(await page.evaluate(() => document.getAnimations().filter((animation) => animation.effect?.getTiming().duration === 380).length)).toBe(0);
 });
 
 test("folder selection cascades, keeps parent tasks after a child is removed, and includes root separately", async ({ page }) => {
@@ -318,10 +350,11 @@ for (const [legacyView, priority, dueDate, first] of [
       await backend.saveWorkspaceIndex(state);
     }, legacyView);
     await page.reload();
-    await expect(page.locator('.sort-toggle[data-sort="priority"]')).toHaveAttribute("aria-pressed", String(priority));
-    await expect(page.locator('.sort-toggle[data-sort="dueDate"]')).toHaveAttribute("aria-pressed", String(dueDate));
-    if (first) await expect(page.locator("#sortPrecedence")).toHaveValue(first);
-    else await expect(page.locator("#sortPrecedence")).toBeHidden();
+    await expect(page.locator('.sort-action')).toHaveCount(2);
+    await expect(page.locator('#sortPrecedence')).toHaveCount(0);
+    await expect(page.locator('.task-item[data-id="a-low"]')).toBeVisible();
+    const expected = legacyView === "global_due_date" ? ["a-low", "a-high-early", "a-high-late"] : legacyView === "global_priority" ? ["a-high-late", "a-high-early", "a-low"] : legacyView === "priority_then_due_date" ? ["a-high-early", "a-high-late", "a-low"] : ["a-low", "a-high-late", "a-high-early"];
+    expect(await directTaskOrder(page, "a")).toEqual(expected);
     for (const id of ["a", "a-early", "a-high"]) await expect(choice(page, id)).toHaveAttribute("aria-checked", "true");
     await expect(choice(page, "root")).toHaveAttribute("aria-checked", "false");
     await expect(page.locator('#taskList [data-tree-folder-id="a-early"]')).toBeVisible();

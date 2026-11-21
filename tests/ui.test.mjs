@@ -83,11 +83,10 @@ test("schema v5 exposes two priority levels and composable tree sorting controls
   assert.doesNotMatch(uiMarkup, /id="sortMode"/);
   assert.doesNotMatch(board, /data-view=|view-segment/);
   assert.match(board, /role="group" aria-label="任务排序"/);
-  for (const sort of ["priority", "dueDate"]) assert.match(board, new RegExp(`class="segment sort-toggle" data-sort="${sort}"[^>]*aria-pressed="false"`));
-  assert.match(board, /id="sortPrecedenceWrap"[^>]*hidden/);
-  assert.match(board, /id="sortPrecedence"[^>]*aria-label="组合排序顺序"/);
-  assert.match(renderer, /getTaskSortOptions\(state\.preferences\.viewMode\)/);
-  assert.match(renderer, /setHidden\(els\.sortPrecedenceWrap, !sortOptions\.priority \|\| !sortOptions\.dueDate\)/);
+  for (const sort of ["priority", "dueDate"]) assert.match(board, new RegExp(`class="button sort-action" data-sort="${sort}"`));
+  assert.doesNotMatch(board, /sortPrecedence|sort-toggle/);
+  assert.doesNotMatch(renderer, /preferences\.viewMode/);
+  assert.match(events, /type: "sort-current-order", criterion, taskIds/);
 });
 
 test("tree inline creation uses distinct folder and task icon actions", () => {
@@ -114,7 +113,7 @@ test("drag and drop uses Pragmatic DnD, explicit handles, auto-scroll, and writa
   assert.match(dragDrop, /consumeSuppressedTaskClick/);
   assert.match(dragDrop, /autoScrollForElements/);
   assert.match(dragDrop, /setTimeout\([^]*600/s);
-  assert.match(dragDrop, /viewMode === "tree_manual"/);
+  assert.doesNotMatch(dragDrop, /viewMode/);
   assert.match(dragDrop, /dataset\.workspaceWritable/);
 });
 
@@ -138,8 +137,8 @@ test("priority-aware selection and whole-row click targeting are explicit", () =
 });
 
 test("compact priority bands, overdue region, pending resolution, and handled container render explicitly", () => {
-  assert.match(renderer, /priority-divider/);
-  assert.match(renderer, /move-priority-divider|dividerFolderId/);
+  assert.doesNotMatch(renderer, /priority-divider/);
+  assert.match(renderer, /\[\.\.\.pending\]\.sort\(stableTaskOrder\)/);
   assert.match(renderer, /priority-band-/);
   assert.doesNotMatch(renderer, /createSubheading\("高优先级"/);
   assert.doesNotMatch(renderer, /createSubheading\("低优先级"/);
@@ -152,8 +151,6 @@ test("compact priority bands, overdue region, pending resolution, and handled co
   assert.match(css, /\.task-item\.pending/);
   assert.match(css, /--pending-progress/);
   assert.match(css, /\.task-item\.overdue/);
-  assert.match(renderer, /priority-threshold-high/);
-  assert.match(renderer, /"GripHorizontal"/);
   assert.doesNotMatch(renderer, /text: "高 \/ 低"/);
   assert.match(css, /\.tree-group-heading\s*\{[^}]*border-bottom:\s*0/s);
 });
@@ -296,7 +293,7 @@ test("界面风格可选，概览用开关和快捷 chips 替代下拉（TEST-V1
   assert.match(stylesCss, /:root\[data-style="paper"\] \.tree-container\.folder-container::before \{[^}]*border-left: 1px dashed/s);
   assert.match(stylesCss, /@media \(max-width: 560px\) \{[^}]*\.tree-container\.folder-container \{ margin-left: 10px; \}/s);
   // 主题预设覆盖 tokens.css，体验调整再覆盖各风格共用的布局。
-  assert.match(styleIndex, /@import "\.\/styles\.css";\s*@import "\.\/ux-iteration\.css";\s*$/);
+  assert.match(styleIndex, /@import "\.\/styles\.css";\s*@import "\.\/ux-iteration\.css";\s*@import "\.\/clean-list\.css";\s*$/);
   assert.match(stylesCss, /:root\[data-style="paper"\] \.task-item/);
   assert.match(stylesCss, /:root\[data-style="compact"\] \.task-item \{ min-height: 40px;/);
   // 概览：优先级只有两个值 → 开关（文字随状态变），不再是下拉。
@@ -552,8 +549,8 @@ test("work logs edit Markdown source with rendered history, attachment insertion
   // TEST-V10-041：待处理标题按需显示（有兄弟分组或已折叠时才出现），已处理 / 不再需要内部按优先级分区。
   assert.match(renderer, /const siblingGroups = tasks\.filter\(\(task\) => task\.status !== "active" && !task\.pendingResolution\)\.length;/);
   assert.match(renderer, /if \(siblingGroups > 0 \|\| !expanded\) \{/);
-  assert.match(renderer, /const byPriorityThenResolved = \(a: Task, b: Task\): number => \{/);
-  assert.match(renderer, /if \(a\.priority !== b\.priority\) return a\.priority === "high" \? -1 : 1;/);
+  assert.match(renderer, /const compare = stableTaskOrder;/);
+  assert.doesNotMatch(renderer, /byPriorityThenResolved/);
   assert.match(layoutCss, /\.record-heading \{ flex-wrap: wrap; gap: 4px; \}/);
   assert.match(layoutCss, /\.compact-field input \{ width: 112px;/);
   assert.match(layoutCss, /\.progress-field input \{ width: 56px;/);

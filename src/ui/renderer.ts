@@ -1,10 +1,10 @@
+import { captureOrderPositions, animateOrderPositions, hasOrderMotion, orderChanged } from "./order-motion.js";
 import {
   folderComparator,
   getFolderDepth,
   getFolderDescendantIds,
   getFolderPath,
   getSelectedFolderIds,
-  getTaskSortOptions,
   isBoardGroupExpanded,
   isDueOrOverdue,
   isOverdue,
@@ -14,7 +14,6 @@ import {
   resolveDefaultDueDate,
   selectVisibleTasks,
   STATUS_LABELS,
-  taskComparator,
   toISODate,
 } from "../domain.js";
 import type { AppState, BoardGroup, Folder, InterfaceStyle, Priority, Task, ThemeMode, WorkspaceTab } from "../types.js";
@@ -53,8 +52,11 @@ export interface Renderer {
 let recentActivitySets: { tasks: Set<string>; folders: Set<string> } = { tasks: new Set(), folders: new Set() };
 
 export function createRenderer(els: Elements): Renderer {
+  let previous: AppState | null = null;
   return {
     render(state, view, canUndo, canRedo) {
+      const positions = previous && (orderChanged(previous, state) || hasOrderMotion()) ? captureOrderPositions(els.taskList, els.folderTree) : null;
+      previous = state;
       applyTheme(state.preferences.theme);
       applyInterfaceStyle(state.preferences.interfaceStyle);
       setRecentWorklogDays(state.preferences.recentWorklogDays);
@@ -63,6 +65,7 @@ export function createRenderer(els: Elements): Renderer {
       renderMetrics(state);
       renderFolderControls(state);
       renderTasks(state, view);
+      if (positions) animateOrderPositions(positions, els.taskList, els.folderTree);
       renderDetail(state, view);
     },
   };
@@ -73,14 +76,7 @@ export function createRenderer(els: Elements): Renderer {
       item.classList.toggle("active", active);
       item.setAttribute("aria-pressed", String(active));
     });
-    const sortOptions = getTaskSortOptions(state.preferences.viewMode);
-    els.sortToggles.forEach((item) => {
-      const active = item.dataset.sort === "priority" ? sortOptions.priority : sortOptions.dueDate;
-      item.classList.toggle("active", active);
-      item.setAttribute("aria-pressed", String(active));
-    });
-    els.sortPrecedence.value = sortOptions.first;
-    setHidden(els.sortPrecedenceWrap, !sortOptions.priority || !sortOptions.dueDate);
+    els.sortActions.forEach((item) => { item.disabled = document.documentElement.dataset.workspaceWritable !== "true"; });
     els.quickFilters.forEach((item) => {
       const active = item.dataset.quickFilter === (view.quickFilter ?? "all");
       item.classList.toggle("active", active);
@@ -127,7 +123,7 @@ export function createRenderer(els: Elements): Renderer {
     els.appShell.classList.toggle("workspace-open", workspaceOpen);
     els.undoAction.disabled = !canUndo;
     els.redoAction.disabled = !canRedo;
-    els.dragHint.textContent = state.preferences.viewMode !== "tree_manual" ? "可拖到文件夹；调整行顺序请关闭排序" : "拖动任务或文件夹可移动，拖到同级边缘可排序";
+    els.dragHint.textContent = "点击排序整理当前顺序；相同项保留原顺序，也可随时拖动调整";
     els.dragHint.classList.remove("is-disabled");
     const scopeLabel = describeFolderSelection(state);
     els.workspaceTitle.textContent = scopeLabel;
@@ -311,8 +307,7 @@ function renderTreeView(state: AppState, visibleTasks: Task[], view: ViewState, 
       ? visibleTasks.filter((task) => task.folderId === folder.id || Boolean(task.folderId && descendants.has(task.folderId))).length
       : includeRootFolders ? visibleTasks.length : direct.length;
     if (!showEmpty && branchCount === 0 && view.inlineCreate?.folderId !== folderId) return;
-    const sortableCount = direct.filter((task) => task.status === "active" && !isOverdue(task)).length;
-    const heading = createTreeHeading(state, folder, branchCount, sortableCount, depth, true);
+    const heading = createTreeHeading(state, folder, branchCount, depth, true);
     const layer = folder ? Math.max(1, Math.min(4, getFolderDepth(state.folders, folder.id))) : 0;
     const branch = createElement("section", { className: `tree-container tree-depth-${layer}${folder ? " folder-container" : " root-container"}` });
     branch.dataset.treeFolderId = folderId ?? "root";
@@ -334,7 +329,7 @@ function renderTreeView(state: AppState, visibleTasks: Task[], view: ViewState, 
   if (selectedIds.has("root")) container.append(createRootCreateActions());
 }
 
-function createTreeHeading(state: AppState, folder: Folder | null, count: number, sortableCount: number, depth: number, draggable: boolean): HTMLElement {
+function createTreeHeading(state: AppState, folder: Folder | null, count: number, depth: number, draggable: boolean): HTMLElement {
   const folderId = folder?.id ?? null;
   const recent = folder ? recentActivitySets.folders.has(folder.id) : false;
   const heading = createElement("div", { className: `group-heading tree-group-heading${recent ? " activity-recent" : ""}` });
@@ -365,24 +360,21 @@ function createTreeHeading(state: AppState, folder: Folder | null, count: number
     addFolder.dataset.folderId = folder.id;
     addFolder.disabled = getFolderDepth(state.folders, folder.id) >= MAX_FOLDER_DEPTH;
     disableWithoutWorkspace(addFolder);
-    actions.append(addTask, addFolder, createFolderMenu(folder));
+    actions.append(addTask, addFolder, createFolderMenu(folder, !addFolder.disabled));
   }
-  if (sortableCount >= 2 && state.preferences.viewMode === "tree_manual") {
-    const suggest = iconButton("suggest-order", "CalendarPlus", "建议按截止日期整理", "group-action");
-    suggest.dataset.folderId = folderId ?? "root";
-    actions.append(suggest);
-  }
+
   if (actions.childElementCount) heading.append(actions);
   return heading;
 }
 
-function createFolderMenu(folder: Folder): HTMLElement {
+function createFolderMenu(folder: Folder, canCreateChild: boolean): HTMLElement {
   const menu = createElement("details", { className: "folder-menu" });
   const trigger = createElement("summary", { className: "group-action folder-menu-trigger", title: `管理“${folder.name}”` });
   trigger.setAttribute("aria-label", `管理文件夹“${folder.name}”`);
   trigger.append(icon("MoreHorizontal"));
   const popup = createElement("div", { className: "folder-menu-popup" });
   const items = [
+    ["start-inline-folder", "FolderPlus", "添加子文件夹"],
     ["rename-folder", "Pencil", "重命名"],
     ["move-folder", "FolderInput", "移动"],
     ["delete-folder", "Trash2", "删除"],
@@ -392,6 +384,10 @@ function createFolderMenu(folder: Folder): HTMLElement {
     button.type = "button";
     button.dataset.action = action;
     button.dataset.folderId = folder.id;
+    if (action === "start-inline-folder") {
+      button.disabled = !canCreateChild;
+      disableWithoutWorkspace(button);
+    }
     button.append(icon(iconName, 16), document.createTextNode(label));
     popup.append(button);
   }
@@ -455,12 +451,12 @@ function createInlineForm(state: AppState, inline: InlineCreateState): HTMLEleme
 
 function renderDirectTasks(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
   if (view.query) {
-    for (const task of [...tasks].sort(taskComparator(state.preferences.viewMode))) container.append(createTaskNode(task, state, view, depth, true, task.priority));
+    for (const task of [...tasks].sort(stableTaskOrder)) container.append(createTaskNode(task, state, view, depth, true, task.priority));
     return;
   }
   // TEST-V10-037：只看「已完成 / 不再需要」时保持平铺列表，但同样保留优先级配色。
   if (state.preferences.activeStatusFilter === "completed" || state.preferences.activeStatusFilter === "discarded") {
-    const compare = state.preferences.viewMode === "tree_manual" ? (a: Task, b: Task) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0) : taskComparator(state.preferences.viewMode);
+    const compare = stableTaskOrder;
     for (const task of [...tasks].sort(compare)) {
       container.append(createTaskNode(task, state, view, depth, true, task.priority));
     }
@@ -469,30 +465,8 @@ function renderDirectTasks(state: AppState, tasks: Task[], view: ViewState, fold
   renderPendingGroup(state, tasks, view, folderId, depth, container);
 }
 
-function createPriorityDivider(folderId: string | null, draggable: boolean): HTMLElement {
-  const divider = createElement("div", { className: `priority-divider${draggable ? " is-draggable" : ""}` });
-  divider.dataset.dividerFolderId = folderId ?? "root";
-  divider.tabIndex = draggable ? 0 : -1;
-  divider.setAttribute("role", "separator");
-  divider.setAttribute("aria-label", "调整高优先级和低优先级分界");
-  divider.title = "拖动调整优先级分界";
-  const threshold = createElement("span", { className: "priority-threshold" });
-  threshold.append(
-    createElement("span", { className: "priority-threshold-high" }),
-    createElement("span", { className: "priority-threshold-low" }),
-    icon("GripHorizontal", 16),
-  );
-  divider.append(threshold);
-  return divider;
-}
-
-// TEST-V10-037：任务树里每个文件夹的条目分成三个可折叠分组——待处理 / 已处理 / 不再需要。
-// 待处理里保留原有的「逾期 / 高优先级 / 分隔条 / 低优先级」结构；已处理与不再需要各自独立折叠，
-// 并且沿用待处理区的优先级配色（priority-band-high/low），不再被「已完成 / 不再需要」的状态色覆盖。
-// TEST-V10-041：只有当文件夹里还存在已处理 / 不再需要分组、或待处理被折叠时，才显示「待处理」标题——
-// 否则文件夹标题本身已经足够，多一行标题只是噪音。
+// Status groups remain independent; each group follows the same persisted order.
 function renderPendingGroup(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
-  const today = toISODate();
   const dragEnabled = true;
   // 撤销窗口内的条目状态已是目标状态，但仍要留在待处理分组里（否则「8 秒内可撤销」的行会消失）。
   const pending = tasks.filter((task) => task.status === "active" || Boolean(task.pendingResolution));
@@ -506,35 +480,15 @@ function renderPendingGroup(state: AppState, tasks: Task[], view: ViewState, fol
     container.append(createBoardGroupHeading("待处理", pending.length, expanded, containerId, "pending"));
   }
   if (!expanded) return;
-  if (state.preferences.viewMode !== "tree_manual") {
-    for (const task of [...pending].sort(taskComparator(state.preferences.viewMode))) {
-      container.append(createTaskNode(task, state, view, depth, dragEnabled, task.priority));
-    }
-    return;
+  for (const task of [...pending].sort(stableTaskOrder)) {
+    container.append(createTaskNode(task, state, view, depth, dragEnabled, task.priority));
   }
-  const overdue = pending.filter((task) => isOverdue(task, today)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  if (overdue.length) {
-    container.append(createSubheading("逾期", overdue.length, "overdue-heading"));
-    for (const task of overdue) container.append(createTaskNode(task, state, view, depth, dragEnabled, task.priority));
-  }
-  const waiting = pending.filter((task) => Boolean(task.pendingResolution) && !isOverdue(task, today));
-  const ordinary = pending.filter((task) => !task.pendingResolution && !isOverdue(task, today));
-  const high = [...ordinary.filter((task) => task.priority === "high"), ...waiting.filter((task) => task.priority === "high")].sort(stableTaskOrder);
-  const low = [...ordinary.filter((task) => task.priority === "low"), ...waiting.filter((task) => task.priority === "low")].sort(stableTaskOrder);
-  for (const task of high) container.append(createTaskNode(task, state, view, depth, dragEnabled, "high"));
-  if (state.preferences.activeStatusFilter !== "all" || ordinary.length || waiting.length) container.append(createPriorityDivider(folderId, isDragMode(state, view)));
-  for (const task of low) container.append(createTaskNode(task, state, view, depth, dragEnabled, "low"));
 }
 
 // TEST-V08-016/037：已处理与不再需要各自一个折叠分组，折叠态完全收起（不保留预览条目）。
-// TEST-V10-041：分组内先按优先级分区（高在前），同优先级内再按解决时间倒序——和待处理区的
-// 「高优先级在前」保持一致，配色（priority band）也随之一致。
+// 每个状态分组保留当前顺序，只有明确的排序或拖动操作会改变顺序。
 function renderHandledSections(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
-  const byPriorityThenResolved = (a: Task, b: Task): number => {
-    if (a.priority !== b.priority) return a.priority === "high" ? -1 : 1;
-    return (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0);
-  };
-  const compare = state.preferences.viewMode === "tree_manual" ? byPriorityThenResolved : taskComparator(state.preferences.viewMode);
+  const compare = stableTaskOrder;
   const completed = tasks.filter((task) => task.status === "completed" && !task.pendingResolution).sort(compare);
   const discarded = tasks.filter((task) => task.status === "discarded" && !task.pendingResolution).sort(compare);
   const containerId = folderId ?? "root";
@@ -594,7 +548,7 @@ function createTaskNode(task: Task, state: AppState, view: ViewState, depth: num
   } else titleLine.append(createElement("span", { className: "status-dot" }));
   titleLine.append(createElement("strong", { text: task.title }));
   // TEST-V10-042：不再渲染「无标签」占位（之前几乎每行都挂一句废话，还把行高撑到 68px）；
-  // 标签与标题同一行（CSS .task-main flex-wrap），meta 只在有内容时出现。
+  // meta 只在有内容时出现，具体排版由界面风格决定。
   const meta = createElement("small", { className: "task-meta" });
   if (task.tag.trim()) {
     const tag = createElement("button", { className: `task-tag${view.tagFilter === task.tag ? " active" : ""}`, text: `#${task.tag}`, title: `筛选标签“${task.tag}”` });
@@ -641,12 +595,6 @@ function createTaskActions(task: Task): HTMLElement {
   }
   if (task.status !== "active") actions.append(iconButton("delete", "Trash2", "删除任务", "icon-button danger"));
   return actions;
-}
-
-function createSubheading(label: string, count: number, className: string): HTMLElement {
-  const heading = createElement("div", { className: `subheading ${className}` });
-  heading.append(document.createTextNode(label), createElement("span", { text: String(count) }));
-  return heading;
 }
 
 function iconButton(action: string, iconName: IconName, label: string, className = "icon-button"): HTMLButtonElement {
@@ -737,8 +685,4 @@ function formatDateTime(timestamp: number): string {
 
 function stableTaskOrder(a: Task, b: Task): number {
   return a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
-}
-
-function isDragMode(state: AppState, view: ViewState): boolean {
-  return state.preferences.viewMode === "tree_manual" && !view.query && !(view.quickFilter && view.quickFilter !== "all") && !view.tagFilter && !["completed", "discarded"].includes(state.preferences.activeStatusFilter);
 }

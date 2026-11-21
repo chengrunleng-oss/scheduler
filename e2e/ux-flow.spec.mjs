@@ -25,11 +25,8 @@ test("top create action works with every sort combination and new tasks have no 
   await expect(page.locator('[data-filter="discarded"]')).toBeInViewport();
   const orders = [[false, false, "priority"], [true, false, "priority"], [false, true, "priority"], [true, true, "priority"], [true, true, "dueDate"]];
   for (const [index, [priority, dueDate, first]] of orders.entries()) {
-    for (const [kind, active] of [["priority", priority], ["dueDate", dueDate]]) {
-      const toggle = page.locator(`.sort-toggle[data-sort="${kind}"]`);
-      if ((await toggle.getAttribute("aria-pressed")) !== String(active)) await toggle.click();
-    }
-    if (priority && dueDate) await page.locator("#sortPrecedence").selectOption(first);
+    const criteria = priority && dueDate ? (first === "priority" ? ["dueDate", "priority"] : ["priority", "dueDate"]) : priority ? ["priority"] : dueDate ? ["dueDate"] : [];
+    for (const criterion of criteria) await page.locator(`.sort-action[data-sort="${criterion}"]`).click();
     await page.locator("#newTaskAction").click();
     const form = page.locator('form.inline-create[data-inline-kind="task"]');
     await expect(form).toBeVisible();

@@ -59,7 +59,6 @@ export function createDefaultState(now = Date.now()): AppState {
       activeStatusFilter: "all",
       theme: "system",
       interfaceStyle: "default",
-      viewMode: "tree_manual",
       folderScope: "all",
       defaultTaskDueDate: "none",
       defaultTaskPriority: "low",
@@ -113,7 +112,6 @@ export function createEmptyState(): AppState {
       activeStatusFilter: "all",
       theme: "system",
       interfaceStyle: "default",
-      viewMode: "tree_manual",
       folderScope: "all",
       defaultTaskDueDate: "none",
       defaultTaskPriority: "low",
@@ -454,7 +452,7 @@ export function selectVisibleTasks(state: AppState, query: string, options: Task
           : true;
       return matchesStatus && matchesScope && matchesQuickFilter && (!selectedTag || task.tag === selectedTag) && (!normalizedQuery || haystack.includes(normalizedQuery));
     })
-    .sort(taskComparator(state.preferences.viewMode));
+    .sort(stableTaskOrder);
 }
 
 function isEffectivelyActive(task: Task): boolean {
@@ -485,7 +483,8 @@ export function getTaskSortMode(options: TaskSortOptions): ViewMode {
   return options.dueDate ? "global_due_date" : "tree_manual";
 }
 
-export function folderComparator(state: AppState, mode: ViewMode = state.preferences.viewMode): (a: Folder, b: Folder) => number {
+export function folderComparator(state: AppState, mode: ViewMode = "tree_manual"): (a: Folder, b: Folder) => number {
+  if (mode === "tree_manual") return (a, b) => a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
   const options = getTaskSortOptions(mode);
   const selected = getSelectedFolderIds(state.folders, state.preferences.folderScope);
   const branches = new Map<string, { rank: number; dueDate: string }>();
@@ -507,6 +506,61 @@ export function folderComparator(state: AppState, mode: ViewMode = state.prefere
     const empty = options.priority || options.dueDate ? Number(left.rank === 2) - Number(right.rank === 2) : 0;
     return sorted || empty || a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
   };
+}
+
+/** Stable, explicit sorting writes the current order; hidden peers retain their slots. */
+export function sortCurrentOrder(state: AppState, criterion: "priority" | "dueDate", taskIds?: string[], now = Date.now()): AppState {
+  return arrangeCurrentOrder(state, criterion === "priority" ? "global_priority" : "global_due_date", taskIds, now);
+}
+
+function arrangeCurrentOrder(state: AppState, mode: ViewMode, taskIds?: string[], now?: number): AppState {
+  const selected = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+  const allowed = new Set(taskIds ?? state.tasks.filter((task) => selected.has(task.folderId ?? "root")).map((task) => task.id));
+  const taskOrders = new Map<string, number>();
+  const groups = new Map<string, Task[]>();
+  for (const task of state.tasks) {
+    const key = `${task.folderId ?? "root"}:${task.pendingResolution ? "active" : task.status}`;
+    const group = groups.get(key) ?? [];
+    group.push(task);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    if (!group.some((task) => allowed.has(task.id))) continue;
+    group.sort(stableTaskOrder).forEach((task, index) => taskOrders.set(task.id, index));
+    const peers = group.filter((task) => allowed.has(task.id));
+    const slots = peers.map((task) => taskOrders.get(task.id)!);
+    peers.sort(taskComparator(mode)).forEach((task, index) => taskOrders.set(task.id, slots[index]!));
+  }
+  const includedFolders = new Set<string>();
+  for (const id of selected) {
+    if (id !== "root") for (const ancestor of getFolderAncestorIds(state.folders, id)) includedFolders.add(ancestor);
+  }
+  const folderOrders = new Map<string, number>();
+  const compareFolder = folderComparator({ ...state, tasks: state.tasks.filter((task) => allowed.has(task.id)) }, mode);
+  const parents = new Set(state.folders.map((folder) => folder.parentId));
+  for (const parentId of parents) {
+    const siblings = state.folders.filter((folder) => folder.parentId === parentId)
+      .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    if (!siblings.some((folder) => includedFolders.has(folder.id))) continue;
+    siblings.forEach((folder, index) => folderOrders.set(folder.id, index));
+    const peers = siblings.filter((folder) => includedFolders.has(folder.id));
+    const slots = peers.map((folder) => folderOrders.get(folder.id)!);
+    peers.sort(compareFolder).forEach((folder, index) => folderOrders.set(folder.id, slots[index]!));
+  }
+  let changed = false;
+  const tasks = state.tasks.map((task) => {
+    const order = taskOrders.get(task.id);
+    if (order === undefined || order === task.order) return task;
+    changed = true;
+    return { ...task, order, pendingResolution: task.pendingResolution ? { ...task.pendingResolution, originOrder: order } : null, updatedAt: now ?? task.updatedAt };
+  });
+  const folders = state.folders.map((folder) => {
+    const order = folderOrders.get(folder.id);
+    if (order === undefined || order === folder.order) return folder;
+    changed = true;
+    return { ...folder, order, updatedAt: now ?? folder.updatedAt };
+  });
+  return changed ? { ...state, tasks, folders } : state;
 }
 
 export function hydrateState(input: unknown, now = Date.now()): AppState {
@@ -559,12 +613,16 @@ function hydrateStructuredState(source: UnknownRecord, now: number): AppState {
   const tasks = Array.isArray(source.tasks)
     ? source.tasks.map((value, index) => hydrateTask(value, now + index, index, folderIds)).filter(isTask)
     : [];
-  return {
+  const state: AppState = {
     schemaVersion: SCHEMA_VERSION,
     preferences: hydratePreferences(source.preferences, source, folders),
     folders,
     tasks: normalizeTaskOrders(uniqueById(tasks)),
   };
+  // Older workspaces stored a live sorting mode. Materialize that displayed order once.
+  const legacy = isRecord(source.preferences) ? source.preferences : source;
+  const mode = coerceViewMode(legacy.viewMode);
+  return mode === "tree_manual" ? state : arrangeCurrentOrder(state, mode);
 }
 
 function migrateLegacyState(source: UnknownRecord, now: number): AppState {
@@ -578,7 +636,6 @@ function migrateLegacyState(source: UnknownRecord, now: number): AppState {
       activeStatusFilter: coerceFilter(sourcePreferences.activeStatusFilter ?? sourcePreferences.activeFilter),
       theme: coerceTheme(sourcePreferences.theme),
       interfaceStyle: coerceInterfaceStyle(sourcePreferences.interfaceStyle),
-      viewMode: "tree_manual",
       folderScope: "all",
       defaultTaskDueDate: coerceDefaultDueDate(sourcePreferences.defaultTaskDueDate),
       defaultTaskPriority: "low",
@@ -604,7 +661,6 @@ function hydratePreferences(value: unknown, legacyRoot: UnknownRecord, folders: 
     activeStatusFilter: coerceFilter(source.activeStatusFilter ?? source.activeFilter),
     theme: coerceTheme(source.theme),
     interfaceStyle: coerceInterfaceStyle(source.interfaceStyle),
-    viewMode: coerceViewMode(source.viewMode),
     folderScope,
     defaultTaskDueDate: coerceDefaultDueDate(source.defaultTaskDueDate),
     defaultTaskPriority: coercePriority(source.defaultTaskPriority),
@@ -802,7 +858,7 @@ function normalizeTaskOrders(tasks: Task[]): Task[] {
   const orderById = new Map<string, number>();
   for (const group of groups.values()) {
     group
-      .sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || stableTaskOrder(a, b))
+      .sort(stableTaskOrder)
       .forEach((task, index) => orderById.set(task.id, index));
   }
   return tasks.map((task) => ({ ...task, order: orderById.get(task.id) ?? task.order }));
@@ -889,7 +945,7 @@ function isValidV4Preferences(value: UnknownRecord): boolean {
     (value.activeStatusFilter === "all" || isTaskStatus(value.activeStatusFilter)) &&
     (value.theme === "system" || value.theme === "light" || value.theme === "dark") &&
     (value.interfaceStyle === undefined || value.interfaceStyle === "default" || value.interfaceStyle === "paper" || value.interfaceStyle === "compact" || value.interfaceStyle === "minimal" || value.interfaceStyle === "contrast" || value.interfaceStyle === "card" || value.interfaceStyle === "magazine" || value.interfaceStyle === "swiss") &&
-    ["tree_manual", "global_priority", "global_due_date", "priority_then_due_date", "due_date_then_priority"].includes(String(value.viewMode)) &&
+    (value.viewMode === undefined || ["tree_manual", "global_priority", "global_due_date", "priority_then_due_date", "due_date_then_priority"].includes(String(value.viewMode))) &&
     (typeof value.folderScope === "string" || (Array.isArray(value.folderScope) && value.folderScope.every((id) => typeof id === "string"))) &&
     ["today", "tomorrow", "next_workday", "in_3_days", "in_7_days", "this_friday", "next_monday", "none"].includes(String(value.defaultTaskDueDate)) &&
     (value.defaultTaskPriority === "high" || value.defaultTaskPriority === "low") &&

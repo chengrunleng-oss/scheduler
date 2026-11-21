@@ -5,8 +5,6 @@ import {
   getFolderDescendantIds,
   getFolderDepth,
   getSelectedFolderIds,
-  getTaskSortMode,
-  getTaskSortOptions,
   isBoardGroupExpanded,
   isOverdue,
   normalizeMultilineKeep,
@@ -312,13 +310,12 @@ export function bindEvents(
   }
 
   function moveRelative(task: Task, direction: -1 | 1): void {
-    if (store.getState().preferences.viewMode !== "tree_manual" || els.searchInput.value || quickFilter !== "all" || tagFilter) {
-      announce("关闭自动排序并清除任务筛选后，可调整手工顺序。");
+    if (els.searchInput.value || quickFilter !== "all" || tagFilter) {
+      announce("清除任务筛选后，可使用上一项、下一项调整顺序；拖动可直接调整当前可见任务。");
       return;
     }
-    if (isOverdue(task)) return;
     const peers = store.getState().tasks
-      .filter((item) => item.status === "active" && !isOverdue(item) && item.folderId === task.folderId && item.priority === task.priority)
+      .filter((item) => item.status === "active" && !item.pendingResolution && item.folderId === task.folderId)
       .sort(stableTaskOrder);
     const index = peers.findIndex((item) => item.id === task.id);
     if (index < 0) return;
@@ -357,12 +354,12 @@ export function bindEvents(
     const restricted = task.status !== "active";
     els.moveFolder.disabled = restricted;
     els.movePriority.disabled = restricted;
-    const manualOrderUnavailable = store.getState().preferences.viewMode !== "tree_manual" || Boolean(els.searchInput.value) || quickFilter !== "all" || Boolean(tagFilter);
-    els.movePrevious.disabled = restricted || isOverdue(task) || manualOrderUnavailable;
-    els.moveNext.disabled = restricted || isOverdue(task) || manualOrderUnavailable;
+    const manualOrderUnavailable = Boolean(els.searchInput.value) || quickFilter !== "all" || Boolean(tagFilter);
+    els.movePrevious.disabled = restricted || manualOrderUnavailable;
+    els.moveNext.disabled = restricted || manualOrderUnavailable;
     els.moveSubmit.disabled = restricted;
     els.moveSubmit.hidden = restricted;
-    els.moveRestriction.hidden = !isOverdue(task);
+    els.moveRestriction.hidden = true;
     els.moveDialog.showModal();
   }
 
@@ -503,17 +500,22 @@ export function bindEvents(
   });
 
   els.statusFilters.forEach((button) => button.addEventListener("click", () => store.dispatch({ type: "set-status-filter", filter: (button.dataset.filter || "all") as TaskFilter })));
-  els.sortToggles.forEach((button) => button.addEventListener("click", () => {
-    const options = getTaskSortOptions(store.getState().preferences.viewMode);
-    const field = button.dataset.sort === "dueDate" ? "dueDate" : "priority";
-    options[field] = !options[field];
-    store.dispatch({ type: "set-view-mode", viewMode: getTaskSortMode(options) });
+  let orderOperation: Promise<void> = Promise.resolve();
+  let pendingOrderOperations = 0;
+  els.sortActions.forEach((button) => button.addEventListener("click", () => {
+    if (!requireWritable()) return;
+    const criterion = button.dataset.sort === "dueDate" ? "dueDate" : "priority";
+    pendingOrderOperations += 1;
+    els.taskList.setAttribute("aria-busy", "true");
+    orderOperation = orderOperation.then(async () => {
+      if (!(await flushWorkspace())) return;
+      const state = store.getState();
+      const taskIds = selectVisibleTasks(state, els.searchInput.value, { quickFilter, tagFilter }).map((task) => task.id);
+      store.dispatch({ type: "sort-current-order", criterion, taskIds });
+      announce(state === store.getState() ? "当前顺序已符合此排序依据。" : `已按${criterion === "priority" ? "优先级" : "日期"}整理当前范围，相同项保留原顺序。`);
+    }).catch(() => dialogs.toast("整理顺序失败，请重试。"))
+      .finally(() => { if (--pendingOrderOperations === 0) els.taskList.setAttribute("aria-busy", "false"); });
   }));
-  els.sortPrecedence.addEventListener("change", () => {
-    const options = getTaskSortOptions(store.getState().preferences.viewMode);
-    options.first = els.sortPrecedence.value === "dueDate" ? "dueDate" : "priority";
-    store.dispatch({ type: "set-view-mode", viewMode: getTaskSortMode(options) });
-  });
   els.clearFolderSelection.addEventListener("click", () => {
     inlineCreate = null;
     store.dispatch({ type: "set-folder-scope", folderScope: [] });
@@ -586,17 +588,6 @@ export function bindEvents(
     if (target.closest("form.inline-create") && event.key === "Escape") {
       event.preventDefault(); inlineCreate = null; requestRender(); return;
     }
-    const divider = target.closest<HTMLElement>(".priority-divider");
-    if (divider?.classList.contains("is-draggable") && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
-      if (!requireWritable()) return;
-      event.preventDefault();
-      const folderId = divider.dataset.dividerFolderId === "root" ? null : divider.dataset.dividerFolderId ?? null;
-      const candidates = store.getState().tasks.filter((task) => task.status === "active" && task.folderId === folderId && !isOverdue(task)).sort(stableTaskOrder);
-      const highCount = candidates.filter((task) => task.priority === "high").length + (event.key === "ArrowDown" ? 1 : -1);
-      store.dispatch({ type: "move-priority-divider", folderId, highCount });
-      announce("已调整高、低优先级分界。");
-      return;
-    }
     if (target.closest("button, input, textarea, select, summary, [contenteditable='true']")) return;
     const row = target.closest<HTMLElement>(".task-item");
     if (!row?.dataset.id) return;
@@ -649,12 +640,6 @@ export function bindEvents(
       }
     }
     if (action === "edit-task-notes") { if (button) beginTaskNotesEdit(button); return; }
-    if (action === "suggest-order") {
-      if (!requireWritable()) return;
-      const folderId = button?.dataset.folderId === "root" ? null : button?.dataset.folderId ?? null;
-      if (await dialogs.confirm("按截止日期整理", "将保持高、低优先级分区，并在各分区内按截止日期重新排列。继续吗？")) store.dispatch({ type: "apply-suggested-order", folderId });
-      return;
-    }
     if ((action === "rename-folder" || action === "move-folder" || action === "delete-folder") && button?.dataset.folderId) {
       await manageFolder(action, button.dataset.folderId);
       return;
@@ -781,7 +766,7 @@ export function bindEvents(
     if (!task || !(await prepareSelectedTaskMutation(task.id))) return;
     const folderId = els.moveFolder.value || null;
     const priority = coercePriority(els.movePriority.value);
-    const end = store.getState().tasks.filter((item) => item.id !== task.id && item.status === "active" && !isOverdue(item) && item.folderId === folderId && item.priority === priority).length;
+    const end = store.getState().tasks.filter((item) => item.id !== task.id && item.status === "active" && !item.pendingResolution && item.folderId === folderId).length;
     const before = store.getState();
     store.dispatch({ type: "move-task", id: task.id, folderId, priority, targetIndex: end });
     if (store.getState() === before) { els.moveDialog.close(); return; }
