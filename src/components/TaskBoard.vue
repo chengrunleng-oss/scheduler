@@ -29,18 +29,42 @@
     <aside id="folderPanel" class="folder-panel" aria-label="文件夹">
       <div class="section-heading">
         <h2>文件夹</h2>
+        <button id="clearFolderSelection" class="button text-button clear-folder-selection" type="button">取消全选</button>
       </div>
       <nav id="folderTree" class="folder-tree" aria-label="文件夹树"></nav>
     </aside>
 
     <section class="board" aria-label="任务列表">
+      <section id="workspaceWelcome" class="workspace-welcome" aria-labelledby="workspaceWelcomeTitle" hidden>
+        <span class="welcome-icon" aria-hidden="true"><i data-lucide="folder-open"></i></span>
+        <p class="eyebrow">你的本地任务工作台</p>
+        <h2 id="workspaceWelcomeTitle">从一个工作区开始</h2>
+        <p>选择一个本地文件夹，任务、工作记录和附件都会保存在其中。以后打开这个目录，就能接着工作。</p>
+        <div class="welcome-actions">
+          <button id="createWorkspaceDirectory" class="button primary" type="button"><i data-lucide="folder-plus"></i><span>创建工作区</span></button>
+          <button id="openWorkspaceDirectory" class="button secondary" type="button"><i data-lucide="folder-open"></i><span>打开已有工作区</span></button>
+        </div>
+        <small>创建时选择一个空文件夹；已有工作区请选择包含 workspace.json 的文件夹。</small>
+      </section>
       <div class="board-toolbar">
-        <label class="search-wrap"><i data-lucide="search"></i><span class="sr-only">搜索任务</span><input id="searchInput" type="search" title="聚焦搜索（/ 或 Ctrl+/）" placeholder="搜索标题、说明、标签或状态" /></label>
-        <div class="segmented view-segments" role="group" aria-label="任务视图">
-          <button class="segment view-segment active" data-view="tree_manual" type="button">任务树</button>
-          <button class="segment view-segment" data-view="global_priority" type="button">全局优先级</button>
-          <button class="segment view-segment" data-view="global_due_date" type="button">全局日期</button>
-          <button class="segment view-segment" data-view="priority_then_due_date" type="button">优先级＋日期</button>
+        <div class="board-search-row">
+          <label class="search-wrap"><i data-lucide="search"></i><span class="sr-only">搜索所选文件夹的任务</span><input id="searchInput" type="search" title="聚焦搜索框（/ 或 Ctrl+F）" placeholder="搜索全部任务的标题、说明、标签或状态" /></label>
+          <button id="newTaskAction" class="button primary new-task-button" type="button" title="新建任务（N）"><i data-lucide="circle-plus"></i><span>新建任务</span></button>
+        </div>
+        <div class="quick-filter-row">
+          <div class="quick-filters" role="group" aria-label="任务快捷筛选">
+            <button class="quick-filter active" data-quick-filter="all" type="button" aria-pressed="true">所有日期</button>
+            <button class="quick-filter" data-quick-filter="today" type="button" aria-pressed="false"><i data-lucide="calendar-clock"></i><span>今天与逾期</span></button>
+            <button class="quick-filter" data-quick-filter="unscheduled" type="button" aria-pressed="false">未排期</button>
+          </div>
+          <button id="dailySummaryAction" class="button ghost compact-button" type="button" title="查看跨任务的每日工作记录"><i data-lucide="notebook-tabs"></i><span>每日汇总</span></button>
+        </div>
+        <div class="task-sort-controls" role="group" aria-label="任务排序">
+          <div class="segmented sort-toggles">
+            <button class="segment sort-toggle" data-sort="priority" type="button" title="各目录内按优先级排列；文件夹按所选分支内待办的最高优先级排列" aria-pressed="false">优先级排序</button>
+            <button class="segment sort-toggle" data-sort="dueDate" type="button" title="各目录内按截止日期排列；文件夹按所选分支内待办的最早截止日期排列" aria-pressed="false">日期排序</button>
+          </div>
+          <label id="sortPrecedenceWrap" class="sort-precedence" hidden><span class="sr-only">组合排序顺序</span><select id="sortPrecedence" aria-label="组合排序顺序"><option value="priority">优先级优先</option><option value="dueDate">日期优先</option></select></label>
         </div>
         <!-- TEST-V10-042：状态筛选并入同一行，窄屏由 CSS 折行，省掉一整行工具条。 -->
         <div class="segmented status-segments" role="group" aria-label="任务状态筛选">
@@ -49,7 +73,8 @@
           <button class="segment status-segment" data-filter="completed" type="button">已完成</button>
           <button class="segment status-segment" data-filter="discarded" type="button">不再需要</button>
         </div>
-        <p id="dragHint" class="mode-hint">任务树中可拖动待办任务和优先级分界线</p>
+        <p id="dragHint" class="mode-hint">关闭排序时可拖动待办任务和优先级分界线</p>
+        <div id="activeFilters" class="active-filters" role="group" aria-label="当前筛选" hidden><span id="activeTagFilter" class="filter-chip" hidden></span><span id="activeFilterSummary" class="filter-summary"></span><button id="clearTaskFilters" class="button text-button" type="button">清除筛选</button></div>
       </div>
       <div class="list-head" aria-hidden="true"><span>任务</span><span>优先级</span><span>截止日期</span><span>操作</span></div>
       <div id="taskList" class="task-list" role="list" aria-label="任务">

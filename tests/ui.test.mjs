@@ -36,7 +36,8 @@ const [html, main, app, sidebar, board, taskWorkspace, dialogs, styleIndex, toke
   readFile(new URL("../src/styles/styles.css", import.meta.url), "utf8"),
 ]);
 const uiMarkup = [app, sidebar, board, taskWorkspace, dialogs].join("\n");
-const css = [tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss].join("\n");
+const uxCss = await readFile(new URL("../src/styles/ux-iteration.css", import.meta.url), "utf8");
+const css = [tokensCss, baseCss, layoutCss, statesCss, motionCss, responsiveCss, uxCss].join("\n");
 const merge = await readFile(new URL("../src/merge.ts", import.meta.url), "utf8");
 
 test("v0.6 styles are Vite-managed modules with component-local scoped rules", () => {
@@ -58,29 +59,35 @@ test("task header and rows share a stable four-column layout contract", () => {
   assert.match(css, /\.task-title-line strong\s*\{[^}]*overflow-wrap:\s*break-word[^}]*word-break:\s*normal/s);
   assert.match(uiMarkup, /<div class="list-head"[^>]*><span>任务<\/span><span>优先级<\/span><span>截止日期<\/span><span>操作<\/span>/);
   // TEST-V10-025：右侧三列按内容真实宽度收敛（优先级 40 = 药丸宽、截止日期下限 64 起随文案自增，
-  // TEST-V10-026：操作列下限收成三个按钮的 130px，只有逾期行才会撑到四个按钮的 175px），
+  // TEST-V10-026：操作列下限为两个常驻按钮的 85px，逾期行增加改期按钮后为 130px），
   // 列内不再留死白；列间距改为随任务条目宽度弹性伸缩的 --task-gap（8–22px），与标题一起参与排版。
-  assert.match(tokensCss, /--task-columns:\s*minmax\(0,\s*1fr\)\s*40px\s*minmax\(64px,\s*max-content\)\s*minmax\(130px,\s*max-content\)/);
+  assert.match(tokensCss, /--task-columns:\s*minmax\(0,\s*1fr\)\s*40px\s*minmax\(64px,\s*max-content\)\s*minmax\(85px,\s*max-content\)/);
   assert.match(tokensCss, /--task-gap:\s*clamp\(8px,\s*1\.5%,\s*22px\)/);
   assert.match(layoutCss, /\.list-head,\s*\.task-item\s*\{[^}]*column-gap:\s*var\(--task-gap/s);
   // 表头内容盒与任务行内容盒对齐：行是 4px 左边框 + 10px 内边距，表头必须是 padding: 0 10px 0 14px。
   assert.match(layoutCss, /\.list-head\s*\{[^}]*padding:\s*0 10px 0 14px/s);
   // 断点里不再硬改宽高：旧的 64/112/176、56/92/136 会把操作列压到小于四个按钮。
   assert.doesNotMatch(responsiveCss, /--task-columns:/);
-  // TEST-V10-026：任务区自身是容器，四列放不下时（内容宽度 < 470px）任务行换成两行排版：
+  // TEST-V10-026：任务区自身是容器，内容宽度 ≤620px 时提前切换两行排版：
   // 标题独占第一行，第二行「优先级 + 截止日期 + 操作按钮」。
   assert.match(layoutCss, /\.board\s*\{[^}]*container-type:\s*inline-size[^}]*container-name:\s*task-board/s);
-  assert.match(responsiveCss, /@container task-board \(max-width: 470px\)\s*\{\s*\.list-head\s*\{\s*display:\s*none;\s*\}\s*\.task-item\s*\{[^}]*grid-template-areas:\s*"main main main"\s*"priority date actions"/s);
-  // 手机端 ≤560px 保留同一套两行排版（容器查询不可用时的兜底），两处数值必须一致。
+  assert.match(uxCss, /@container task-board \(max-width: 620px\)\s*\{\s*\.list-head\s*\{\s*display:\s*none;\s*\}\s*\.task-item,\s*\.app-shell\.workspace-open \.task-item\s*\{[^}]*grid-template-areas:\s*"main main main"\s*"priority date actions"/s);
+  // 基础窄容器与手机端保留同一套兜底排版。
   const stackedBlocks = [...css.matchAll(/grid-template-columns:\s*40px minmax\(0, 1fr\) auto;\s*grid-template-areas:\s*"main main main"\s*"priority date actions";\s*gap:\s*8px 10px;/g)];
   assert.equal(stackedBlocks.length, 2);
 });
 
-test("schema v5 exposes only high and low priority with four exclusive views", () => {
+test("schema v5 exposes two priority levels and composable tree sorting controls", () => {
   assert.match(types, /export type Priority = "high" \| "low";/);
   assert.doesNotMatch(uiMarkup, /value="medium"/);
   assert.doesNotMatch(uiMarkup, /id="sortMode"/);
-  for (const mode of ["tree_manual", "global_priority", "global_due_date", "priority_then_due_date"]) assert.match(uiMarkup, new RegExp(`data-view="${mode}"`));
+  assert.doesNotMatch(board, /data-view=|view-segment/);
+  assert.match(board, /role="group" aria-label="任务排序"/);
+  for (const sort of ["priority", "dueDate"]) assert.match(board, new RegExp(`class="segment sort-toggle" data-sort="${sort}"[^>]*aria-pressed="false"`));
+  assert.match(board, /id="sortPrecedenceWrap"[^>]*hidden/);
+  assert.match(board, /id="sortPrecedence"[^>]*aria-label="组合排序顺序"/);
+  assert.match(renderer, /getTaskSortOptions\(state\.preferences\.viewMode\)/);
+  assert.match(renderer, /setHidden\(els\.sortPrecedenceWrap, !sortOptions\.priority \|\| !sortOptions\.dueDate\)/);
 });
 
 test("tree inline creation uses distinct folder and task icon actions", () => {
@@ -176,7 +183,7 @@ test("每个文件夹的条目分成待处理 / 已处理 / 不再需要三个�
   assert.match(renderer, /heading\.dataset\.action = "toggle-board-group"/);
   assert.match(renderer, /heading\.dataset\.group = group/);
   assert.match(renderer, /\["completed", "已处理", completed\],\s*\["discarded", "不再需要", discarded\],/);
-  assert.match(renderer, /createTaskNode\(task, state, view, depth, true, false, task\.priority\)/);
+  assert.match(renderer, /createTaskNode\(task, state, view, depth, isDragMode\(state, view\), task\.priority\)/);
   assert.doesNotMatch(renderer, /createGroupHeading\("已完成"/);
   assert.doesNotMatch(renderer, /handled-heading/);
   // 样式：分组标题 + 已完成/不再需要行保留优先级色条与底色。
@@ -198,18 +205,19 @@ test("按钮悬停提示带快捷键，且编辑文档时有 Ctrl 变体（TEST-
   assert.match(shortcutsTs, /export function withShortcut\(label: string, id: ShortcutId\): string \{/);
   assert.match(shortcutsTs, /return `\$\{label\}（\$\{shortcutHint\(id\)\}）`/);
   assert.match(shortcutsTs, /export function renderShortcutHelp\(host: HTMLElement\): void \{/);
-  // 键位：单键动作都配了 Ctrl 变体；undo/redo 在编辑框里不抢浏览器原生文本撤销。
-  for (const [id, plain, safe] of [["help", "?", "Ctrl+?"], ["search", "/", "Ctrl+/"], ["fullscreen", "F", "Ctrl+F"]]) {
+  // 搜索保留裸键和输入态组合键；全屏只用组合键，避免与查找和输入冲突。
+  for (const [id, plain, safe] of [["help", "?", "Ctrl+?"], ["search", "/", "Ctrl+F"]]) {
     assert.match(shortcutsTs, new RegExp(`${id}: \\{ plain: "${plain.replace(/[.?+/]/g, "\\$&")}", safe: "${safe.replace(/[.?+/]/g, "\\$&")}"`), `${id} 缺少 Ctrl 变体`);
   }
+  assert.match(shortcutsTs, /fullscreen: \{ plain: null, safe: "Ctrl\+Shift\+Enter",/);
   assert.match(shortcutsTs, /undo: \{ plain: "Ctrl\+Z", safe: null,/);
   assert.match(shortcutsTs, /redo: \{ plain: "Ctrl\+Shift\+Z", safe: null,/);
   // 按钮 hover 提示：title 带键位，aria-label 保持纯动作名（不影响读屏与 getByRole）。
   assert.match(board, /id="undoAction" type="button" title="撤销（Ctrl\+Z）" aria-label="撤销"/);
   assert.match(board, /id="redoAction" type="button" title="重做（Ctrl\+Shift\+Z）" aria-label="重做"/);
-  assert.match(board, /id="searchInput" type="search" title="聚焦搜索（\/ 或 Ctrl\+\/）"/);
+  assert.match(board, /id="searchInput" type="search" title="聚焦搜索框（\/ 或 Ctrl\+F）"/);
   assert.match(sidebar, /id="shortcutHelp"[^>]*title="查看键盘快捷键（\? 或 Ctrl\+\?）"[^>]*aria-label="查看键盘快捷键"/);
-  assert.match(taskWorkspace, /id="detailFullscreen" type="button" title="全屏显示任务工作区（F \/ Ctrl\+F）" aria-label="全屏显示任务工作区"/);
+  assert.match(taskWorkspace, /id="detailFullscreen" type="button" title="全屏显示任务工作区（Ctrl\+Shift\+Enter）" aria-label="全屏显示任务工作区"/);
   assert.match(taskWorkspace, /id="detailClose" type="button" title="关闭任务工作区（Esc）" aria-label="关闭任务工作区"/);
   // 全屏按钮在运行时会改写 title（退出全屏），同样要带键位。
   assert.match(events, /els\.detailFullscreen\.title = withShortcut\(label, "fullscreen"\)/);
@@ -287,8 +295,8 @@ test("界面风格可选，概览用开关和快捷 chips 替代下拉（TEST-V1
   assert.match(stylesCss, /:root\[data-style="contrast"\] \.tree-container\.folder-container::before \{ width: 3px; background: var\(--text\); border-radius: 0; \}/);
   assert.match(stylesCss, /:root\[data-style="paper"\] \.tree-container\.folder-container::before \{[^}]*border-left: 1px dashed/s);
   assert.match(stylesCss, /@media \(max-width: 560px\) \{[^}]*\.tree-container\.folder-container \{ margin-left: 10px; \}/s);
-  // 主题预设文件最后加载，才能覆盖 tokens.css 的主题变量。
-  assert.match(styleIndex, /@import "\.\/styles\.css";\s*$/);
+  // 主题预设覆盖 tokens.css，体验调整再覆盖各风格共用的布局。
+  assert.match(styleIndex, /@import "\.\/styles\.css";\s*@import "\.\/ux-iteration\.css";\s*$/);
   assert.match(stylesCss, /:root\[data-style="paper"\] \.task-item/);
   assert.match(stylesCss, /:root\[data-style="compact"\] \.task-item \{ min-height: 40px;/);
   // 概览：优先级只有两个值 → 开关（文字随状态变），不再是下拉。
@@ -297,7 +305,7 @@ test("界面风格可选，概览用开关和快捷 chips 替代下拉（TEST-V1
   assert.match(renderer, /els\.detailPrioritySwitch\.setAttribute\("aria-checked", String\(highPriority\)\)/);
   assert.match(renderer, /textContent = highPriority \? "高优先级" : "普通优先级"/);
   assert.match(events, /els\.detailPrioritySwitch\.addEventListener\("click"/);
-  assert.match(events, /type: "set-task-priority", id: task\.id, priority: next/);
+  assert.match(events, /els\.detailPrioritySwitch\.dataset\.priority = next;/);
   assert.match(layoutCss, /\.priority-switch\.is-high/);
   // 截止日期快捷 chips + 标签建议。
   assert.match(taskWorkspace, /class="date-chip" data-due-offset="0">今天</);
@@ -330,13 +338,17 @@ test("reschedule workflow and detail timeline are present", () => {
   assert.match(renderer, /setHidden\(els\.timelineSection/);
 });
 
-test("global tasks offer folder-path location and location clears blocking state", () => {
-  assert.match(renderer, /getFolderPath/);
-  assert.match(renderer, /dataset\.action = "locate-task"/);
-  assert.match(events, /set-view-mode", viewMode: "tree_manual"/);
-  assert.match(events, /set-status-filter", filter: "all"/);
-  assert.match(events, /getFolderAncestorIds/);
-  assert.match(events, /scrollIntoView/);
+test("folder selection exposes mixed states and sorting preserves the selected tree", () => {
+  assert.match(board, /id="clearFolderSelection"/);
+  assert.match(renderer, /setAttribute\("role", "checkbox"\)/);
+  assert.match(renderer, /setAttribute\("aria-checked", checked\)/);
+  assert.match(renderer, /selectionState\(new Set\(\[folder\.id, \.\.\.descendantIds\]\), selectedIds\)/);
+  assert.match(renderer, /renderTreeView\(state, visibleTasks, view, els\.taskList\)/);
+  assert.doesNotMatch(renderer, /renderGlobalView/);
+  assert.match(renderer, /const includedIds = new Set\(selectedIds\)/);
+  assert.match(renderer, /selectedIds\.has\(folderId \?\? "root"\) \? visibleTasks\.filter/);
+  assert.match(renderer, /siblings\.sort\(folderComparator\(state\)\)/);
+  assert.match(renderer, /尚未选择文件夹/);
 });
 
 test("Lucide icons, tooltips, aria labels, live announcements, and touch targets are wired", () => {
@@ -402,8 +414,8 @@ test("任务工作区全屏开关与会话内复位（TEST-V10-032）", () => {
   assert.match(responsiveCss, /\.app-shell\.workspace-full \.detail-resizer \{ display: none; \}/);
   // ≤560px 面板本来就是整屏浮层：全屏按钮隐藏。
   assert.match(responsiveCss, /\.detail-fullscreen \{ display: none; \}/);
-  // TEST-V10-039：帮助列表由 shortcuts.ts 注册表渲染，F 键位与 Ctrl 变体都在注册表里。
-  assert.match(shortcutsTs, /fullscreen: \{ plain: "F", safe: "Ctrl\+F", label: "全屏显示 \/ 退出任务工作区"/);
+  // TEST-V10-039：帮助列表由 shortcuts.ts 注册表渲染，全屏组合键也只由注册表提供。
+  assert.match(shortcutsTs, /fullscreen: \{ plain: null, safe: "Ctrl\+Shift\+Enter", label: "全屏显示 \/ 退出任务工作区"/);
 });
 
 test("文件夹树常驻主面板，Esc 优先收起抽屉（TEST-V10-028）", () => {
@@ -462,9 +474,9 @@ test("workspace-open keeps a mirrored header and animates the wide layout in", (
   assert.match(css, /\.app-shell\.workspace-open\s*\{\s*grid-template-columns:\s*minmax\(var\(--board-min, 420px\),\s*1fr\)\s*clamp\(var\(--workspace-min, 360px\),\s*var\(--workspace-width, 620px\),\s*var\(--workspace-max, 680px\)\)/);
   // TEST-V10-025：工作区打开时表头与任务行共用同一套列模板与弹性列间距——原来表头是
   // minmax(0,1fr) auto auto auto、行也是 auto auto auto，两侧内容不同（表头文字 24/36/48px、
-  // 行控件 40/104/175px）就会各自算列宽，行内两侧与行与行之间都会左右跳；现在两者都用基础规则的
-  // var(--task-columns)，打开态只收紧行距与弹性列间距。
-  assert.doesNotMatch(css, /\.app-shell\.workspace-open \.task-item\s*\{[^}]*grid-template-columns/s);
+  // 行控件宽度）就会各自算列宽，行内两侧与行与行之间都会左右跳；宽列表仍共用
+  // var(--task-columns)，窄容器由 ux-iteration.css 切换标题优先排版。
+  assert.doesNotMatch(responsiveCss, /\.app-shell\.workspace-open \.task-item\s*\{[^}]*grid-template-columns/s);
   assert.match(css, /\.app-shell\.workspace-open \.list-head,\s*\.app-shell\.workspace-open \.task-item\s*\{\s*gap:\s*5px var\(--task-gap/);
   assert.match(css, /\.list-head,\s*\.task-item\s*\{[^}]*grid-template-columns:\s*var\(--task-columns\)[^}]*column-gap:\s*var\(--task-gap/s);
   assert.match(css, /\.app-shell\.workspace-open \.detail-panel\s*\{[^}]*animation:\s*workspace-panel-in/s);

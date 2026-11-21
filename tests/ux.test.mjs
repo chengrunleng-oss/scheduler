@@ -55,8 +55,8 @@ test("快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008/0
   // TEST-V10-039：帮助列表由 shortcuts.ts 的注册表动态渲染（含 Ctrl 变体），模板里只留容器。
   assert.match(appDialogs, /<dl class="shortcut-list" id="shortcutList"><\/dl>/);
   assert.match(shortcutsTs, /help: \{ plain: "\?", safe: "Ctrl\+\?", label: "打开 \/ 关闭快捷键帮助" \}/);
-  assert.match(shortcutsTs, /search: \{ plain: "\/", safe: "Ctrl\+\/", label: "聚焦搜索框" \}/);
-  assert.match(shortcutsTs, /fullscreen: \{ plain: "F", safe: "Ctrl\+F", label: "全屏显示 \/ 退出任务工作区"/);
+  assert.match(shortcutsTs, /search: \{ plain: "\/", safe: "Ctrl\+F", label: "聚焦搜索框"/);
+  assert.match(shortcutsTs, /fullscreen: \{ plain: null, safe: "Ctrl\+Shift\+Enter", label: "全屏显示 \/ 退出任务工作区"/);
   assert.match(shortcutsTs, /undo: \{ plain: "Ctrl\+Z", safe: null, label: "撤销"/);
   assert.match(shortcutsTs, /redo: \{ plain: "Ctrl\+Shift\+Z", safe: null, label: "重做"/);
   assert.match(shortcutsTs, /bold: \{ plain: "Ctrl\+B", safe: "Ctrl\+B", label: "加粗" \}/);
@@ -77,13 +77,13 @@ test("快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008/0
   assert.match(eventsTs, /event\.key === "Enter" \|\| event\.key === " "/);
   assert.match(eventsTs, /event\.altKey && \(event\.key === "1" \|\| event\.key === "2"\)/);
   assert.match(eventsTs, /event\.key === "ArrowRight"/);
-  // TEST-V10-032：F 全屏 / 退出全屏（工作区打开时才拦截，输入控件内不拦截）。
-  assert.match(eventsTs, /key === "f" \|\| key === "F"/);
-  assert.match(eventsTs, /&& !typing && detailPanelOpen/);
+  // 全屏改为 Ctrl+Shift+Enter；裸 F 不再绑定，Ctrl+F 聚焦当前任务范围的搜索。
+  assert.doesNotMatch(eventsTs, /key === "f" \|\| key === "F"/);
+  assert.match(eventsTs, /key === "Enter" && event\.shiftKey && detailPanelOpen/);
   // TEST-V10-039：编辑文档（输入控件）里也能用的 Ctrl 变体。
   assert.match(eventsTs, /if \(modified && !event\.altKey\) \{/);
-  assert.match(eventsTs, /if \(letter === "f" && detailPanelOpen\) \{/);
-  assert.match(eventsTs, /if \(letter === "\/"\) \{/);
+  assert.match(eventsTs, /\(letter === "f" \|\| letter === "\/"\) && !event\.shiftKey/);
+  assert.match(eventsTs, /void focusTaskSearch\(\)/);
   assert.match(eventsTs, /if \(key === "\?" \|\| \(event\.shiftKey && letter === "\/"\)\) \{/);
   assert.match(eventsTs, /if \(!typing && !event\.altKey && letter === "z"\) \{/);
   assert.match(eventsTs, /void runHistoryOperation\(event\.shiftKey \? "redo" : "undo"\)/);
@@ -91,7 +91,7 @@ test("快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008/0
   assert.match(markdownEditorTs, /if \(key === "i"\)/);
   assert.match(markdownEditorTs, /withShortcut\("加粗", "bold"\)/);
   assert.match(markdownEditorTs, /withShortcut\("斜体", "italic"\)/);
-  assert.match(shortcutsTs, /fullscreen: \{ plain: "F", safe: "Ctrl\+F", label: "全屏显示 \/ 退出任务工作区"/);
+  assert.match(shortcutsTs, /fullscreen: \{ plain: null, safe: "Ctrl\+Shift\+Enter", label: "全屏显示 \/ 退出任务工作区"/);
   assert.match(shortcutsTs, /label: "逐层退出：弹窗 → 图片灯箱 → 区块放大 → 全屏 → 任务工作区" \}/);
 });
 

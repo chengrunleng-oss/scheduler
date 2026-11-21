@@ -14,6 +14,8 @@ import type {
   Task,
   TaskDraft,
   TaskFilter,
+  TaskQuickFilter,
+  TaskSortOptions,
   TaskStatus,
   InterfaceStyle,
   ThemeMode,
@@ -59,7 +61,7 @@ export function createDefaultState(now = Date.now()): AppState {
       interfaceStyle: "default",
       viewMode: "tree_manual",
       folderScope: "all",
-      defaultTaskDueDate: "today",
+      defaultTaskDueDate: "none",
       defaultTaskPriority: "low",
       expandedHandledContainers: [],
       navigationCollapsedFolders: [],
@@ -113,7 +115,7 @@ export function createEmptyState(): AppState {
       interfaceStyle: "default",
       viewMode: "tree_manual",
       folderScope: "all",
-      defaultTaskDueDate: "today",
+      defaultTaskDueDate: "none",
       defaultTaskPriority: "low",
       expandedHandledContainers: [],
       navigationCollapsedFolders: [],
@@ -248,13 +250,13 @@ export function coerceInterfaceStyle(value: unknown): InterfaceStyle {
 export function coerceViewMode(value: unknown): ViewMode {
   if (value === "global_priority" || value === "priority") return "global_priority";
   if (value === "global_due_date" || value === "due_date") return "global_due_date";
-  if (value === "priority_then_due_date") return value;
+  if (value === "priority_then_due_date" || value === "due_date_then_priority") return value;
   return "tree_manual";
 }
 
 export function coerceDefaultDueDate(value: unknown): DefaultTaskDueDate {
-  if (value === "tomorrow" || value === "next_workday" || value === "none" || value === "in_3_days" || value === "in_7_days" || value === "this_friday" || value === "next_monday") return value;
-  return "today";
+  if (value === "today" || value === "tomorrow" || value === "next_workday" || value === "none" || value === "in_3_days" || value === "in_7_days" || value === "this_friday" || value === "next_monday") return value;
+  return "none";
 }
 
 export function priorityRank(priority: Priority): number {
@@ -290,7 +292,7 @@ export function resolveDefaultDueDate(value: DefaultTaskDueDate, now = Date.now(
   if (value === "this_friday") {
     const base = new Date(`${today}T00:00:00`);
     const diff = (5 - base.getDay() + 7) % 7;
-    return addDays(today, diff === 0 ? 7 : diff);
+    return addDays(today, diff);
   }
   if (value === "next_monday") {
     const base = new Date(`${today}T00:00:00`);
@@ -336,6 +338,41 @@ export function getFolderDescendantIds(folders: Folder[], folderId: string): Set
   return descendants;
 }
 
+export function normalizeFolderScope(folders: Folder[], value: unknown): FolderScope {
+  if (value === "all") return "all";
+  const allowed = ["root", ...folders.map((folder) => folder.id)];
+  if (Array.isArray(value)) {
+    const selected = new Set(value.filter((id): id is string => typeof id === "string"));
+    const ids = allowed.filter((id) => selected.has(id));
+    return ids.length === allowed.length ? "all" : ids;
+  }
+  const legacyScope = normalizeText(value);
+  if (legacyScope === "root") return ["root"];
+  if (folders.some((folder) => folder.id === legacyScope)) {
+    const selected = new Set([legacyScope, ...getFolderDescendantIds(folders, legacyScope)]);
+    return allowed.filter((id) => selected.has(id));
+  }
+  return "all";
+}
+
+export function getSelectedFolderIds(folders: Folder[], scope: FolderScope): Set<string> {
+  const normalized = normalizeFolderScope(folders, scope);
+  return new Set(normalized === "all" ? ["root", ...folders.map((folder) => folder.id)] : normalized);
+}
+
+export function toggleFolderScope(folders: Folder[], scope: FolderScope, folderId: string): FolderScope {
+  if (folderId === "all") return normalizeFolderScope(folders, scope) === "all" ? [] : "all";
+  if (folderId !== "root" && !folders.some((folder) => folder.id === folderId)) return normalizeFolderScope(folders, scope);
+  const selected = getSelectedFolderIds(folders, scope);
+  const branch = folderId === "root" ? ["root"] : [folderId, ...getFolderDescendantIds(folders, folderId)];
+  const remove = branch.every((id) => selected.has(id));
+  for (const id of branch) {
+    if (remove) selected.delete(id);
+    else selected.add(id);
+  }
+  return normalizeFolderScope(folders, [...selected]);
+}
+
 export function getFolderDepth(folders: Folder[], folderId: string | null): number {
   if (!folderId) return 0;
   const byId = new Map(folders.map((folder) => [folder.id, folder]));
@@ -354,7 +391,7 @@ export function getFolderDepth(folders: Folder[], folderId: string | null): numb
 }
 
 export function getFolderPath(folders: Folder[], folderId: string | null): string {
-  if (!folderId) return "未分类";
+  if (!folderId) return "根目录";
   const byId = new Map(folders.map((folder) => [folder.id, folder]));
   const names: string[] = [];
   const visited = new Set<string>();
@@ -364,7 +401,7 @@ export function getFolderPath(folders: Folder[], folderId: string | null): strin
     names.unshift(current.name);
     current = current.parentId ? byId.get(current.parentId) : undefined;
   }
-  return names.join(" / ") || "未分类";
+  return names.join(" / ") || "根目录";
 }
 
 export function getFolderAncestorIds(folders: Folder[], folderId: string | null): string[] {
@@ -394,20 +431,28 @@ export function canAddFolder(folders: Folder[], parentId: string | null): boolea
   return (!parentId || folders.some((folder) => folder.id === parentId)) && getFolderDepth(folders, parentId) + 1 <= MAX_FOLDER_DEPTH;
 }
 
-export function selectVisibleTasks(state: AppState, query: string): Task[] {
+export interface TaskSelectionOptions {
+  quickFilter?: TaskQuickFilter;
+  tagFilter?: string;
+}
+
+export function selectVisibleTasks(state: AppState, query: string, options: TaskSelectionOptions = {}): Task[] {
   const normalizedQuery = normalizeText(query).toLowerCase();
-  const scopedFolderIds = getScopedFolderIds(state.folders, state.preferences.folderScope);
+  const selectedTag = normalizeText(options.tagFilter);
+  const today = toISODate();
+  const scopedFolderIds = getSelectedFolderIds(state.folders, state.preferences.folderScope);
   return state.tasks
     .filter((task) => {
       const effectiveStatus = task.pendingResolution ? "active" : task.status;
       const matchesStatus = state.preferences.activeStatusFilter === "all" || effectiveStatus === state.preferences.activeStatusFilter;
-      const matchesScope =
-        state.preferences.folderScope === "all" ||
-        (state.preferences.folderScope === "root"
-          ? task.folderId === null
-          : Boolean(task.folderId && scopedFolderIds.has(task.folderId)));
+      const matchesScope = scopedFolderIds.has(task.folderId ?? "root");
       const haystack = `${task.title} ${task.notes} ${task.tag} ${PRIORITY_LABELS[task.priority]} ${STATUS_LABELS[task.status]}`.toLowerCase();
-      return matchesStatus && matchesScope && (!normalizedQuery || haystack.includes(normalizedQuery));
+      const matchesQuickFilter = options.quickFilter === "today"
+        ? isEffectivelyActive(task) && Boolean(task.dueDate) && task.dueDate <= today
+        : options.quickFilter === "unscheduled"
+          ? isEffectivelyActive(task) && !task.dueDate
+          : true;
+      return matchesStatus && matchesScope && matchesQuickFilter && (!selectedTag || task.tag === selectedTag) && (!normalizedQuery || haystack.includes(normalizedQuery));
     })
     .sort(taskComparator(state.preferences.viewMode));
 }
@@ -418,10 +463,49 @@ function isEffectivelyActive(task: Task): boolean {
 
 export function taskComparator(viewMode: ViewMode): (a: Task, b: Task) => number {
   return (a, b) => {
-    if (viewMode === "global_due_date") return compareDueDates(a, b) || priorityRank(a.priority) - priorityRank(b.priority) || stableTaskOrder(a, b);
+    if (viewMode === "global_due_date") return compareDueDates(a, b) || stableTaskOrder(a, b);
+    if (viewMode === "due_date_then_priority") return compareDueDates(a, b) || priorityRank(a.priority) - priorityRank(b.priority) || stableTaskOrder(a, b);
     if (viewMode === "priority_then_due_date") return priorityRank(a.priority) - priorityRank(b.priority) || compareDueDates(a, b) || stableTaskOrder(a, b);
     if (viewMode === "global_priority") return priorityRank(a.priority) - priorityRank(b.priority) || stableTaskOrder(a, b);
     return stableTaskOrder(a, b);
+  };
+}
+
+export function getTaskSortOptions(mode: ViewMode): TaskSortOptions {
+  return {
+    priority: mode === "global_priority" || mode === "priority_then_due_date" || mode === "due_date_then_priority",
+    dueDate: mode === "global_due_date" || mode === "priority_then_due_date" || mode === "due_date_then_priority",
+    first: mode === "global_due_date" || mode === "due_date_then_priority" ? "dueDate" : "priority",
+  };
+}
+
+export function getTaskSortMode(options: TaskSortOptions): ViewMode {
+  if (options.priority && options.dueDate) return options.first === "dueDate" ? "due_date_then_priority" : "priority_then_due_date";
+  if (options.priority) return "global_priority";
+  return options.dueDate ? "global_due_date" : "tree_manual";
+}
+
+export function folderComparator(state: AppState, mode: ViewMode = state.preferences.viewMode): (a: Folder, b: Folder) => number {
+  const options = getTaskSortOptions(mode);
+  const selected = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+  const branches = new Map<string, { rank: number; dueDate: string }>();
+  for (const task of state.tasks) {
+    if (!isEffectivelyActive(task) || !selected.has(task.folderId ?? "root")) continue;
+    for (const id of getFolderAncestorIds(state.folders, task.folderId)) {
+      const aggregate = branches.get(id) ?? { rank: 2, dueDate: "" };
+      aggregate.rank = Math.min(aggregate.rank, priorityRank(task.priority));
+      if (task.dueDate && (!aggregate.dueDate || task.dueDate < aggregate.dueDate)) aggregate.dueDate = task.dueDate;
+      branches.set(id, aggregate);
+    }
+  }
+  return (a, b) => {
+    const left = branches.get(a.id) ?? { rank: 2, dueDate: "" };
+    const right = branches.get(b.id) ?? { rank: 2, dueDate: "" };
+    const priority = options.priority ? left.rank - right.rank : 0;
+    const date = options.dueDate ? compareDueDates(left, right) : 0;
+    const sorted = options.first === "dueDate" ? date || priority : priority || date;
+    const empty = options.priority || options.dueDate ? Number(left.rank === 2) - Number(right.rank === 2) : 0;
+    return sorted || empty || a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
   };
 }
 
@@ -477,7 +561,7 @@ function hydrateStructuredState(source: UnknownRecord, now: number): AppState {
     : [];
   return {
     schemaVersion: SCHEMA_VERSION,
-    preferences: hydratePreferences(source.preferences, source, folderIds),
+    preferences: hydratePreferences(source.preferences, source, folders),
     folders,
     tasks: normalizeTaskOrders(uniqueById(tasks)),
   };
@@ -496,7 +580,7 @@ function migrateLegacyState(source: UnknownRecord, now: number): AppState {
       interfaceStyle: coerceInterfaceStyle(sourcePreferences.interfaceStyle),
       viewMode: "tree_manual",
       folderScope: "all",
-      defaultTaskDueDate: "today",
+      defaultTaskDueDate: coerceDefaultDueDate(sourcePreferences.defaultTaskDueDate),
       defaultTaskPriority: "low",
       expandedHandledContainers: [],
       navigationCollapsedFolders: [],
@@ -512,10 +596,10 @@ function migrateLegacyState(source: UnknownRecord, now: number): AppState {
   };
 }
 
-function hydratePreferences(value: unknown, legacyRoot: UnknownRecord, folderIds: Set<string>): Preferences {
+function hydratePreferences(value: unknown, legacyRoot: UnknownRecord, folders: Folder[]): Preferences {
   const source = isRecord(value) ? value : legacyRoot;
-  const rawScope = normalizeText(source.folderScope);
-  const folderScope: FolderScope = rawScope === "root" || rawScope === "all" || folderIds.has(rawScope) ? rawScope : "all";
+  const folderIds = new Set(folders.map((folder) => folder.id));
+  const folderScope = normalizeFolderScope(folders, source.folderScope);
   return {
     activeStatusFilter: coerceFilter(source.activeStatusFilter ?? source.activeFilter),
     theme: coerceTheme(source.theme),
@@ -736,10 +820,6 @@ function sanitizeFolders(folders: Folder[]): Folder[] {
   });
 }
 
-function getScopedFolderIds(folders: Folder[], scope: FolderScope): Set<string> {
-  return scope === "all" || scope === "root" ? new Set() : new Set([scope, ...getFolderDescendantIds(folders, scope)]);
-}
-
 function getRelativeFolderDepth(folders: Folder[], folderId: string, ancestorId: string): number {
   const byId = new Map(folders.map((folder) => [folder.id, folder]));
   let current = byId.get(folderId);
@@ -751,7 +831,7 @@ function getRelativeFolderDepth(folders: Folder[], folderId: string, ancestorId:
   return current?.id === ancestorId ? depth : Number.POSITIVE_INFINITY;
 }
 
-function compareDueDates(a: Task, b: Task): number {
+function compareDueDates(a: Pick<Task, "dueDate">, b: Pick<Task, "dueDate">): number {
   if (!a.dueDate && !b.dueDate) return 0;
   if (!a.dueDate) return 1;
   if (!b.dueDate) return -1;
@@ -809,8 +889,8 @@ function isValidV4Preferences(value: UnknownRecord): boolean {
     (value.activeStatusFilter === "all" || isTaskStatus(value.activeStatusFilter)) &&
     (value.theme === "system" || value.theme === "light" || value.theme === "dark") &&
     (value.interfaceStyle === undefined || value.interfaceStyle === "default" || value.interfaceStyle === "paper" || value.interfaceStyle === "compact" || value.interfaceStyle === "minimal" || value.interfaceStyle === "contrast" || value.interfaceStyle === "card" || value.interfaceStyle === "magazine" || value.interfaceStyle === "swiss") &&
-    ["tree_manual", "global_priority", "global_due_date", "priority_then_due_date"].includes(String(value.viewMode)) &&
-    typeof value.folderScope === "string" &&
+    ["tree_manual", "global_priority", "global_due_date", "priority_then_due_date", "due_date_then_priority"].includes(String(value.viewMode)) &&
+    (typeof value.folderScope === "string" || (Array.isArray(value.folderScope) && value.folderScope.every((id) => typeof id === "string"))) &&
     ["today", "tomorrow", "next_workday", "in_3_days", "in_7_days", "this_friday", "next_monday", "none"].includes(String(value.defaultTaskDueDate)) &&
     (value.defaultTaskPriority === "high" || value.defaultTaskPriority === "low") &&
     Array.isArray(value.expandedHandledContainers) &&

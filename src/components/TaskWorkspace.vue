@@ -4,7 +4,7 @@
     <!-- TEST-V10-017：放大视图的左右边界，拖动可调文档列宽度（始终居中）。 -->
     <div id="zoomEdgeLeft" class="zoom-edge-handle left" role="separator" aria-orientation="vertical" aria-label="调整放大文档左边界" tabindex="0"></div>
     <div id="zoomEdgeRight" class="zoom-edge-handle right" role="separator" aria-orientation="vertical" aria-label="调整放大文档右边界" tabindex="0"></div>
-    <header class="detail-header"><div><p class="eyebrow">当前选择</p><h2>任务工作区</h2></div><div class="detail-header-actions"><button class="icon-button detail-fullscreen" id="detailFullscreen" type="button" title="全屏显示任务工作区（F / Ctrl+F）" aria-label="全屏显示任务工作区" aria-pressed="false"><i data-lucide="maximize-2"></i></button><button class="icon-button detail-close" id="detailClose" type="button" title="关闭任务工作区（Esc）" aria-label="关闭任务工作区"><i data-lucide="x"></i></button></div></header>
+    <header class="detail-header"><div><p class="eyebrow">当前选择</p><h2>任务工作区</h2></div><div class="detail-header-actions"><button class="icon-button detail-fullscreen" id="detailFullscreen" type="button" title="全屏显示任务工作区（Ctrl+Shift+Enter）" aria-label="全屏显示任务工作区" aria-pressed="false"><i data-lucide="maximize-2"></i></button><button class="icon-button detail-close" id="detailClose" type="button" title="关闭任务工作区（Esc）" aria-label="关闭任务工作区"><i data-lucide="x"></i></button></div></header>
     <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="任务工作区页面">
       <button id="overviewTab" class="workspace-tab active" type="button" role="tab" data-workspace-tab="overview" aria-controls="overviewPanel" aria-selected="true">概览</button>
       <button id="worklogTab" class="workspace-tab" type="button" role="tab" data-workspace-tab="worklog" aria-controls="worklogPanel" aria-selected="false">工作记录</button>
@@ -58,7 +58,7 @@
             <dl class="timestamps"><div><dt>创建时间</dt><dd id="detailCreatedAt">-</dd></div><div><dt>更新时间</dt><dd id="detailUpdatedAt">-</dd></div></dl>
             <section id="timelineSection" class="timeline-section" aria-labelledby="timelineTitle" hidden><h3 id="timelineTitle">变更记录</h3><ol id="rescheduleTimeline" class="timeline"></ol></section>
           </div>
-          <div class="detail-actions"><button class="button ghost" id="cancelDetail" type="button">取消</button><button class="button primary" type="submit">保存更改</button></div>
+          <div class="detail-actions"><span class="autosave-hint">编辑后自动保存到本地目录</span><button class="button ghost" id="cancelDetail" type="button">保存并关闭</button><button class="button secondary" type="submit">立即保存</button></div>
         </form>
       </section>
       <section id="worklogPanel" class="workspace-panel worklog-panel" role="tabpanel" aria-labelledby="worklogTab" hidden>

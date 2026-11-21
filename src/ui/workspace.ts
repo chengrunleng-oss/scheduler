@@ -31,7 +31,10 @@ import type { Elements } from "./selectors.js";
 export interface WorkspaceController {
   activateTask(taskId: string | null, tab: WorkspaceTab): Promise<void>;
   setTab(tab: WorkspaceTab): Promise<void>;
+  openWorklogDate(workDate: string, recordId?: string): Promise<void>;
   beforeTaskChange(): Promise<boolean>;
+  hasUnsavedChanges(): boolean;
+  exitSectionZoom(): void;
   syncTaskState(): void;
   refreshAttachments(): Promise<void>;
 }
@@ -51,6 +54,8 @@ export function createWorkspaceController(
   let activeWorkLogConflictOrigin: WorkLog["conflictOrigin"];
   let worklogEditor: MarkdownEditorHandle | null = null;
   let worklogDirty = false;
+  let worklogEditVersion = 0;
+  let worklogSaveLoop: Promise<boolean> | null = null;
   let savedWorklogMarkdown = "";
   let worklogTimer = 0;
   let attachmentPreviewUrl = "";
@@ -97,6 +102,7 @@ export function createWorkspaceController(
 
   function scheduleSave(): void {
     worklogDirty = true;
+    worklogEditVersion += 1;
     setSaveStatus("dirty");
     window.clearTimeout(worklogTimer);
     worklogTimer = window.setTimeout(() => { void saveWorklog(); }, 700);
@@ -124,42 +130,61 @@ export function createWorkspaceController(
     return true;
   }
 
-  async function saveWorklog(): Promise<boolean> {
+  function saveWorklog(): Promise<boolean> {
     window.clearTimeout(worklogTimer);
-    if (!activeTaskId || !worklogEditor) return true;
-    // TEST-V08-017：输入法合成中跳过保存并稍后重试，避免拼音中间态被持久化。
-    if (worklogEditor.isComposing()) { worklogTimer = window.setTimeout(() => { void saveWorklog(); }, 400); return true; }
-    const markdown = worklogEditor.getMarkdown();
-    if (!worklogDirty && normalizeMarkdown(markdown) === normalizeMarkdown(savedWorklogMarkdown)) return true;
-    if (!backend.available) {
-      setSaveStatus("error", backend.errorMessage);
-      return false;
-    }
-    setSaveStatus("saving");
-    try {
-      const progress = els.worklogProgress.value === "" ? null : Number(els.worklogProgress.value);
-      await backend.saveWorkLog({
-        id: activeWorkLogId ?? undefined,
-        taskId: activeTaskId,
-        workDate: activeWorkDate,
-        contentMarkdown: markdown,
-        progressPercent: progress,
-        conflictOrigin: activeWorkLogConflictOrigin,
-      });
-      worklogDirty = false;
-      savedWorklogMarkdown = markdown;
-      setSaveStatus("saved");
-      await renderWorklogHistory();
-      onActivityChanged?.();
-      return true;
-    } catch (error) {
-      if (error instanceof WorkspaceConflictError) {
-        const resolved = await resolveConflict(error, new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
-        if (resolved) return true;
+    if (worklogSaveLoop) return worklogSaveLoop;
+    worklogSaveLoop = drainWorklogSaves().finally(() => { worklogSaveLoop = null; });
+    return worklogSaveLoop;
+  }
+
+  async function drainWorklogSaves(): Promise<boolean> {
+    let changed = false;
+    while (activeTaskId && worklogEditor) {
+      // A composition is still an unfinished edit; block task/tab changes until it commits.
+      if (worklogEditor.isComposing()) {
+        worklogTimer = window.setTimeout(() => { void saveWorklog(); }, 400);
+        return false;
       }
-      setSaveStatus("error", error instanceof Error ? error.message : undefined);
-      return false;
+      const editor = worklogEditor;
+      const taskId = activeTaskId;
+      const markdown = editor.getMarkdown();
+      if (!worklogDirty && normalizeMarkdown(markdown) === normalizeMarkdown(savedWorklogMarkdown)) break;
+      if (!backend.available) {
+        setSaveStatus("error", backend.errorMessage);
+        return false;
+      }
+      const version = worklogEditVersion;
+      setSaveStatus("saving");
+      try {
+        const progress = els.worklogProgress.value === "" ? null : Number(els.worklogProgress.value);
+        const saved = await backend.saveWorkLog({
+          id: activeWorkLogId ?? undefined,
+          taskId,
+          workDate: activeWorkDate,
+          contentMarkdown: markdown,
+          progressPercent: progress,
+          conflictOrigin: activeWorkLogConflictOrigin,
+        });
+        changed = true;
+        if (activeTaskId !== taskId || worklogEditor !== editor) return false;
+        activeWorkLogId = saved.id;
+        activeWorkLogConflictOrigin = saved.conflictOrigin;
+        savedWorklogMarkdown = markdown;
+        worklogDirty = worklogEditVersion !== version || editor.getMarkdown() !== markdown;
+        setSaveStatus(worklogDirty ? "dirty" : "saved");
+      } catch (error) {
+        if (error instanceof WorkspaceConflictError) {
+          const latest = worklogEditor?.getMarkdown() ?? markdown;
+          const resolved = await resolveConflict(error, new Blob([latest], { type: "text/markdown;charset=utf-8" }));
+          if (resolved) return true;
+        }
+        setSaveStatus("error", error instanceof Error ? error.message : undefined);
+        return false;
+      }
     }
+    if (changed) { await renderWorklogHistory(); onActivityChanged?.(); }
+    if (worklogDirty && activeTaskId && worklogEditor) return drainWorklogSaves();
+    return true;
   }
 
   async function destroyEditors(): Promise<void> {
@@ -1684,9 +1709,14 @@ export function createWorkspaceController(
       if (tab === "worklog") await mountEditors();
       if (tab === "attachments") await renderAttachments();
     },
+    openWorklogDate: (workDate, recordId) => changeWorkDate(workDate, false, recordId),
     async beforeTaskChange() {
       return saveWorklog();
     },
+    hasUnsavedChanges() {
+      return worklogDirty || Boolean(worklogSaveLoop) || Boolean(worklogEditor?.isComposing());
+    },
+    exitSectionZoom: () => setSectionZoom(null),
     syncTaskState() {
       const readOnly = currentTask()?.status !== "active" || !backend.available;
       worklogEditor?.setReadonly(readOnly);

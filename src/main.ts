@@ -19,6 +19,7 @@ import { createRenderer } from "./ui/renderer.js";
 import { queryElements } from "./ui/selectors.js";
 import { createWorkspaceController } from "./ui/workspace.js";
 import { refreshRecentActivity } from "./ui/recent-activity.js";
+import { createDailySummaryController } from "./ui/daily-summary.js";
 
 createApp(App).mount("#app");
 await nextTick();
@@ -85,7 +86,12 @@ let lastScheduledState: AppState | null = store.getState();
 let currentSave = Promise.resolve(true);
 let pendingSaveState: AppState | null = null;
 let saveLoop: Promise<boolean> | null = null;
-document.documentElement.dataset.workspaceSaveState = backend.available ? "saved" : "unavailable";
+function publishWorkspaceSaveState(state: "saved" | "saving" | "error" | "unavailable"): void {
+  document.documentElement.dataset.workspaceSaveState = state;
+  document.dispatchEvent(new CustomEvent("workspace-save-state"));
+}
+
+publishWorkspaceSaveState(backend.available ? "saved" : "unavailable");
 
 function persistState(): Promise<boolean> {
   const state = store.getState();
@@ -94,7 +100,7 @@ function persistState(): Promise<boolean> {
   if (state === lastScheduledState) return currentSave;
   lastScheduledState = state;
   pendingSaveState = state;
-  document.documentElement.dataset.workspaceSaveState = "saving";
+  publishWorkspaceSaveState("saving");
   if (!saveLoop) {
     saveLoop = drainWorkspaceSaves().finally(() => { saveLoop = null; });
     currentSave = saveLoop;
@@ -121,12 +127,13 @@ async function drainWorkspaceSaves(): Promise<boolean> {
       }
     }
   }
-  document.documentElement.dataset.workspaceSaveState = latestSucceeded ? "saved" : "error";
+  publishWorkspaceSaveState(latestSucceeded ? "saved" : "error");
   return latestSucceeded;
 }
 
 const workspace = createWorkspaceController(els, store, backend, dialogs, persistState, refreshActivity);
 const bindings = bindEvents(els, store, dialogs, workspace, backend, persistState, render, refreshActivity);
+createDailySummaryController(els, store, backend, () => bindings.flushWorkspace(), (taskId, workDate, recordId) => bindings.openTask(taskId, "worklog", workDate, recordId));
 installImageLightbox();
 const dragAndDrop = createDragAndDrop(els.taskList, store, bindings.getViewState, (message) => {
   els.liveRegion.textContent = message;
@@ -162,6 +169,8 @@ window.addEventListener("pagehide", () => { void currentSave.finally(() => backe
 els.chooseWorkspaceDirectory.addEventListener("click", () => {
   void switchWorkspaceDirectory(false);
 });
+els.createWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false); });
+els.openWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false); });
 
 els.reauthorizeWorkspaceDirectory.addEventListener("click", () => {
   void switchWorkspaceDirectory(true);
@@ -180,6 +189,8 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
     return;
   }
   els.chooseWorkspaceDirectory.disabled = true;
+  els.createWorkspaceDirectory.disabled = true;
+  els.openWorkspaceDirectory.disabled = true;
   els.reauthorizeWorkspaceDirectory.disabled = true;
   try {
     let handle: WorkspaceDirectoryHandle;
@@ -244,6 +255,8 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
     dialogs.toast(error instanceof Error ? error.message : "本地工作区切换失败，当前数据未更改。");
   } finally {
     els.chooseWorkspaceDirectory.disabled = false;
+    els.createWorkspaceDirectory.disabled = false;
+    els.openWorkspaceDirectory.disabled = false;
     els.reauthorizeWorkspaceDirectory.disabled = false;
   }
 }
@@ -251,6 +264,8 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
 function updateWorkspaceStorageStatus(): void {
   const localBackend = backend instanceof LocalDirectoryBackend ? backend : null;
   const local = Boolean(localBackend);
+  const firstVisit = !local && directoryRecovery === "none";
+  els.workspaceWelcome.hidden = !firstVisit;
   const statusText = local
     ? `本地目录：${localBackend!.workspaceName}`
     : directoryRecovery === "permission" && storedDirectoryHandle
@@ -266,7 +281,7 @@ function updateWorkspaceStorageStatus(): void {
     els.emptyStateAction.hidden = true;
     els.emptyStateAction.textContent = "";
   } else {
-    els.emptyStateTitle.textContent = directoryRecovery === "permission" ? "需要重新授权本地目录" : "本地工作区不可用";
+    els.emptyStateTitle.textContent = firstVisit ? "开始使用任务工作台" : directoryRecovery === "permission" ? "需要重新授权本地目录" : "本地工作区不可用";
     els.emptyStateText.textContent = statusText;
     els.emptyStateAction.hidden = false;
     els.emptyStateAction.textContent = directoryRecovery === "permission" ? "重新授权原目录" : "选择本地目录";
@@ -279,7 +294,7 @@ function updateWorkspaceStorageStatus(): void {
   els.chooseWorkspaceDirectory.title = directoryAction;
   els.chooseWorkspaceDirectory.setAttribute("aria-label", directoryAction);
   els.reauthorizeWorkspaceDirectory.hidden = directoryRecovery !== "permission" || !storedDirectoryHandle;
-  for (const control of [els.exportData, els.importData, els.importHistory, els.undoAction, els.redoAction]) {
+  for (const control of [els.exportData, els.importData, els.importHistory, els.undoAction, els.redoAction, els.newTaskAction, els.dailySummaryAction]) {
     control.disabled = !local;
     control.setAttribute("aria-disabled", String(!local));
   }

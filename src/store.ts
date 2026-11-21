@@ -6,8 +6,10 @@ import {
   createId,
   createTask,
   getFolderDescendantIds,
+  getSelectedFolderIds,
   isOverdue,
   normalizeDate,
+  normalizeFolderScope,
   normalizeText,
   taskMatchesDraft,
   toISODate,
@@ -127,14 +129,14 @@ export function reduceState(state: AppState, action: StateAction): AppState {
 
     case "move-task": {
       const target = state.tasks.find((task) => task.id === action.id);
-      if (!target || target.status !== "active" || isOverdue(target, toISODate(action.now))) return state;
+      if (!target || target.status !== "active") return state;
       if (action.folderId && !state.folders.some((folder) => folder.id === action.folderId)) return state;
       return moveTask(state, target, action.folderId, action.priority, action.targetIndex, action.now ?? Date.now());
     }
 
     case "set-task-priority": {
       const target = state.tasks.find((task) => task.id === action.id);
-      if (!target || target.status !== "active" || target.priority === action.priority || isOverdue(target, toISODate(action.now))) return state;
+      if (!target || target.status !== "active" || target.priority === action.priority) return state;
       const count = state.tasks.filter((task) => task.id !== target.id && task.status === "active" && task.folderId === target.folderId && task.priority === action.priority && !isOverdue(task, toISODate(action.now))).length;
       return moveTask(state, target, target.folderId, action.priority, count, action.now ?? Date.now());
     }
@@ -273,8 +275,9 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       return state.preferences.viewMode === action.viewMode ? state : { ...state, preferences: { ...state.preferences, viewMode: action.viewMode } };
 
     case "set-folder-scope": {
-      const validScope = action.folderScope === "all" || action.folderScope === "root" || state.folders.some((folder) => folder.id === action.folderScope);
-      return !validScope || state.preferences.folderScope === action.folderScope ? state : { ...state, preferences: { ...state.preferences, folderScope: action.folderScope } };
+      if (!Array.isArray(action.folderScope) && action.folderScope !== "all" && action.folderScope !== "root" && !state.folders.some((folder) => folder.id === action.folderScope)) return state;
+      const folderScope = normalizeFolderScope(state.folders, action.folderScope);
+      return JSON.stringify(state.preferences.folderScope) === JSON.stringify(folderScope) ? state : { ...state, preferences: { ...state.preferences, folderScope } };
     }
 
     case "set-default-task-values":
@@ -349,7 +352,12 @@ export function reduceState(state: AppState, action: StateAction): AppState {
     case "add-folder": {
       const name = normalizeText(action.draft.name);
       if (!name || !canAddFolder(state.folders, action.draft.parentId)) return state;
-      return { ...state, folders: [...state.folders, createFolder({ ...action.draft, name }, action.now, undefined, nextFolderOrder(state.folders, action.draft.parentId))] };
+      const folder = createFolder({ ...action.draft, name }, action.now, undefined, nextFolderOrder(state.folders, action.draft.parentId));
+      const folders = [...state.folders, folder];
+      const selected = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+      if (selected.has(folder.parentId ?? "root")) selected.add(folder.id);
+      const folderScope = state.preferences.folderScope === "all" ? "all" : normalizeFolderScope(folders, [...selected]);
+      return { ...state, folders, preferences: { ...state.preferences, folderScope } };
     }
 
     case "update-folder": {
@@ -358,7 +366,11 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       if (!folder || !name || !canMoveFolder(state.folders, folder.id, action.draft.parentId)) return state;
       if (folder.name === name && folder.parentId === action.draft.parentId) return state;
       const order = folder.parentId === action.draft.parentId ? folder.order : nextFolderOrder(state.folders, action.draft.parentId);
-      return { ...state, folders: state.folders.map((item) => item.id === folder.id ? { ...item, name, parentId: action.draft.parentId, order, updatedAt: action.now ?? Date.now() } : item) };
+      return {
+        ...state,
+        folders: state.folders.map((item) => item.id === folder.id ? { ...item, name, parentId: action.draft.parentId, order, updatedAt: action.now ?? Date.now() } : item),
+        preferences: { ...state.preferences, folderScope: normalizeFolderScope(state.folders, state.preferences.folderScope) },
+      };
     }
 
     case "move-folder":
@@ -384,6 +396,13 @@ export function reduceState(state: AppState, action: StateAction): AppState {
 
 function moveTask(state: AppState, target: Task, folderId: string | null, priority: Priority, targetIndex: number, now: number): AppState {
   const today = toISODate(now);
+  // 逾期任务始终按截止日期展示，调整归属和优先级不需要先改期，也不改动普通任务的手动顺序。
+  if (isOverdue(target, today)) {
+    if (target.folderId === folderId && target.priority === priority) return state;
+    return normalizeActiveOrders(updateOneTask(state, target.id, {
+      ...target, folderId, priority, order: nextTaskOrder(state.tasks, folderId), updatedAt: now,
+    }));
+  }
   const targetGroup = state.tasks
     .filter((task) => task.id !== target.id && task.status === "active" && task.folderId === folderId && task.priority === priority && !isOverdue(task, today))
     .sort(stableTaskOrder);
@@ -447,7 +466,7 @@ function moveFolder(state: AppState, id: string, parentId: string | null, target
     const previous = state.folders[itemIndex];
     return previous && item.parentId === previous.parentId && item.order === previous.order;
   });
-  return unchanged ? state : { ...state, folders };
+  return unchanged ? state : { ...state, folders, preferences: { ...state.preferences, folderScope: normalizeFolderScope(state.folders, state.preferences.folderScope) } };
 }
 
 function deleteFolder(state: AppState, id: string, strategy: "move-contents" | "delete-branch"): AppState {
@@ -461,27 +480,31 @@ function deleteFolder(state: AppState, id: string, strategy: "move-contents" | "
   };
   if (strategy === "move-contents") {
     const destination = folder.parentId;
+    const folders = state.folders.filter((item) => item.id !== id).map((item) => item.parentId === id ? { ...item, parentId: destination } : item);
+    const selected = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+    if (selected.delete(id)) selected.add(destination ?? "root");
     return normalizeActiveOrders({
       ...state,
-      folders: state.folders.filter((item) => item.id !== id).map((item) => item.parentId === id ? { ...item, parentId: destination } : item),
+      folders,
       tasks: state.tasks.map((task) => repairPendingOrigin(task.folderId === id ? { ...task, folderId: destination } : task, destination)),
       preferences: {
         ...state.preferences,
-        folderScope: state.preferences.folderScope === id ? destination ?? "root" : state.preferences.folderScope,
-        expandedHandledContainers: state.preferences.expandedHandledContainers.filter((item) => item !== id),
+        folderScope: state.preferences.folderScope === "all" ? "all" : normalizeFolderScope(folders, [...selected]),
+        expandedHandledContainers: state.preferences.expandedHandledContainers.filter((item) => item !== id && !item.startsWith(`${id}:`)),
         navigationCollapsedFolders: state.preferences.navigationCollapsedFolders.filter((item) => item !== id),
       },
     });
   }
-  const scopeDeleted = deletedIds.has(state.preferences.folderScope);
+  const folders = state.folders.filter((item) => !deletedIds.has(item.id));
+  const selected = [...getSelectedFolderIds(state.folders, state.preferences.folderScope)].filter((selectedId) => !deletedIds.has(selectedId));
   return {
     ...state,
-    folders: state.folders.filter((item) => !deletedIds.has(item.id)),
+    folders,
     tasks: state.tasks.filter((task) => !task.folderId || !deletedIds.has(task.folderId)),
     preferences: {
       ...state.preferences,
-      folderScope: scopeDeleted ? folder.parentId ?? "root" : state.preferences.folderScope,
-      expandedHandledContainers: state.preferences.expandedHandledContainers.filter((item) => !deletedIds.has(item)),
+      folderScope: state.preferences.folderScope === "all" ? "all" : normalizeFolderScope(folders, selected),
+      expandedHandledContainers: state.preferences.expandedHandledContainers.filter((item) => ![...deletedIds].some((deletedId) => item === deletedId || item.startsWith(`${deletedId}:`))),
       navigationCollapsedFolders: state.preferences.navigationCollapsedFolders.filter((item) => !deletedIds.has(item)),
     },
   };

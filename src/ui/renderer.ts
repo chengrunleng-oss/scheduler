@@ -1,8 +1,10 @@
 import {
-  dueDateGroup,
+  folderComparator,
   getFolderDepth,
   getFolderDescendantIds,
   getFolderPath,
+  getSelectedFolderIds,
+  getTaskSortOptions,
   isBoardGroupExpanded,
   isDueOrOverdue,
   isOverdue,
@@ -35,6 +37,9 @@ export interface ViewState {
   selectedTaskId: string | null;
   detailPanelOpen: boolean;
   detailDirty: boolean;
+  overviewSaveState?: "saved" | "dirty" | "saving" | "error";
+  quickFilter?: "all" | "today" | "unscheduled";
+  tagFilter?: string;
   workspaceTab: WorkspaceTab;
   inlineCreate: InlineCreateState | null;
   flashTaskId: string | null;
@@ -68,11 +73,30 @@ export function createRenderer(els: Elements): Renderer {
       item.classList.toggle("active", active);
       item.setAttribute("aria-pressed", String(active));
     });
-    els.viewModes.forEach((item) => {
-      const active = item.dataset.view === state.preferences.viewMode;
+    const sortOptions = getTaskSortOptions(state.preferences.viewMode);
+    els.sortToggles.forEach((item) => {
+      const active = item.dataset.sort === "priority" ? sortOptions.priority : sortOptions.dueDate;
       item.classList.toggle("active", active);
       item.setAttribute("aria-pressed", String(active));
     });
+    els.sortPrecedence.value = sortOptions.first;
+    setHidden(els.sortPrecedenceWrap, !sortOptions.priority || !sortOptions.dueDate);
+    els.quickFilters.forEach((item) => {
+      const active = item.dataset.quickFilter === (view.quickFilter ?? "all");
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-pressed", String(active));
+    });
+    const filters = [
+      view.query ? `搜索“${view.query}”` : "",
+      view.quickFilter === "today" ? "今天与逾期" : view.quickFilter === "unscheduled" ? "未排期" : "",
+      state.preferences.activeStatusFilter !== "all" ? STATUS_LABELS[state.preferences.activeStatusFilter] : "",
+    ].filter(Boolean);
+    setHidden(els.activeFilters, !view.tagFilter && filters.length === 0);
+    setHidden(els.activeTagFilter, !view.tagFilter);
+    els.activeTagFilter.textContent = view.tagFilter ? `#${view.tagFilter}` : "";
+    els.activeFilterSummary.textContent = filters.join(" · ");
+    els.newTaskAction.disabled = document.documentElement.dataset.workspaceWritable !== "true";
+    els.dailySummaryAction.disabled = document.documentElement.dataset.workspaceWritable !== "true";
     els.themeSelect.value = state.preferences.theme;
     els.interfaceStyles.forEach((item) => {
       const active = item.dataset.styleValue === state.preferences.interfaceStyle;
@@ -104,11 +128,14 @@ export function createRenderer(els: Elements): Renderer {
     els.undoAction.disabled = !canUndo;
     els.redoAction.disabled = !canRedo;
     const dragEnabled = isDragMode(state, view);
-    els.dragHint.textContent = dragEnabled ? "可拖动待办任务和左侧优先级标签" : "切换到无搜索的任务树待办视图可拖动";
+    els.dragHint.textContent = dragEnabled ? "可拖动待办任务和左侧优先级标签" : state.preferences.viewMode !== "tree_manual" ? "关闭排序后可调整手动顺序" : "清除任务筛选后可拖动";
     els.dragHint.classList.toggle("is-disabled", !dragEnabled);
-    if (state.preferences.folderScope === "all") els.workspaceTitle.textContent = "全部任务";
-    else if (state.preferences.folderScope === "root") els.workspaceTitle.textContent = "未分类";
-    else els.workspaceTitle.textContent = state.folders.find((folder) => folder.id === state.preferences.folderScope)?.name ?? "全部任务";
+    const scopeLabel = describeFolderSelection(state);
+    els.workspaceTitle.textContent = scopeLabel;
+    els.workspaceTitle.title = scopeLabel;
+    els.searchInput.placeholder = `搜索${scopeLabel}的标题、说明、标签或状态`;
+    els.searchInput.setAttribute("aria-label", `搜索${scopeLabel}的任务`);
+    els.clearFolderSelection.disabled = getSelectedFolderIds(state.folders, state.preferences.folderScope).size === 0;
   }
 
   function renderMetrics(state: AppState): void {
@@ -124,10 +151,12 @@ export function createRenderer(els: Elements): Renderer {
   }
 
   function renderTasks(state: AppState, view: ViewState): void {
-    const visibleTasks = selectVisibleTasks(state, view.query);
+    const visibleTasks = selectVisibleTasks(state, view.query, { quickFilter: view.quickFilter ?? "all", tagFilter: view.tagFilter ?? "" });
     els.taskList.replaceChildren();
-    if (state.preferences.viewMode === "tree_manual") renderTreeView(state, visibleTasks, view, els.taskList);
-    else renderGlobalView(state, visibleTasks, view, els.taskList);
+    renderTreeView(state, visibleTasks, view, els.taskList);
+    const noFoldersSelected = getSelectedFolderIds(state.folders, state.preferences.folderScope).size === 0;
+    els.emptyStateTitle.textContent = noFoldersSelected ? "尚未选择文件夹" : "没有匹配的任务";
+    els.emptyStateText.textContent = noFoldersSelected ? "在左侧勾选文件夹或根目录任务，再搜索和查看任务。" : "调整当前范围内的筛选条件，或新建一项任务。";
     setHidden(els.emptyState, visibleTasks.length > 0);
     requestAnimationFrame(() => {
       els.taskList.querySelector<HTMLInputElement>(".inline-create input[name='title']")?.focus();
@@ -152,13 +181,20 @@ export function createRenderer(els: Elements): Renderer {
       setHidden(panel, !active);
     });
     if (!task) return;
-    fillFolderSelect(els.detailFolder, state.folders, view.detailDirty ? els.detailFolder.value : task.folderId ?? "", "未分类");
+    fillFolderSelect(els.detailFolder, state.folders, view.detailDirty ? els.detailFolder.value : task.folderId ?? "", "根目录");
     els.detailStatusBadge.className = `detail-status ${task.status}${task.pendingResolution ? " pending" : ""}`;
     els.detailStatusBadge.textContent = task.pendingResolution ? `${STATUS_LABELS[task.status]} · 等待确认` : STATUS_LABELS[task.status];
-    els.overviewSaveStatus.textContent = view.detailDirty ? "未保存" : "已保存";
-    els.overviewSaveStatus.className = `save-status${view.detailDirty ? " dirty" : ""}`;
+    const overviewSaveState = view.overviewSaveState ?? (view.detailDirty ? "dirty" : "saved");
+    els.overviewSaveStatus.textContent = ({ dirty: "未保存", saving: "保存中…", error: "保存失败，请重试", saved: "已保存到本地" })[overviewSaveState];
+    els.overviewSaveStatus.className = `save-status ${overviewSaveState}`;
     setHidden(els.timelineSection, task.rescheduleHistory.length + task.statusHistory.length === 0);
     renderTimeline(task, els.rescheduleTimeline);
+    // Render the local priority choice immediately, including while autosave is pending.
+    const highPriority = (view.detailDirty ? els.detailPrioritySwitch.dataset.priority : task.priority) === "high";
+    els.detailPrioritySwitch.dataset.priority = highPriority ? "high" : "low";
+    els.detailPrioritySwitch.setAttribute("aria-checked", String(highPriority));
+    els.detailPrioritySwitch.classList.toggle("is-high", highPriority);
+    els.detailPrioritySwitch.querySelector(".priority-switch-text")!.textContent = highPriority ? "高优先级" : "普通优先级";
     if (view.detailDirty) return;
     // TEST-V08-018：正在编辑（聚焦中）的字段不被重绘覆盖，避免保存规范化后
     // 的值把用户刚敲入的空格/回车抹掉。
@@ -167,12 +203,6 @@ export function createRenderer(els: Elements): Renderer {
     };
     writeIfNotEditing(els.detailTitle, task.title);
     writeIfNotEditing(els.detailNotes, task.notes);
-    // TEST-V10-043：优先级开关（文字随状态变化，配色与列表色条一致）。
-    const highPriority = (view.detailDirty ? els.detailPrioritySwitch.dataset.priority : task.priority) === "high";
-    els.detailPrioritySwitch.dataset.priority = highPriority ? "high" : "low";
-    els.detailPrioritySwitch.setAttribute("aria-checked", String(highPriority));
-    els.detailPrioritySwitch.classList.toggle("is-high", highPriority);
-    els.detailPrioritySwitch.querySelector(".priority-switch-text")!.textContent = highPriority ? "高优先级" : "普通优先级";
     // TEST-V10-043：标签建议来自已有标签，避免同义标签手打不一致。
     const tags = [...new Set(state.tasks.map((item) => item.tag.trim()).filter(Boolean))].slice(0, 20);
     els.detailTagOptions.replaceChildren(...tags.map((tag) => {
@@ -191,26 +221,34 @@ export function createRenderer(els: Elements): Renderer {
 
 function renderFolderTree(state: AppState, container: HTMLElement): void {
   container.replaceChildren();
+  const selectedIds = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+  const allIds = new Set(["root", ...state.folders.map((folder) => folder.id)]);
   container.append(
-    createScopeRow("all", "全部任务", state.tasks.length, state.preferences.folderScope === "all", "Folder"),
-    createScopeRow("root", "未分类", state.tasks.filter((task) => task.folderId === null).length, state.preferences.folderScope === "root", "ListPlus"),
+    createScopeRow("all", "全选", state.tasks.length, selectionState(allIds, selectedIds), "Folder"),
+    createScopeRow("root", "根目录任务", state.tasks.filter((task) => task.folderId === null).length, selectedIds.has("root") ? "true" : "false", "ListPlus"),
   );
-  const childrenByParent = groupFoldersByParent(state.folders);
+  const childrenByParent = groupFoldersByParent(state);
   const appendFolder = (folder: Folder, depth: number) => {
     const children = childrenByParent.get(folder.id) ?? [];
     const navCollapsed = state.preferences.navigationCollapsedFolders.includes(folder.id);
     const descendantIds = getFolderDescendantIds(state.folders, folder.id);
+    const checked = selectionState(new Set([folder.id, ...descendantIds]), selectedIds);
     const count = state.tasks.filter((task) => task.folderId === folder.id || Boolean(task.folderId && descendantIds.has(task.folderId))).length;
-    const row = createElement("div", { className: `folder-row${state.preferences.folderScope === folder.id ? " selected" : ""}` });
+    const row = createElement("div", { className: `folder-row${checked === "true" ? " selected" : checked === "mixed" ? " partially-selected" : ""}` });
     row.style.setProperty("--depth", String(depth));
     const toggle = iconButton("toggle-navigation-folder", navCollapsed ? "ChevronRight" : "ChevronDown", navCollapsed ? "展开导航文件夹" : "折叠导航文件夹", "folder-toggle");
     toggle.dataset.folderId = folder.id;
     toggle.disabled = children.length === 0;
-    const name = createElement("button", { className: "folder-name", title: folder.name });
+    const name = createElement("button", { className: "folder-name", title: `${getFolderPath(state.folders, folder.id)}（包含子文件夹）` });
     name.type = "button";
     name.dataset.action = "select-folder";
     name.dataset.folderId = folder.id;
-    name.append(icon("Folder", 16), document.createTextNode(folder.name), createElement("span", { className: "folder-count", text: String(count) }));
+    name.setAttribute("role", "checkbox");
+    name.setAttribute("aria-checked", checked);
+    name.setAttribute("aria-label", folder.name);
+    const check = createElement("span", { className: "folder-check" });
+    check.setAttribute("aria-hidden", "true");
+    name.append(check, icon("Folder", 16), createElement("span", { className: "folder-label", text: folder.name }), createElement("span", { className: "folder-count", text: String(count) }));
     // TEST-V10-029：文件夹面板只做导航——行内只保留「折叠 + 图标/名称/计数」，
     // 新建任务 / 新建子文件夹 / 重命名 / 删除 一律回主面板的任务树标题（那里本来就有）。
     row.append(toggle, name);
@@ -220,36 +258,66 @@ function renderFolderTree(state: AppState, container: HTMLElement): void {
   for (const folder of childrenByParent.get(null) ?? []) appendFolder(folder, 0);
 }
 
-function createScopeRow(scope: "all" | "root", label: string, count: number, selected: boolean, iconName: IconName): HTMLElement {
-  const row = createElement("div", { className: `folder-row root-folder-row${selected ? " selected" : ""}` });
+function selectionState(ids: Set<string>, selectedIds: Set<string>): "true" | "false" | "mixed" {
+  const selectedCount = [...ids].filter((id) => selectedIds.has(id)).length;
+  return selectedCount === ids.size ? "true" : selectedCount === 0 ? "false" : "mixed";
+}
+
+function describeFolderSelection(state: AppState): string {
+  if (state.preferences.folderScope === "all") return "全部任务";
+  const selectedIds = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+  if (!selectedIds.size) return "未选择文件夹";
+  const labels = [...selectedIds].map((id) => id === "root" ? "根目录任务" : state.folders.find((folder) => folder.id === id)?.name ?? "").filter(Boolean);
+  return labels.length <= 2 ? labels.join("、") : `${labels[0]}等 ${labels.length} 个目录`;
+}
+
+function createScopeRow(scope: "all" | "root", label: string, count: number, checked: "true" | "false" | "mixed", iconName: IconName): HTMLElement {
+  const row = createElement("div", { className: `folder-row root-folder-row${checked === "true" ? " selected" : checked === "mixed" ? " partially-selected" : ""}` });
   const button = createElement("button", { className: "folder-name", title: label });
   button.type = "button";
   button.dataset.action = "select-folder";
   button.dataset.folderId = scope;
-  button.append(icon(iconName, 16), document.createTextNode(label), createElement("span", { className: "folder-count", text: String(count) }));
+  button.setAttribute("role", "checkbox");
+  button.setAttribute("aria-checked", checked);
+  button.setAttribute("aria-label", label);
+  const check = createElement("span", { className: "folder-check" });
+  check.setAttribute("aria-hidden", "true");
+  button.append(check, icon(iconName, 16), createElement("span", { className: "folder-label", text: label }), createElement("span", { className: "folder-count", text: String(count) }));
   row.append(createElement("span", { className: "folder-toggle-spacer" }), button);
   return row;
 }
 
 function renderTreeView(state: AppState, visibleTasks: Task[], view: ViewState, container: HTMLElement): void {
-  const childrenByParent = groupFoldersByParent(state.folders);
-  const showEmpty = !view.query && state.preferences.activeStatusFilter === "all";
+  const selectedIds = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+  if (!selectedIds.size) return;
+  const childrenByParent = groupFoldersByParent(state);
+  const includedIds = new Set(selectedIds);
+  for (const selectedId of selectedIds) {
+    let parentId = state.folders.find((folder) => folder.id === selectedId)?.parentId;
+    while (parentId && !includedIds.has(parentId)) {
+      includedIds.add(parentId);
+      parentId = state.folders.find((folder) => folder.id === parentId)?.parentId;
+    }
+  }
+  const hasTaskFilters = Boolean(view.query || view.tagFilter || (view.quickFilter && view.quickFilter !== "all") || state.preferences.activeStatusFilter !== "all");
+  const showEmpty = !hasTaskFilters;
   const appendContainer = (folder: Folder | null, depth: number, parent: HTMLElement, includeRootFolders = false) => {
     const folderId = folder?.id ?? null;
+    if (folder && !includedIds.has(folder.id)) return;
     const descendants = folder ? getFolderDescendantIds(state.folders, folder.id) : new Set<string>();
-    const direct = visibleTasks.filter((task) => task.folderId === folderId);
+    const direct = selectedIds.has(folderId ?? "root") ? visibleTasks.filter((task) => task.folderId === folderId) : [];
     const branchCount = folder
       ? visibleTasks.filter((task) => task.folderId === folder.id || Boolean(task.folderId && descendants.has(task.folderId))).length
       : includeRootFolders ? visibleTasks.length : direct.length;
     if (!showEmpty && branchCount === 0 && view.inlineCreate?.folderId !== folderId) return;
     const sortableCount = direct.filter((task) => task.status === "active" && !isOverdue(task)).length;
-    const heading = createTreeHeading(state, folder, folder ? branchCount : direct.length, sortableCount, depth);
+    const heading = createTreeHeading(state, folder, branchCount, sortableCount, depth, isDragMode(state, view));
     const layer = folder ? Math.max(1, Math.min(4, getFolderDepth(state.folders, folder.id))) : 0;
     const branch = createElement("section", { className: `tree-container tree-depth-${layer}${folder ? " folder-container" : " root-container"}` });
     branch.dataset.treeFolderId = folderId ?? "root";
     branch.style.setProperty("--tree-depth", String(depth));
     const contents = createElement("div", { className: "tree-container-contents" });
-    if (folder?.collapsed && !view.query) contents.hidden = true;
+    if (folder?.collapsed) contents.hidden = true;
     branch.append(heading, contents);
     parent.append(branch);
     if (folder && view.inlineCreate?.folderId === folderId) contents.append(createInlineForm(state, view.inlineCreate));
@@ -260,22 +328,12 @@ function renderTreeView(state: AppState, visibleTasks: Task[], view: ViewState, 
     renderDirectTasks(state, direct, view, folderId, depth + 1, contents);
     if (!view.query && state.preferences.activeStatusFilter === "all") renderHandledSections(state, direct, view, folderId, depth + 1, contents);
   };
-  if (state.preferences.folderScope === "root") {
-    appendContainer(null, 0, container);
-    if (view.inlineCreate?.folderId === null) container.append(createInlineForm(state, view.inlineCreate));
-    container.append(createRootCreateActions());
-  }
-  else if (state.preferences.folderScope !== "all") {
-    const folder = state.folders.find((item) => item.id === state.preferences.folderScope);
-    if (folder) appendContainer(folder, 0, container);
-  } else {
-    appendContainer(null, 0, container, true);
-    if (view.inlineCreate?.folderId === null) container.append(createInlineForm(state, view.inlineCreate));
-    container.append(createRootCreateActions());
-  }
+  appendContainer(null, 0, container, true);
+  if (view.inlineCreate?.folderId === null) container.append(createInlineForm(state, view.inlineCreate));
+  if (selectedIds.has("root")) container.append(createRootCreateActions());
 }
 
-function createTreeHeading(state: AppState, folder: Folder | null, count: number, sortableCount: number, depth: number): HTMLElement {
+function createTreeHeading(state: AppState, folder: Folder | null, count: number, sortableCount: number, depth: number, draggable: boolean): HTMLElement {
   const folderId = folder?.id ?? null;
   const recent = folder ? recentActivitySets.folders.has(folder.id) : false;
   const heading = createElement("div", { className: `group-heading tree-group-heading${recent ? " activity-recent" : ""}` });
@@ -285,6 +343,7 @@ function createTreeHeading(state: AppState, folder: Folder | null, count: number
   if (folder) {
     // TEST-V09-007：文件夹拖拽手柄（专用 GripVertical，避免与表头折叠/点击冲突）。
     const handle = iconButton("drag-folder", "GripVertical", "拖动文件夹", "folder-drag-handle");
+    handle.disabled = !draggable;
     handle.dataset.folderId = folder.id;
     heading.append(handle);
     const toggle = iconButton("toggle-folder", folder.collapsed ? "ChevronRight" : "ChevronDown", folder.collapsed ? "展开文件夹" : "折叠文件夹", "folder-toggle");
@@ -294,7 +353,7 @@ function createTreeHeading(state: AppState, folder: Folder | null, count: number
     heading.dataset.toggleFolderId = folder.id;
     heading.title = folder.collapsed ? "展开文件夹" : "折叠文件夹";
   } else heading.append(createElement("span", { className: "folder-toggle-spacer" }));
-  const label = createElement("strong", { text: folder?.name ?? "未分类" });
+  const label = createElement("strong", { text: folder?.name ?? "根目录" });
   heading.append(icon("Folder", 16), label, createElement("span", { className: "group-count", text: String(count) }));
   const actions = createElement("span", { className: "group-actions" });
   if (folder) {
@@ -307,7 +366,7 @@ function createTreeHeading(state: AppState, folder: Folder | null, count: number
     disableWithoutWorkspace(addFolder);
     actions.append(addTask, addFolder, createFolderMenu(folder));
   }
-  if (sortableCount >= 2) {
+  if (sortableCount >= 2 && state.preferences.viewMode === "tree_manual") {
     const suggest = iconButton("suggest-order", "CalendarPlus", "建议按截止日期整理", "group-action");
     suggest.dataset.folderId = folderId ?? "root";
     actions.append(suggest);
@@ -341,7 +400,7 @@ function createFolderMenu(folder: Folder): HTMLElement {
 
 function createRootCreateActions(): HTMLElement {
   const row = createElement("div", { className: "root-create-actions" });
-  const addTask = iconButton("start-inline-task", "ListPlus", "新建未分类任务", "root-create-button create-task-action");
+  const addTask = iconButton("start-inline-task", "ListPlus", "新建根目录任务", "root-create-button create-task-action");
   disableWithoutWorkspace(addTask);
   addTask.dataset.folderId = "root";
   addTask.append(createElement("span", { text: "新建任务" }));
@@ -394,15 +453,15 @@ function createInlineForm(state: AppState, inline: InlineCreateState): HTMLEleme
 }
 
 function renderDirectTasks(state: AppState, tasks: Task[], view: ViewState, folderId: string | null, depth: number, container: HTMLElement): void {
-  const dragEnabled = isDragMode(state, view);
   if (view.query) {
-    for (const task of tasks) container.append(createTaskNode(task, state, view, depth, false));
+    for (const task of [...tasks].sort(taskComparator(state.preferences.viewMode))) container.append(createTaskNode(task, state, view, depth, false, task.priority));
     return;
   }
   // TEST-V10-037：只看「已完成 / 不再需要」时保持平铺列表，但同样保留优先级配色。
   if (state.preferences.activeStatusFilter === "completed" || state.preferences.activeStatusFilter === "discarded") {
-    for (const task of [...tasks].sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0))) {
-      container.append(createTaskNode(task, state, view, depth, false, false, task.priority));
+    const compare = state.preferences.viewMode === "tree_manual" ? (a: Task, b: Task) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0) : taskComparator(state.preferences.viewMode);
+    for (const task of [...tasks].sort(compare)) {
+      container.append(createTaskNode(task, state, view, depth, false, task.priority));
     }
     return;
   }
@@ -446,18 +505,24 @@ function renderPendingGroup(state: AppState, tasks: Task[], view: ViewState, fol
     container.append(createBoardGroupHeading("待处理", pending.length, expanded, containerId, "pending"));
   }
   if (!expanded) return;
+  if (state.preferences.viewMode !== "tree_manual") {
+    for (const task of [...pending].sort(taskComparator(state.preferences.viewMode))) {
+      container.append(createTaskNode(task, state, view, depth, false, task.priority));
+    }
+    return;
+  }
   const overdue = pending.filter((task) => isOverdue(task, today)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   if (overdue.length) {
     container.append(createSubheading("逾期", overdue.length, "overdue-heading"));
-    for (const task of overdue) container.append(createTaskNode(task, state, view, depth, dragEnabled));
+    for (const task of overdue) container.append(createTaskNode(task, state, view, depth, dragEnabled, task.priority));
   }
   const waiting = pending.filter((task) => Boolean(task.pendingResolution) && !isOverdue(task, today));
   const ordinary = pending.filter((task) => !task.pendingResolution && !isOverdue(task, today));
   const high = [...ordinary.filter((task) => task.priority === "high"), ...waiting.filter((task) => task.priority === "high")].sort(stableTaskOrder);
   const low = [...ordinary.filter((task) => task.priority === "low"), ...waiting.filter((task) => task.priority === "low")].sort(stableTaskOrder);
-  for (const task of high) container.append(createTaskNode(task, state, view, depth, dragEnabled, false, "high"));
+  for (const task of high) container.append(createTaskNode(task, state, view, depth, dragEnabled, "high"));
   if (state.preferences.activeStatusFilter !== "all" || ordinary.length || waiting.length) container.append(createPriorityDivider(folderId, dragEnabled));
-  for (const task of low) container.append(createTaskNode(task, state, view, depth, dragEnabled, false, "low"));
+  for (const task of low) container.append(createTaskNode(task, state, view, depth, dragEnabled, "low"));
 }
 
 // TEST-V08-016/037：已处理与不再需要各自一个折叠分组，折叠态完全收起（不保留预览条目）。
@@ -468,8 +533,9 @@ function renderHandledSections(state: AppState, tasks: Task[], view: ViewState, 
     if (a.priority !== b.priority) return a.priority === "high" ? -1 : 1;
     return (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0);
   };
-  const completed = tasks.filter((task) => task.status === "completed" && !task.pendingResolution).sort(byPriorityThenResolved);
-  const discarded = tasks.filter((task) => task.status === "discarded" && !task.pendingResolution).sort(byPriorityThenResolved);
+  const compare = state.preferences.viewMode === "tree_manual" ? byPriorityThenResolved : taskComparator(state.preferences.viewMode);
+  const completed = tasks.filter((task) => task.status === "completed" && !task.pendingResolution).sort(compare);
+  const discarded = tasks.filter((task) => task.status === "discarded" && !task.pendingResolution).sort(compare);
   const containerId = folderId ?? "root";
   for (const [group, label, members] of [
     ["completed", "已处理", completed],
@@ -479,7 +545,7 @@ function renderHandledSections(state: AppState, tasks: Task[], view: ViewState, 
     const expanded = isBoardGroupExpanded(state.preferences.expandedHandledContainers, containerId, group);
     container.append(createBoardGroupHeading(label, members.length, expanded, containerId, group));
     if (!expanded) continue;
-    for (const task of members) container.append(createTaskNode(task, state, view, depth, true, false, task.priority));
+    for (const task of members) container.append(createTaskNode(task, state, view, depth, isDragMode(state, view), task.priority));
   }
 }
 
@@ -495,35 +561,7 @@ function createBoardGroupHeading(label: string, count: number, expanded: boolean
   return heading;
 }
 
-function renderGlobalView(state: AppState, tasks: Task[], view: ViewState, container: HTMLElement): void {
-  if (state.preferences.viewMode === "global_priority") {
-    for (const priority of ["high", "low"] as const) {
-      const members = tasks.filter((task) => task.priority === priority).sort(taskComparator("global_priority"));
-      if (!members.length) continue;
-      container.append(createGroupHeading(`${PRIORITY_LABELS[priority]}优先级`, members.length));
-      for (const task of members) container.append(createTaskNode(task, state, view, 0, false, true));
-    }
-    return;
-  }
-  if (state.preferences.viewMode === "global_due_date") {
-    const groups = [["overdue", "已逾期"], ["today", "今天"], ["next_seven_days", "未来七天"], ["later", "更晚"], ["unscheduled", "未设置日期"]] as const;
-    for (const [group, label] of groups) {
-      const members = tasks.filter((task) => dueDateGroup(task) === group).sort(taskComparator("global_due_date"));
-      if (!members.length) continue;
-      container.append(createGroupHeading(label, members.length));
-      for (const task of members) container.append(createTaskNode(task, state, view, 0, false, true));
-    }
-    return;
-  }
-  for (const priority of ["high", "low"] as const) {
-    const members = tasks.filter((task) => task.priority === priority).sort(taskComparator("priority_then_due_date"));
-    if (!members.length) continue;
-    container.append(createGroupHeading(`${PRIORITY_LABELS[priority]}优先级 · 按日期`, members.length));
-    for (const task of members) container.append(createTaskNode(task, state, view, 0, false, true));
-  }
-}
-
-function createTaskNode(task: Task, state: AppState, view: ViewState, depth: number, draggable: boolean, global = false, priorityBand?: Priority): HTMLElement {
+function createTaskNode(task: Task, state: AppState, view: ViewState, depth: number, draggable: boolean, priorityBand?: Priority): HTMLElement {
   const selected = task.id === view.selectedTaskId;
   const overdue = isOverdue(task);
   const pending = Boolean(task.pendingResolution);
@@ -557,12 +595,14 @@ function createTaskNode(task: Task, state: AppState, view: ViewState, depth: num
   // TEST-V10-042：不再渲染「无标签」占位（之前几乎每行都挂一句废话，还把行高撑到 68px）；
   // 标签与标题同一行（CSS .task-main flex-wrap），meta 只在有内容时出现。
   const meta = createElement("small", { className: "task-meta" });
-  if (global) {
-    const path = createElement("button", { className: "folder-path", text: getFolderPath(state.folders, task.folderId), title: "在任务树中定位" });
-    path.type = "button";
-    path.dataset.action = "locate-task";
-    meta.append(path);
-  } else if (task.tag.trim()) meta.append(document.createTextNode(`#${task.tag}`));
+  if (task.tag.trim()) {
+    const tag = createElement("button", { className: `task-tag${view.tagFilter === task.tag ? " active" : ""}`, text: `#${task.tag}`, title: `筛选标签“${task.tag}”` });
+    tag.type = "button";
+    tag.dataset.action = "filter-tag";
+    tag.dataset.tag = task.tag;
+    tag.setAttribute("aria-label", `筛选标签 ${task.tag}`);
+    meta.append(tag);
+  }
   if (pending && task.pendingResolution) {
     const seconds = Math.max(0, Math.ceil((task.pendingResolution.executeAt - Date.now()) / 1_000));
     meta.append(document.createTextNode(` · ${seconds} 秒内可撤销`));
@@ -581,23 +621,22 @@ function createTaskNode(task: Task, state: AppState, view: ViewState, depth: num
   const priority = createElement("span", { className: `priority ${task.priority}`, text: PRIORITY_LABELS[task.priority] });
   const time = createElement("time", { text: formatDueDate(task) });
   time.dateTime = task.dueDate;
-  node.append(main, priority, time, createTaskActions(task, global));
+  node.append(main, priority, time, createTaskActions(task));
   return node;
 }
 
-function createTaskActions(task: Task, global: boolean): HTMLElement {
+function createTaskActions(task: Task): HTMLElement {
   const actions = createElement("div", { className: "task-actions" });
   if (task.pendingResolution) {
     actions.append(iconButton("cancel-resolution", "Undo2", "撤销处理"));
     return actions;
   }
   if (task.status === "active") {
-    actions.append(iconButton("complete", "Check", "标记为已完成"), iconButton("discard", "Ban", "标记为不再需要"));
+    actions.append(iconButton("complete", "Check", "标记为已完成"));
     if (isOverdue(task)) actions.append(iconButton("reschedule", "CalendarPlus", "重新安排截止日期"));
     actions.append(iconButton("move-menu", "MoreHorizontal", "更多任务操作"));
   } else {
     actions.append(iconButton("restore", "Undo2", "恢复为待办"));
-    if (global) actions.append(iconButton("locate-task", "LocateFixed", "在任务树中定位"));
   }
   if (task.status !== "active") actions.append(iconButton("delete", "Trash2", "删除任务", "icon-button danger"));
   return actions;
@@ -606,12 +645,6 @@ function createTaskActions(task: Task, global: boolean): HTMLElement {
 function createSubheading(label: string, count: number, className: string): HTMLElement {
   const heading = createElement("div", { className: `subheading ${className}` });
   heading.append(document.createTextNode(label), createElement("span", { text: String(count) }));
-  return heading;
-}
-
-function createGroupHeading(label: string, count: number): HTMLElement {
-  const heading = createElement("div", { className: "group-heading" });
-  heading.append(document.createTextNode(label), createElement("span", { className: "group-count", text: String(count) }));
   return heading;
 }
 
@@ -631,14 +664,14 @@ export function fillFolderSelect(select: HTMLSelectElement, folders: Folder[], s
   select.value = Array.from(select.options).some((option) => option.value === selectedValue) ? selectedValue : "";
 }
 
-function groupFoldersByParent(folders: Folder[]): Map<string | null, Folder[]> {
+function groupFoldersByParent(state: AppState): Map<string | null, Folder[]> {
   const result = new Map<string | null, Folder[]>();
-  for (const folder of folders) {
+  for (const folder of state.folders) {
     const siblings = result.get(folder.parentId) ?? [];
     siblings.push(folder);
     result.set(folder.parentId, siblings);
   }
-  for (const siblings of result.values()) siblings.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+  for (const siblings of result.values()) siblings.sort(folderComparator(state));
   return result;
 }
 
@@ -695,5 +728,5 @@ function stableTaskOrder(a: Task, b: Task): number {
 }
 
 function isDragMode(state: AppState, view: ViewState): boolean {
-  return state.preferences.viewMode === "tree_manual" && !view.query && !["completed", "discarded"].includes(state.preferences.activeStatusFilter);
+  return state.preferences.viewMode === "tree_manual" && !view.query && !(view.quickFilter && view.quickFilter !== "all") && !view.tagFilter && !["completed", "discarded"].includes(state.preferences.activeStatusFilter);
 }

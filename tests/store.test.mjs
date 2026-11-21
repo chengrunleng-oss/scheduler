@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createSourceLoader } from "./vite-source-loader.mjs";
 
 const source = await createSourceLoader();
-const { createDefaultState, hydrateState } = await source.load("domain.ts");
+const { createDefaultState, getSelectedFolderIds, hydrateState, isOverdue } = await source.load("domain.ts");
 const { createStore, reduceState } = await source.load("store.ts");
 const { LEGACY_STORAGE_KEYS, STORAGE_KEY, loadStateFromStorage, parseBackupFile, saveStateToStorage } = await source.load("storage.ts");
 after(() => source.close());
@@ -67,6 +67,38 @@ test("priority divider changes every crossed task in one history entry", () => {
   assert.deepEqual(work.map((task) => task.priority), ["high", "high", "high"]);
   store.undo();
   assert.deepEqual(store.getState().tasks.filter((task) => task.folderId === "folder-work").map((task) => task.priority), ["high", "low", "low"]);
+});
+
+test("overdue tasks can change folder and priority without changing their deadline and remain undoable", () => {
+  const state = createDefaultState(now);
+  state.tasks[0] = { ...state.tasks[0], dueDate: "2026-08-01" };
+  const store = createStore(state);
+  store.dispatch({ type: "move-task", id: "task-1", folderId: "folder-personal", priority: "low", targetIndex: 0, now });
+  const moved = store.getState().tasks.find((task) => task.id === "task-1");
+  assert.equal(moved.folderId, "folder-personal");
+  assert.equal(moved.priority, "low");
+  assert.equal(moved.dueDate, "2026-08-01");
+  assert.equal(isOverdue(moved, "2026-08-10"), true);
+  store.undo();
+  assert.equal(store.getState().tasks[0].folderId, "folder-work");
+  assert.equal(store.getState().tasks[0].priority, "high");
+  store.dispatch({ type: "set-task-priority", id: "task-1", priority: "low", now });
+  const reprioritized = store.getState().tasks.find((task) => task.id === "task-1");
+  assert.equal(reprioritized.priority, "low");
+  assert.equal(reprioritized.dueDate, "2026-08-01");
+  const reordered = reduceState(store.getState(), { type: "move-task", id: "task-1", folderId: "folder-work", priority: "low", targetIndex: 10, now });
+  assert.equal(reordered, store.getState());
+});
+
+test("overdue detail and explicit move paths apply the same folder and priority changes", () => {
+  const state = createDefaultState(now);
+  state.tasks[0] = { ...state.tasks[0], dueDate: "2026-08-01" };
+  const target = state.tasks[0];
+  const draft = { title: target.title, notes: target.notes, priority: "low", dueDate: target.dueDate, tag: target.tag, status: target.status, folderId: "folder-personal" };
+  const detail = reduceState(state, { type: "update-task", id: target.id, draft, now });
+  const moved = reduceState(state, { type: "move-task", id: target.id, folderId: draft.folderId, priority: draft.priority, targetIndex: 0, now });
+  for (const key of ["folderId", "priority", "dueDate", "status"]) assert.equal(moved.tasks[0][key], detail.tasks[0][key]);
+  assert.equal(reduceState(state, { type: "move-task", id: target.id, folderId: "missing", priority: "low", targetIndex: 0, now }), state);
 });
 
 test("resolution status changes immediately, can be cancelled, and finalizes after executeAt", () => {
@@ -145,7 +177,7 @@ test("detail postponement records history and undo restores date and timeline to
   assert.equal(store.getState().tasks[0].dueDate, "2026-08-20");
 });
 
-test("four views, defaults, filters, and navigation collapse persist without undo noise", () => {
+test("sorting, defaults, filters, and navigation collapse persist without undo noise", () => {
   const store = createStore(createDefaultState(now));
   store.dispatch({ type: "set-view-mode", viewMode: "priority_then_due_date" });
   store.dispatch({ type: "set-status-filter", filter: "discarded" });
@@ -156,6 +188,77 @@ test("four views, defaults, filters, and navigation collapse persist without und
   assert.equal(store.getState().preferences.defaultTaskDueDate, "next_workday");
   assert.deepEqual(store.getState().preferences.navigationCollapsedFolders, ["folder-personal"]);
   assert.equal(store.canUndo(), false);
+});
+
+test("folder selection sanitizes and copies arrays, retains explicit none, and normalizes select-all", () => {
+  const initial = createDefaultState(now);
+  const selection = ["folder-personal", "missing", "root", "root"];
+  const state = reduceState(initial, { type: "set-folder-scope", folderScope: selection });
+  assert.deepEqual(state.preferences.folderScope, ["root", "folder-personal"]);
+  selection.push("folder-work");
+  assert.deepEqual(state.preferences.folderScope, ["root", "folder-personal"]);
+  assert.equal(initial.preferences.folderScope, "all");
+  assert.equal(reduceState(state, { type: "set-folder-scope", folderScope: ["folder-personal", "root"] }), state);
+  const empty = reduceState(state, { type: "set-folder-scope", folderScope: [] });
+  assert.deepEqual(empty.preferences.folderScope, []);
+  assert.equal(reduceState(empty, { type: "set-folder-scope", folderScope: "missing" }), empty);
+  const all = reduceState(empty, { type: "set-folder-scope", folderScope: ["root", "folder-work", "folder-personal"] });
+  assert.equal(all.preferences.folderScope, "all");
+});
+
+test("new folders follow a selected parent while dynamic all includes new root branches", () => {
+  let state = reduceState(createDefaultState(now), { type: "set-folder-scope", folderScope: ["folder-work"] });
+  state = reduceState(state, { type: "add-folder", draft: { name: "选中分支的新目录", parentId: "folder-work" }, now: now + 1 });
+  const child = state.folders.find((folder) => folder.name === "选中分支的新目录");
+  assert.deepEqual(state.preferences.folderScope, ["folder-work", child.id]);
+  state = reduceState(state, { type: "add-folder", draft: { name: "未选分支的新目录", parentId: "folder-personal" }, now: now + 2 });
+  assert.deepEqual(state.preferences.folderScope, ["folder-work", child.id]);
+  state = reduceState(state, { type: "set-folder-scope", folderScope: ["root"] });
+  state = reduceState(state, { type: "add-folder", draft: { name: "根目录下新建", parentId: null }, now: now + 3 });
+  const rootChild = state.folders.find((folder) => folder.name === "根目录下新建");
+  assert.deepEqual(state.preferences.folderScope, ["root", rootChild.id]);
+  assert.equal(getSelectedFolderIds(state.folders, state.preferences.folderScope).has("folder-work"), false);
+  assert.equal(getSelectedFolderIds(state.folders, state.preferences.folderScope).has("folder-personal"), false);
+  state = reduceState(state, { type: "set-folder-scope", folderScope: "all" });
+  state = reduceState(state, { type: "add-folder", draft: { name: "新的顶层目录", parentId: null }, now: now + 3 });
+  assert.equal(state.preferences.folderScope, "all");
+  assert.equal(getSelectedFolderIds(state.folders, state.preferences.folderScope).size, state.folders.length + 1);
+});
+
+test("folder moves preserve selected identities instead of changing selection through new ancestry", () => {
+  let state = reduceState(createDefaultState(now), { type: "add-folder", draft: { name: "工作子项", parentId: "folder-work" }, now: now + 1 });
+  const child = state.folders.find((folder) => folder.name === "工作子项");
+  // A legacy selection is expanded before changing its hierarchy.
+  state = { ...state, preferences: { ...state.preferences, folderScope: "folder-work" } };
+  const movedOut = reduceState(state, { type: "move-folder", id: child.id, parentId: "folder-personal", targetIndex: 0, now: now + 2 });
+  assert.deepEqual(movedOut.preferences.folderScope, ["folder-work", child.id]);
+  const movedIn = reduceState(movedOut, { type: "update-folder", id: "folder-personal", draft: { name: "个人", parentId: "folder-work" }, now: now + 3 });
+  assert.deepEqual(movedIn.preferences.folderScope, ["folder-work", child.id]);
+  assert.equal(getSelectedFolderIds(movedIn.folders, movedIn.preferences.folderScope).has("folder-personal"), false);
+});
+
+test("folder deletion cleans selected IDs, preserves unrelated choices, and keeps explicit no-selection", () => {
+  let state = createDefaultState(now);
+  state.preferences.folderScope = ["folder-work", "folder-personal"];
+  state.preferences.expandedHandledContainers = ["folder-work:completed", "folder-personal:completed"];
+  const next = reduceState(state, { type: "delete-folder", id: "folder-work", strategy: "delete-branch" });
+  assert.deepEqual(next.preferences.folderScope, ["folder-personal"]);
+  assert.deepEqual(next.preferences.expandedHandledContainers, ["folder-personal:completed"]);
+  const empty = reduceState(next, { type: "delete-folder", id: "folder-personal", strategy: "delete-branch" });
+  assert.deepEqual(empty.preferences.folderScope, []);
+  assert.equal(hydrateState(empty, now).preferences.folderScope.length, 0);
+  state = reduceState(createDefaultState(now), { type: "delete-folder", id: "folder-work", strategy: "delete-branch" });
+  assert.equal(state.preferences.folderScope, "all");
+});
+
+test("deleting a selected folder while moving contents keeps the destination and surviving children visible", () => {
+  let state = reduceState(createDefaultState(now), { type: "add-folder", draft: { name: "保留子项", parentId: "folder-work" }, now: now + 1 });
+  const child = state.folders.find((folder) => folder.name === "保留子项");
+  state = reduceState(state, { type: "set-folder-scope", folderScope: "folder-work" });
+  const next = reduceState(state, { type: "delete-folder", id: "folder-work", strategy: "move-contents" });
+  assert.deepEqual(next.preferences.folderScope, ["root", child.id]);
+  assert.equal(next.folders.find((folder) => folder.id === child.id).parentId, null);
+  assert.equal(next.tasks.find((task) => task.id === "task-1").folderId, null);
 });
 
 test("folder deletion moves direct contents and repairs pending origin", () => {

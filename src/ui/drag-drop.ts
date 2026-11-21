@@ -270,7 +270,7 @@ export function createDragAndDrop(
       clearHoverTimers();
       const state = store.getState();
       const view = getViewState();
-      const eligible = state.preferences.viewMode === "tree_manual" && !view.query && !["completed", "discarded"].includes(state.preferences.activeStatusFilter);
+      const eligible = state.preferences.viewMode === "tree_manual" && !view.query && (!view.quickFilter || view.quickFilter === "all") && !view.tagFilter && !["completed", "discarded"].includes(state.preferences.activeStatusFilter);
       if (!eligible) return;
 
       const cleanups: Array<() => void> = [];

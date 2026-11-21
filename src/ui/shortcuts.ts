@@ -9,6 +9,7 @@
 // Ctrl 组合——单键快捷键在编辑器里会被当成正文输入，所以这些动作额外提供 Ctrl 版本。
 export type ShortcutId =
   | "help"
+  | "newTask"
   | "search"
   | "fullscreen"
   | "closeLayers"
@@ -30,8 +31,9 @@ interface ShortcutSpec {
 
 export const SHORTCUTS: Record<ShortcutId, ShortcutSpec> = {
   help: { plain: "?", safe: "Ctrl+?", label: "打开 / 关闭快捷键帮助" },
-  search: { plain: "/", safe: "Ctrl+/", label: "聚焦搜索框" },
-  fullscreen: { plain: "F", safe: "Ctrl+F", label: "全屏显示 / 退出任务工作区", note: "工作区没打开时不拦截" },
+  newTask: { plain: "N", safe: null, label: "新建任务", note: "单一分支沿用当前文件夹，多选时新建到根目录" },
+  search: { plain: "/", safe: "Ctrl+F", label: "聚焦搜索框", note: "搜索所选文件夹中的任务，也可按 Ctrl+/" },
+  fullscreen: { plain: null, safe: "Ctrl+Shift+Enter", label: "全屏显示 / 退出任务工作区", note: "工作区没打开时不拦截" },
   closeLayers: { plain: "Esc", safe: "Esc", label: "逐层退出：弹窗 → 图片灯箱 → 区块放大 → 全屏 → 任务工作区" },
   undo: { plain: "Ctrl+Z", safe: null, label: "撤销", note: "在编辑框里保留浏览器的文本撤销" },
   redo: { plain: "Ctrl+Shift+Z", safe: null, label: "重做", note: "在编辑框里保留浏览器的文本重做" },
@@ -40,7 +42,7 @@ export const SHORTCUTS: Record<ShortcutId, ShortcutSpec> = {
   italic: { plain: "Ctrl+I", safe: "Ctrl+I", label: "斜体" },
 };
 
-/** 悬停提示里显示的键位，例如 `F / Ctrl+F`、`Ctrl+S`。 */
+/** 悬停提示里显示的键位，例如 `Ctrl+Shift+Enter`、`Ctrl+S`。 */
 export function shortcutHint(id: ShortcutId): string {
   const spec = SHORTCUTS[id];
   const keys = [spec.plain, spec.safe].filter((key, index, all): key is string => Boolean(key) && all.indexOf(key) === index);

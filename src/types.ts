@@ -2,6 +2,7 @@ export type Priority = "high" | "low";
 export type TaskStatus = "active" | "completed" | "discarded";
 export type ResolvedStatus = Exclude<TaskStatus, "active">;
 export type TaskFilter = "all" | TaskStatus;
+export type TaskQuickFilter = "all" | "today" | "unscheduled";
 // TEST-V10-037：任务树里每个文件夹的三个可折叠分组（待处理 / 已处理 / 不再需要）。
 export type BoardGroup = "pending" | "completed" | "discarded";
 export type ThemeMode = "system" | "light" | "dark";
@@ -15,9 +16,14 @@ export type InterfaceStyle =
   | "card"
   | "magazine"
   | "swiss";
-export type ViewMode = "tree_manual" | "global_priority" | "global_due_date" | "priority_then_due_date";
+export type ViewMode = "tree_manual" | "global_priority" | "global_due_date" | "priority_then_due_date" | "due_date_then_priority";
+export interface TaskSortOptions {
+  priority: boolean;
+  dueDate: boolean;
+  first: "priority" | "dueDate";
+}
 export type DefaultTaskDueDate = "today" | "tomorrow" | "next_workday" | "in_3_days" | "in_7_days" | "this_friday" | "next_monday" | "none";
-export type FolderScope = "all" | "root" | string;
+export type FolderScope = string | string[];
 export type RescheduleSource = "quick" | "detail";
 export type StatusEventSource = "resolution" | "restore" | "migration";
 export type WorkspaceTab = "overview" | "worklog" | "attachments";

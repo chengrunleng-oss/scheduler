@@ -93,13 +93,18 @@ async function dragWithHover(page, source, hoverTarget, dropTarget = hoverTarget
   await page.mouse.up();
 }
 
-test("v5 only exposes high/low priority and four exclusive views", async ({ page }) => {
+test("task ordering exposes independent priority and date switches", async ({ page }) => {
   await expect(page.locator("#defaultPriority option")).toHaveCount(2);
   await expect(page.locator('option[value="medium"]')).toHaveCount(0);
   await expect(page.locator("#sortMode")).toHaveCount(0);
-  await expect(page.locator(".view-segment")).toHaveCount(4);
-  await page.locator('[data-view="priority_then_due_date"]').click();
-  await expect(page.locator('[data-view="priority_then_due_date"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".view-segment")).toHaveCount(0);
+  await expect(page.locator(".sort-toggle")).toHaveCount(2);
+  await expect(page.locator("#sortPrecedence")).toBeHidden();
+  await page.locator('.sort-toggle[data-sort="priority"]').click();
+  await page.locator('.sort-toggle[data-sort="dueDate"]').click();
+  await expect(page.locator('.sort-toggle[data-sort="priority"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('.sort-toggle[data-sort="dueDate"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#sortPrecedence")).toBeVisible();
 });
 
 test("folder headings create tasks and child folders inline", async ({ page }) => {
@@ -152,7 +157,7 @@ test("root create actions stay at the tree end and use distinct accessible color
   const actions = page.locator(".root-create-actions");
   await expect(actions).toBeVisible();
   expect(await actions.evaluate((node) => node === node.parentElement?.lastElementChild)).toBe(true);
-  const taskButton = actions.getByRole("button", { name: "新建未分类任务" });
+  const taskButton = actions.getByRole("button", { name: "新建根目录任务" });
   const folderButton = actions.getByRole("button", { name: "新建根文件夹" });
   const colors = await Promise.all([taskButton, folderButton].map((button) => button.evaluate((node) => getComputedStyle(node).color)));
   expect(colors[0]).not.toBe(colors[1]);
@@ -405,6 +410,8 @@ test("interface style switches and the overview uses a priority switch plus date
   // TEST-V10-044：内容模块——标题是单行输入（不再是 3 行文本域），说明是无框自适应文本。
   await expect(page.locator("#detailTitle")).toHaveAttribute("type", "text");
   await expect(page.locator(".detail-content-section")).toBeVisible();
+  // The panel animates from a narrow width; content-sized notes settle after that transition.
+  await expect.poll(() => page.locator("#detailNotes").evaluate((node) => Math.round(node.getBoundingClientRect().height))).toBeLessThanOrEqual(80);
   const contentHeights = await page.evaluate(() => {
     const title = document.querySelector("#detailTitle").getBoundingClientRect();
     const notes = document.querySelector("#detailNotes").getBoundingClientRect();
@@ -432,7 +439,7 @@ test("interface style switches and the overview uses a priority switch plus date
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   });
   await expect(page.locator("#detailDueDate")).toHaveValue(tomorrow);
-  await expect(page.locator("#overviewSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
+  await expect(page.locator("#overviewSaveStatus")).toHaveText("已保存到本地", { timeout: 5_000 });
 });
 
 test("every interface style shows folder hierarchy with indentation and a guide line (TEST-V10-047)", async ({ page }) => {
@@ -546,7 +553,8 @@ test("pending heading only renders when it adds information and handled groups s
 
 test("pending resolution can be cancelled immediately", async ({ page }) => {
   const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
-  await row.getByRole("button", { name: "标记为不再需要" }).click();
+  await row.getByRole("button", { name: "更多任务操作" }).click();
+  await page.locator("#moveDiscard").click();
   const pending = page.getByRole("listitem", { name: new RegExp(`${primaryTask}，等待确认`) });
   await pending.getByRole("button", { name: "撤销处理" }).click();
   await expect(page.getByRole("listitem", { name: new RegExp(`${primaryTask}，待办`) })).toBeVisible();
@@ -573,7 +581,8 @@ test("active filter keeps independent pending tasks in place until each timer re
   await expect(first).toBeVisible();
 
   await page.clock.fastForward(1_000);
-  await second.getByRole("button", { name: "标记为不再需要" }).click();
+  await second.getByRole("button", { name: "更多任务操作" }).click();
+  await page.locator("#moveDiscard").click();
   await first.getByRole("button", { name: "撤销处理" }).click();
   await page.clock.fastForward(7_100);
   await expect(second).toHaveClass(/pending/);
@@ -593,7 +602,7 @@ test("overdue task is isolated, rescheduled to the future, and records a timelin
   await expect(overdue).toHaveClass(/overdue/);
   await expect(overdue.locator("time")).toContainText("已逾期 1 天");
   const actionLabels = await overdue.locator(".task-actions button").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
-  expect(actionLabels).toEqual(["标记为已完成", "标记为不再需要", "重新安排截止日期", "更多任务操作"]);
+  expect(actionLabels).toEqual(["标记为已完成", "重新安排截止日期", "更多任务操作"]);
   await overdue.locator(".task-main").click();
   await expect(page.locator("#timelineSection")).toBeHidden();
   await page.locator("#detailClose").click();
@@ -601,11 +610,19 @@ test("overdue task is isolated, rescheduled to the future, and records a timelin
   await overdue.getByRole("button", { name: "更多任务操作" }).click();
   const moreDialog = page.locator("#moveDialog");
   await expect(moreDialog.locator("#moveRestriction")).toBeVisible();
-  await expect(moreDialog.getByLabel("目标文件夹")).toBeDisabled();
-  await expect(moreDialog.getByLabel("优先级")).toBeDisabled();
+  await expect(moreDialog.getByLabel("目标文件夹")).toBeEnabled();
+  await expect(moreDialog.getByLabel("优先级")).toBeEnabled();
+  await expect(moreDialog.locator("#movePrevious")).toBeDisabled();
+  await expect(moreDialog.locator("#moveNext")).toBeDisabled();
   await expect(moreDialog.getByRole("button", { name: "删除任务" })).toBeVisible();
-  await expect(moreDialog.locator("#moveSubmit")).toBeHidden();
-  await moreDialog.getByRole("button", { name: "关闭" }).click();
+  await expect(moreDialog.locator("#moveSubmit")).toBeEnabled();
+  await moreDialog.getByLabel("目标文件夹").selectOption("folder-personal");
+  await moreDialog.getByLabel("优先级").selectOption("high");
+  await moreDialog.locator("#moveSubmit").click();
+  await expect(overdue).toHaveAttribute("data-folder-id", "folder-personal");
+  await expect(overdue).toHaveAttribute("data-priority", "high");
+  await expect(overdue).toHaveClass(/overdue/);
+  expect(await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks.find((task) => task.title === "逾期改期任务")?.dueDate)).toBe(past);
 
   await overdue.getByRole("button", { name: "重新安排截止日期" }).click();
 
@@ -815,7 +832,7 @@ test("priority-aware selection stays distinct and every non-control task region 
   for (const theme of ["light", "dark"]) {
     await openSettingsDrawer(page);
     await page.locator("#themeSelect").selectOption(theme);
-    await high.locator(".task-meta").click();
+    await high.locator(".task-title-line strong").click();
     const highColor = await high.evaluate((node) => getComputedStyle(node).backgroundColor);
     await low.locator(".priority").click();
     const lowColor = await low.evaluate((node) => getComputedStyle(node).backgroundColor);
@@ -844,7 +861,7 @@ test("priority threshold, folder headings, and workspace resizer use discoverabl
   const folderBorders = await page.locator(".tree-group-heading").evaluateAll((headings) => headings.map((heading) => getComputedStyle(heading).borderBottomStyle));
   expect(folderBorders.every((style) => style === "none")).toBe(true);
 
-  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-meta").click();
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-title-line strong").click();
   const trackColor = await page.locator("#detailResizer").evaluate((node) => getComputedStyle(node, "::after").backgroundColor);
   expect(trackColor).not.toBe("rgba(0, 0, 0, 0)");
 });
@@ -868,13 +885,31 @@ test("collapsed folder expands after hover, restores when left, and stays open a
 
 test("clicking the folder heading body toggles collapse while inner action buttons stay independent (TEST-V08-011)", async ({ page }) => {
   const workHeading = page.locator('[data-drop-folder-id="folder-work"]');
+  const workContents = page.locator('[data-tree-folder-id="folder-work"] > .tree-container-contents');
   await expect(workHeading.getByRole("button", { name: "折叠文件夹" })).toBeVisible();
   // 点击标题文字（不是箭头按钮）→ 折叠
   await workHeading.locator("strong").click();
   await expect(workHeading.getByRole("button", { name: "展开文件夹" })).toBeVisible();
+  await expect(workContents).toBeHidden();
   // 再点标题文字 → 展开
   await workHeading.locator("strong").click();
   await expect(workHeading.getByRole("button", { name: "折叠文件夹" })).toBeVisible();
+  await expect(workContents).toBeVisible();
+  // 筛选不应让折叠只改变箭头、却仍展示目录内容。
+  for (const filter of ["status", "query", "date", "tag", "sort"]) {
+    if (filter === "status") await page.getByRole("button", { name: "待办", exact: true }).click();
+    if (filter === "query") await page.locator("#searchInput").fill(primaryTask);
+    if (filter === "date") await page.getByRole("button", { name: "今天与逾期", exact: true }).click();
+    if (filter === "tag") await workContents.getByRole("button", { name: "筛选标签 重点", exact: true }).click();
+    if (filter === "sort") await page.locator('.sort-toggle[data-sort="priority"]').click();
+    await expect(workContents.locator(".task-item").first()).toBeVisible();
+    await workHeading.getByRole("button", { name: "折叠文件夹", exact: true }).click();
+    await expect(workContents).toBeHidden();
+    await workHeading.locator("strong").click();
+    await expect(workContents.locator(".task-item").first()).toBeVisible();
+    if (filter === "sort") await page.locator('.sort-toggle[data-sort="priority"]').click();
+    else await page.locator("#clearTaskFilters").click();
+  }
   // 头部内的操作按钮保持独立行为，不会触发折叠
   await workHeading.getByRole("button", { name: "在此处新建任务" }).click();
   await expect(workHeading.getByRole("button", { name: "折叠文件夹" })).toBeVisible();
@@ -882,8 +917,8 @@ test("clicking the folder heading body toggles collapse while inner action butto
   await page.keyboard.press("Escape");
 });
 
-test("opening a task keeps the column header visible and animated in the wide layout (TEST-V08-012)", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+test("opening a task preserves wide column headers and hides them for a narrow task board (TEST-V08-012)", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 900 });
   const head = page.locator(".list-head");
   await expect(head).toBeVisible();
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
@@ -903,17 +938,23 @@ test("opening a task keeps the column header visible and animated in the wide la
   expect(contract.columns).toBeGreaterThanOrEqual(4);
   const shellTransition = await page.locator("#appShell").evaluate((node) => getComputedStyle(node).transitionProperty);
   expect(shellTransition).toContain("grid-template-columns");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(head).toBeHidden();
+  await expect(page.getByRole("listitem", { name: new RegExp(primaryTask) })).toBeVisible();
 });
 
-test("global folder path locates a task in the tree and clears blockers", async ({ page }) => {
-  await page.locator('[data-view="global_priority"]').click();
+test("sorted task search keeps the folder hierarchy", async ({ page }) => {
+  await page.locator('.sort-toggle[data-sort="priority"]').click();
   await page.locator("#searchInput").fill("重点");
   const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
-  await row.getByRole("button", { name: "工作" }).click();
-  await expect(page.locator('[data-view="tree_manual"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(row).toBeVisible();
+  expect(await row.evaluate((node) => node.closest("[data-tree-folder-id]")?.dataset.treeFolderId)).toBe("folder-work");
+  await expect(page.locator('[data-drop-folder-id="folder-work"]')).toBeVisible();
+  await page.locator("#clearTaskFilters").click();
   await expect(page.locator("#searchInput")).toHaveValue("");
+  await expect(page.locator('.sort-toggle[data-sort="priority"]')).toHaveAttribute("aria-pressed", "true");
+  await row.locator(".task-main").click();
   await expect(page.locator("#detailForm")).toBeVisible();
-  await expect(page.getByRole("listitem", { name: new RegExp(primaryTask) })).toHaveClass(/locating/);
 });
 
 test("task detail saves later due date and undo restores the timeline", async ({ page }) => {
@@ -924,7 +965,7 @@ test("task detail saves later due date and undo restores the timeline", async ({
   const date = `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, "0")}-${String(future.getDate()).padStart(2, "0")}`;
   await page.locator("#detailDueDate").fill(date);
   await page.locator("#detailRescheduleReason").fill("交付范围变化");
-  await page.getByRole("button", { name: "保存更改" }).click();
+  await page.getByRole("button", { name: "立即保存", exact: true }).click();
   await expect(page.locator("#rescheduleTimeline")).toContainText("交付范围变化");
   await page.getByRole("button", { name: "撤销" }).click();
   await expect(page.locator("#timelineSection")).toBeHidden();
@@ -2149,7 +2190,7 @@ test("default due date offers extended options and pre-fills the inline form (TE
     const base = new Date(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}T00:00:00`);
     const diff = (5 - base.getDay() + 7) % 7;
     const target = new Date(base);
-    target.setDate(target.getDate() + (diff === 0 ? 7 : diff));
+    target.setDate(target.getDate() + diff);
     return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(target.getDate()).padStart(2, "0")}`;
   });
   await page.locator(".root-create-actions .create-task-action").click();
@@ -2808,7 +2849,7 @@ test("overview fields keep user whitespace through autosave and re-renders (TEST
   await expect(page.locator("#taskDetail.is-open")).toBeVisible();
   const notes = page.locator("#detailNotes");
   await notes.fill("第一行\n第二行 \n");
-  await expect(page.locator("#overviewSaveStatus")).toHaveText("已保存", { timeout: 5_000 });
+  await expect(page.locator("#overviewSaveStatus")).toHaveText("已保存到本地", { timeout: 5_000 });
   // 保存后触发界面重绘（窗口尺寸变化）：聚焦中的字段不被规范化值覆盖。
   await page.setViewportSize({ width: 1440, height: 880 });
   await expect(notes).toHaveValue("第一行\n第二行 \n");
@@ -2829,8 +2870,8 @@ test("Escape closes layers one at a time: help dialog then task workspace (TEST-
   // TEST-V10-039：帮助列表由快捷键注册表渲染，单键动作同时给出 Ctrl 变体。
   const helpRows = await page.evaluate(() => [...document.querySelectorAll("#shortcutList > div")].map((row) => `${row.querySelector("dt")?.textContent?.replace(/\s+/g, " ").trim()} ${row.querySelector("dd")?.textContent}`));
   expect(helpRows.some((row) => row.startsWith("? / Ctrl + ?") && row.includes("快捷键帮助"))).toBe(true);
-  expect(helpRows.some((row) => row.startsWith("/ / Ctrl + /") && row.includes("聚焦搜索框"))).toBe(true);
-  expect(helpRows.some((row) => row.startsWith("F / Ctrl + F") && row.includes("全屏显示"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("/ / Ctrl + F") && row.includes("聚焦搜索框"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("Ctrl + Shift + Enter") && row.includes("全屏显示"))).toBe(true);
   expect(helpRows.some((row) => row.startsWith("Ctrl + B") && row.includes("加粗"))).toBe(true);
   expect(helpRows.some((row) => row.startsWith("↑ / ↓"))).toBe(true);
   await page.keyboard.press("Escape");
@@ -2852,7 +2893,7 @@ test("buttons show their shortcut on hover and Ctrl variants work while editing 
   await expect(page.locator("#undoAction")).toHaveAttribute("title", "撤销（Ctrl+Z）");
   await expect(page.locator("#redoAction")).toHaveAttribute("title", "重做（Ctrl+Shift+Z）");
   await expect(page.locator("#undoAction")).toHaveAttribute("aria-label", "撤销");
-  await expect(page.locator("#searchInput")).toHaveAttribute("title", "聚焦搜索（/ 或 Ctrl+/）");
+  await expect(page.locator("#searchInput")).toHaveAttribute("title", "聚焦搜索框（/ 或 Ctrl+F）");
   await page.locator("#navToggle").click();
   await expect(page.locator("#shortcutHelp")).toHaveAttribute("title", "查看键盘快捷键（? 或 Ctrl+?）");
   await page.locator("#sidebarClose").click();
@@ -2862,22 +2903,25 @@ test("buttons show their shortcut on hover and Ctrl variants work while editing 
   await expect(page.locator("#searchInput")).toBeFocused();
   await page.keyboard.press("Escape");
 
-  // 打开工作区并聚焦编辑器：裸键 F 不生效（会作为正文输入），Ctrl+F 切换全屏。
+  // 编辑器中的全屏快捷键保留焦点，Ctrl+F 则聚焦任务搜索。
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#worklogEditor .markdown-source").click();
   await page.keyboard.type("abc");
-  await expect(page.locator("#detailFullscreen")).toHaveAttribute("title", "全屏显示任务工作区（F / Ctrl+F）");
-  await page.keyboard.press("Control+f");
+  await expect(page.locator("#detailFullscreen")).toHaveAttribute("title", "全屏显示任务工作区（Ctrl+Shift+Enter）");
+  await page.keyboard.press("Control+Shift+Enter");
   await expect(page.locator("#appShell")).toHaveClass(/workspace-full/);
   await expect(page.locator("#detailFullscreen")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#detailFullscreen")).toHaveAttribute("title", "退出全屏（F / Ctrl+F）");
+  await expect(page.locator("#detailFullscreen")).toHaveAttribute("title", "退出全屏（Ctrl+Shift+Enter）");
   // 焦点仍留在编辑器里，文本没被吞。
   await expect(page.locator("#worklogEditor .markdown-source")).toBeFocused();
-  // Ctrl+F 再按一次退出全屏。
-  await page.keyboard.press("Control+f");
+  await page.keyboard.press("Control+Shift+Enter");
   await expect(page.locator("#appShell")).not.toHaveClass(/workspace-full/);
+  await page.keyboard.press("Control+f");
+  await expect(page.locator("#searchInput")).toBeFocused();
+  await expect(page.locator("#appShell")).not.toHaveClass(/workspace-full/);
+  await page.locator("#worklogEditor .markdown-source").focus();
 
   // 编辑器内 Ctrl+B / Ctrl+I：加粗、斜体包住选区（工具栏按钮的 hover 提示同样是这两个键）。
   await expect(page.locator('#worklogEditor .markdown-tool[aria-label="加粗（Ctrl+B）"]')).toBeVisible();
@@ -3348,7 +3392,7 @@ test("workspace-open task rows stay compact at all supported panel widths", asyn
     }, workspaceWidth);
     await page.reload();
     const row = page.getByRole("listitem", { name: new RegExp(primaryTask) });
-    await row.locator(".task-meta").click();
+    await row.locator(".task-title-line strong").click();
     await expect(page.locator("#taskDetail")).toHaveCSS("width", `${workspaceWidth}px`);
     const metrics = await row.evaluate((node) => {
       const rect = node.getBoundingClientRect();
@@ -3366,7 +3410,8 @@ test("workspace-open task rows stay compact at all supported panel widths", asyn
         priorityTimeOverlap: overlap(priority, time),
       };
     });
-    expect(metrics.height).toBeLessThanOrEqual(112);
+    // 完整标题、独立标签和 40px 操作区在窄任务列内分行显示。
+    expect(metrics.height).toBeLessThanOrEqual(144);
     expect(metrics.unusedAfterActions).toBeLessThanOrEqual(80);
     expect(metrics.titleActionsOverlap).toBe(0);
     expect(metrics.metaPriorityOverlap).toBe(0);
@@ -3375,18 +3420,20 @@ test("workspace-open task rows stay compact at all supported panel widths", asyn
 });
 
 test("task row right-hand columns stay content-tight and the gutter scales with the row width (TEST-V10-025)", async ({ page }) => {
-  // 加高视口 + 全局视图：任务树视图里任务行被文件夹容器缩进（表头只描述顶层列），
-  // 只有铺满列表宽度的行才和表头共享同一套横向基线；这里同时保证列表没有滚动条，避免表头与行差一个滚动条宽。
+  // 根目录任务同样保留在树内；验证右侧控件收敛，并允许任务树相对表头的缩进。
   await page.setViewportSize({ width: 1440, height: 1200 });
   await persistDefaultState(page);
   const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
   const title = "右侧列宽收敛与弹性列间距";
   await createRootTask(page, title, { dueDate: future });
-  await page.locator('[data-view="global_priority"]').click();
+  await page.locator('.sort-toggle[data-sort="priority"]').click();
   const row = page.getByRole("listitem", { name: new RegExp(title) });
   await expect(row).toBeVisible();
 
-  const measure = () => row.evaluate((node) => {
+  const taskId = await row.getAttribute("data-id");
+  const measure = () => page.evaluate((id) => {
+    const node = document.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
+    if (!node) throw new Error(`Task row ${id} is missing from the current DOM.`);
     const round = (value) => Math.round(value * 100) / 100;
     const rect = (element) => element.getBoundingClientRect();
     const main = node.querySelector(".task-main");
@@ -3425,51 +3472,45 @@ test("task row right-hand columns stay content-tight and the gutter scales with 
       actionsRight: round(actionsRect.right),
       overflow: node.scrollWidth - node.clientWidth,
     };
-  });
+  }, taskId);
 
-  // 宽条目（工作区关闭，1440 视口）与窄条目（就地打开工作区后面板压缩任务列表）各测一次。
+  // 两种仍能容纳四列的列表宽度各测一次；低于容器断点时的标题优先布局另测。
   const wide = await measure();
-  await row.locator(".task-main").click();
-  await expect(page.locator("#taskDetail.is-open")).toBeVisible();
-  await page.waitForTimeout(260);
+  await page.setViewportSize({ width: 1100, height: 1200 });
   const narrow = await measure();
-  expect(narrow.listWidth).toBeLessThan(wide.listWidth - 300);
+  expect(narrow.listWidth).toBeLessThan(wide.listWidth - 250);
+  expect(narrow.listWidth).toBeGreaterThan(620);
 
   const rightColumns = (value) => value.split(" ").slice(1).map((track) => Math.round(Number.parseFloat(track)));
   const mainColumn = (value) => Number.parseFloat(value.split(" ")[0]);
   const contentWidth = (metrics) => metrics.mainWidth + metrics.priorityWidth + metrics.dateWidth + metrics.actionsWidth + 3 * metrics.gutter;
   for (const metrics of [wide, narrow]) {
-    // 列表没有滚动条，表头与任务行同宽，右侧三列才可能逐一对齐。
+    // 列表没有滚动条，树内任务行与表头使用相同的右侧列宽。
     expect(metrics.listScrollbar).toBe(0);
-    // 表头与任务行共用同一套列模板：右侧三列完全一致，标题列只差亚像素取整。
+    // 树容器保留缩进，优先级、日期、操作仍使用同一套列宽。
     expect(rightColumns(metrics.columns)).toEqual(rightColumns(metrics.headColumns));
-    expect(Math.abs(mainColumn(metrics.columns) - mainColumn(metrics.headColumns))).toBeLessThanOrEqual(1.5);
-    // 右侧三列按内容收敛：40（优先级） + 日期（64 起随文案） + 操作列下限三个按钮 130（TEST-V10-026 起不再预留四个按钮）。
+    expect(mainColumn(metrics.columns)).toBeLessThanOrEqual(mainColumn(metrics.headColumns) + 1.5);
+    // 普通任务保留完成与更多两个常驻操作，操作列随真实控件宽度收敛。
     expect(metrics.priorityWidth).toBe(40);
-    expect(metrics.actionsWidth).toBe(Math.max(130, metrics.actionTightWidth));
-    expect(metrics.actionsWidth).toBeLessThanOrEqual(175);
+    expect(metrics.actionsWidth).toBe(Math.max(85, metrics.actionTightWidth));
+    expect(metrics.actionsWidth).toBeLessThanOrEqual(130);
     expect(metrics.dateWidth).toBeGreaterThanOrEqual(64);
     expect(metrics.dateWidth).toBeLessThanOrEqual(112);
-    expect(metrics.priorityWidth + metrics.dateWidth + metrics.actionsWidth).toBeLessThanOrEqual(340);
+    expect(metrics.priorityWidth + metrics.dateWidth + metrics.actionsWidth).toBeLessThanOrEqual(282);
     // 列间距随条目宽度伸缩，且始终落在 8–22px 区间内。
     expect(metrics.gutter).toBeGreaterThanOrEqual(8);
     expect(metrics.gutter).toBeLessThanOrEqual(22);
-    // 表头与任务行的内容盒左右对齐（表头 padding 与行的 4px 左边框 + 10px 内边距一致）。
-    expect(Math.abs(metrics.headContentLeft - metrics.contentLeft)).toBeLessThanOrEqual(1);
-    expect(Math.abs(metrics.headContentRight - metrics.contentRight)).toBeLessThanOrEqual(1);
-    // 表头「优先级 / 截止日期」标签与行内药丸、日期左对齐，「操作」右对齐到按钮组右缘。
-    expect(Math.abs(metrics.headPriority - metrics.priorityLeft)).toBeLessThanOrEqual(1.5);
-    expect(Math.abs(metrics.headDate - metrics.dateLeft)).toBeLessThanOrEqual(1.5);
-    expect(Math.abs(metrics.headActionsRight - metrics.actionsRight)).toBeLessThanOrEqual(1.5);
+    // 根目录行的内容盒留在表头范围内，缩进不会推出右边界。
+    expect(metrics.contentLeft).toBeGreaterThanOrEqual(metrics.headContentLeft - 1);
+    expect(metrics.contentRight).toBeLessThanOrEqual(metrics.headContentRight + 1);
     expect(metrics.overflow).toBeLessThanOrEqual(1);
     // 四列 + 三个间隙恰好铺满行内容盒，没有谁被挤出去。
     expect(Math.abs(contentWidth(metrics) - (metrics.contentRight - metrics.contentLeft))).toBeLessThanOrEqual(1.5);
   }
-  // 行越宽右侧留白越多（间隙参与排版），窄条目被压到 8px 下限，省下的宽度全给标题。
+  // 行越宽间隙越大，较窄列表仍把剩余空间留给标题。
   expect(wide.gutter).toBeGreaterThan(narrow.gutter);
-  expect(narrow.gutter).toBe(8);
   expect(wide.mainWidth).toBeGreaterThan(narrow.mainWidth);
-  expect(narrow.mainWidth).toBeGreaterThan(170);
+  expect(narrow.mainWidth).toBeGreaterThan(400);
   expect(wide.mainWidth).toBeGreaterThan(760);
 });
 
@@ -3477,7 +3518,7 @@ test("narrow task boards stack the row instead of crushing the title (TEST-V10-0
   await page.setViewportSize({ width: 1440, height: 900 });
   await persistDefaultState(page);
   // 用根任务度量：任务树里的行还会被文件夹容器缩进，根任务最接近任务区真实可用宽度。
-  const title = "窄任务区标题宽度检查";
+  const title = "窄任务区标题宽度检查并确认重要任务内容在打开详情后仍然易读";
   await createRootTask(page, title);
   const row = page.getByRole("listitem", { name: new RegExp(title) });
   const measure = () => row.evaluate((node) => {
@@ -3510,14 +3551,18 @@ test("narrow task boards stack the row instead of crushing the title (TEST-V10-0
     };
   });
 
-  // 默认 620px 面板：任务区还放得下四列，保持单行（不能退回 TEST-V10-010 修掉的折行）。
+  const wide = await measure();
+  expect(wide.headDisplay).not.toBe("none");
+  expect(wide.dateTop).toBeLessThan(wide.titleBottom);
+  expect(wide.actionsTop).toBeLessThan(wide.titleBottom);
+
+  // 默认详情面板压缩列表时，提前给标题完整一行，元数据与操作落到下一行。
   await row.locator(".task-main").click();
   await expect(page.locator("#taskDetail.is-open")).toBeVisible();
   await page.waitForTimeout(260);
   const roomy = await measure();
-  expect(roomy.headDisplay).not.toBe("none");
-  expect(roomy.dateTop).toBeLessThan(roomy.titleBottom);
-  expect(roomy.actionsTop).toBeLessThan(roomy.titleBottom);
+  expect(roomy.listWidth).toBeLessThanOrEqual(620);
+  expect(roomy.headDisplay).toBe("none");
 
   // 把分隔条往左拖到底：面板变宽、任务区压到最小宽度（420px），四列已经放不下。
   const resizer = page.locator("#detailResizer");
@@ -3528,22 +3573,21 @@ test("narrow task boards stack the row instead of crushing the title (TEST-V10-0
   await page.mouse.up();
   await page.waitForTimeout(320);
   const tight = await measure();
-  expect(tight.listWidth).toBeLessThan(470);
-  // 标题独占第一行：可用宽度不再是几十像素（修复前同类面板宽度下标题列只有约 39px），且文字不被裁掉。
-  expect(tight.titleSpace).toBeGreaterThan(240);
-  expect(tight.titleSpace).toBeGreaterThan(roomy.titleSpace);
-  expect(tight.titleClipped).toBeLessThanOrEqual(1);
-  expect(tight.titleRight).toBeLessThanOrEqual(tight.titleLineRight + 1);
-  // 优先级、截止日期与操作按钮全部落到第二行，且日期不再换行。
-  expect(tight.priorityTop).toBeGreaterThanOrEqual(tight.titleBottom - 1);
-  expect(tight.dateTop).toBeGreaterThanOrEqual(tight.titleBottom - 1);
-  expect(tight.actionsTop).toBeGreaterThanOrEqual(tight.titleBottom - 1);
-  // 表头在窄任务区里隐藏（四列已经不对应），两行行高受控（标题行 + 标签行 + 元数据行）、无横向溢出。
-  expect(tight.headDisplay).toBe("none");
-  expect(tight.rowHeight).toBeLessThanOrEqual(132);
-  expect(tight.overflow).toBeLessThanOrEqual(1);
-  // 第二行从任务区左侧开始（优先级在最左，与标题的拖拽手柄对齐）。
-  expect(Math.abs(tight.dateLeft - tight.titleLeft)).toBeLessThanOrEqual(60);
+  expect(tight.listWidth).toBeLessThan(roomy.listWidth);
+  for (const metrics of [roomy, tight]) {
+    // 标题占据行宽，允许自然换行，并且不被操作列挤成逐字堆叠。
+    expect(metrics.titleSpace).toBeGreaterThan(240);
+    expect(metrics.titleSpace).toBeGreaterThan(metrics.listWidth - 120);
+    expect(metrics.titleClipped).toBeLessThanOrEqual(1);
+    expect(metrics.titleRight).toBeLessThanOrEqual(metrics.titleLineRight + 1);
+    expect(metrics.priorityTop).toBeGreaterThanOrEqual(metrics.titleBottom - 1);
+    expect(metrics.dateTop).toBeGreaterThanOrEqual(metrics.titleBottom - 1);
+    expect(metrics.actionsTop).toBeGreaterThanOrEqual(metrics.titleBottom - 1);
+    expect(metrics.headDisplay).toBe("none");
+    expect(metrics.rowHeight).toBeLessThanOrEqual(132);
+    expect(metrics.overflow).toBeLessThanOrEqual(1);
+    expect(Math.abs(metrics.dateLeft - metrics.titleLeft)).toBeLessThanOrEqual(60);
+  }
 });
 
 test("task workspace toggles full screen and restores the panel width (TEST-V10-032)", async ({ page }) => {
@@ -3599,13 +3643,13 @@ test("task workspace toggles full screen and restores the panel width (TEST-V10-
   expect(full.board.visibility).toBe("hidden");
   expect(full.resizer.display).toBe("none");
   expect(full.pressed).toBe("true");
-  expect(full.label).toBe("退出全屏（F / Ctrl+F）");
+  expect(full.label).toBe("退出全屏（Ctrl+Shift+Enter）");
   expect(full.accessibleName).toBe("退出全屏");
   expect(full.minimize).toBe(true);
   expect(full.widthPreference).toBe(normal.widthPreference);
 
-  // F 键退出全屏，面板回到原来的宽度与位置。
-  await page.keyboard.press("f");
+  // 全屏组合键退出，面板回到原来的宽度与位置。
+  await page.keyboard.press("Control+Shift+Enter");
   await page.waitForTimeout(200);
   const restored = await measure();
   expect(restored.fullscreen).toBe(false);
@@ -3615,8 +3659,8 @@ test("task workspace toggles full screen and restores the panel width (TEST-V10-
   expect(restored.minimize).toBe(false);
   expect(restored.widthPreference).toBe(normal.widthPreference);
 
-  // F 进入全屏后 Esc 只退一层：全屏退出但工作区仍打开；再 Esc 才关闭并复位。
-  await page.keyboard.press("f");
+  // 全屏后 Esc 只退一层：全屏退出但工作区仍打开；再 Esc 才关闭并复位。
+  await page.keyboard.press("Control+Shift+Enter");
   await page.waitForTimeout(200);
   expect((await measure()).fullscreen).toBe(true);
   await page.keyboard.press("Escape");
@@ -3910,7 +3954,7 @@ for (const viewport of [{ name: "桌面", width: 1440, height: 900 }, { name: "�
     expect(overflow.rows.every((amount) => amount <= 1)).toBe(true);
     const overdue = page.getByRole("listitem", { name: new RegExp(primaryTask) });
     const labels = await overdue.locator(".task-actions button").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
-    expect(labels.slice(0, 3)).toEqual(["标记为已完成", "标记为不再需要", "重新安排截止日期"]);
+    expect(labels).toEqual(["标记为已完成", "重新安排截止日期", "更多任务操作"]);
     const actionSizes = await overdue.locator(".task-actions .icon-button").evaluateAll((buttons) => buttons.map((button) => ({ width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height })));
     const minimum = viewport.width <= 560 ? 44 : 40;
     expect(actionSizes.every(({ width, height }) => width >= minimum && height >= minimum)).toBe(true);

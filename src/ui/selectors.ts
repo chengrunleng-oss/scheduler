@@ -14,8 +14,25 @@ export interface Elements {
   recentWorklogDays: HTMLSelectElement;
   showTaskNotesInList: HTMLInputElement;
   folderTree: HTMLElement;
+  clearFolderSelection: HTMLButtonElement;
   workspaceTitle: HTMLElement;
   taskList: HTMLElement;
+  newTaskAction: HTMLButtonElement;
+  quickFilters: NodeListOf<HTMLButtonElement>;
+  activeFilters: HTMLElement;
+  activeTagFilter: HTMLElement;
+  activeFilterSummary: HTMLElement;
+  clearTaskFilters: HTMLButtonElement;
+  workspaceWelcome: HTMLElement;
+  createWorkspaceDirectory: HTMLButtonElement;
+  openWorkspaceDirectory: HTMLButtonElement;
+  dailySummaryAction: HTMLButtonElement;
+  dailySummaryDialog: HTMLDialogElement;
+  dailySummaryDate: HTMLInputElement;
+  dailySummaryContent: HTMLElement;
+  dailySummaryClose: HTMLButtonElement;
+  dailySummaryCopy: HTMLButtonElement;
+  dailySummaryRetry: HTMLButtonElement;
   emptyState: HTMLElement;
   emptyStateTitle: HTMLElement;
   emptyStateText: HTMLElement;
@@ -28,7 +45,9 @@ export interface Elements {
   dragHint: HTMLElement;
   searchInput: HTMLInputElement;
   statusFilters: NodeListOf<HTMLButtonElement>;
-  viewModes: NodeListOf<HTMLButtonElement>;
+  sortToggles: NodeListOf<HTMLButtonElement>;
+  sortPrecedence: HTMLSelectElement;
+  sortPrecedenceWrap: HTMLElement;
   metricActive: HTMLElement;
   metricCompleted: HTMLElement;
   metricDiscarded: HTMLElement;
@@ -204,6 +223,7 @@ export interface Elements {
   moveRestriction: HTMLElement;
   moveSubmit: HTMLButtonElement;
   moveDelete: HTMLButtonElement;
+  moveDiscard: HTMLButtonElement;
   rescheduleDialog: HTMLDialogElement;
   rescheduleForm: HTMLFormElement;
   rescheduleDate: HTMLInputElement;
@@ -219,9 +239,13 @@ export function queryElements(): Elements {
     sidebar: requiredElement("#sidebar"), sidebarClose: requiredElement("#sidebarClose"), navToggle: requiredElement("#navToggle"),
     folderPanel: requiredElement("#folderPanel"), folderPanelToggle: requiredElement("#folderPanelToggle"),
     defaultDueDate: requiredElement("#defaultDueDate"), defaultPriority: requiredElement("#defaultPriority"), recentWorklogDays: requiredElement("#recentWorklogDays"), showTaskNotesInList: requiredElement("#showTaskNotesInList"),
-    folderTree: requiredElement("#folderTree"), workspaceTitle: requiredElement("#workspaceTitle"),
+    folderTree: requiredElement("#folderTree"), clearFolderSelection: requiredElement("#clearFolderSelection"), workspaceTitle: requiredElement("#workspaceTitle"),
+    newTaskAction: requiredElement("#newTaskAction"), quickFilters: document.querySelectorAll(".quick-filter"),
+    activeFilters: requiredElement("#activeFilters"), activeTagFilter: requiredElement("#activeTagFilter"), activeFilterSummary: requiredElement("#activeFilterSummary"), clearTaskFilters: requiredElement("#clearTaskFilters"),
+    workspaceWelcome: requiredElement("#workspaceWelcome"), createWorkspaceDirectory: requiredElement("#createWorkspaceDirectory"), openWorkspaceDirectory: requiredElement("#openWorkspaceDirectory"),
+    dailySummaryAction: requiredElement("#dailySummaryAction"), dailySummaryDialog: requiredElement("#dailySummaryDialog"), dailySummaryDate: requiredElement("#dailySummaryDate"), dailySummaryContent: requiredElement("#dailySummaryContent"), dailySummaryClose: requiredElement("#dailySummaryClose"), dailySummaryCopy: requiredElement("#dailySummaryCopy"), dailySummaryRetry: requiredElement("#dailySummaryRetry"),
     taskList: requiredElement("#taskList"), emptyState: requiredElement("#emptyState"), emptyStateTitle: requiredElement("#emptyStateTitle"), emptyStateText: requiredElement("#emptyStateText"), emptyStateAction: requiredElement("#emptyStateAction"), dataMenu: requiredElement("#dataMenu"), shortcutHelp: requiredElement("#shortcutHelp"), shortcutDialog: requiredElement("#shortcutDialog"), shortcutList: requiredElement("#shortcutList"), dragHint: requiredElement("#dragHint"), searchInput: requiredElement("#searchInput"),
-    statusFilters: document.querySelectorAll(".status-segment"), viewModes: document.querySelectorAll(".view-segment"),
+    statusFilters: document.querySelectorAll(".status-segment"), sortToggles: document.querySelectorAll(".sort-toggle"), sortPrecedence: requiredElement("#sortPrecedence"), sortPrecedenceWrap: requiredElement("#sortPrecedenceWrap"),
     interfaceStyles: document.querySelectorAll(".interface-style-segment"),
     metricActive: requiredElement("#metricActive"), metricCompleted: requiredElement("#metricCompleted"), metricDiscarded: requiredElement("#metricDiscarded"), metricDue: requiredElement("#metricDue"),
     exportData: requiredElement("#exportData"), importData: requiredElement("#importData"), importHistory: requiredElement("#importHistory"), importFile: requiredElement("#importFile"),
@@ -255,7 +279,7 @@ export function queryElements(): Elements {
     importProgressDialog: requiredElement("#importProgressDialog"), importProgressStages: requiredElement("#importProgressStages"), importProgressText: requiredElement("#importProgressText"), importProgressCancel: requiredElement("#importProgressCancel"), importResultDialog: requiredElement("#importResultDialog"), importResultClose: requiredElement("#importResultClose"), importResultText: requiredElement("#importResultText"), importDownloadReport: requiredElement("#importDownloadReport"), importLocateChanges: requiredElement("#importLocateChanges"), importRollback: requiredElement("#importRollback"), importResultDone: requiredElement("#importResultDone"), moveDialog: requiredElement("#moveDialog"),
     moveDialogForm: requiredElement("#moveDialogForm"), moveFolder: requiredElement("#moveFolder"), movePriority: requiredElement("#movePriority"),
     movePrevious: requiredElement("#movePrevious"), moveNext: requiredElement("#moveNext"), moveRestriction: requiredElement("#moveRestriction"),
-    moveSubmit: requiredElement("#moveSubmit"), moveDelete: requiredElement("#moveDelete"), rescheduleDialog: requiredElement("#rescheduleDialog"),
+    moveSubmit: requiredElement("#moveSubmit"), moveDelete: requiredElement("#moveDelete"), moveDiscard: requiredElement("#moveDiscard"), rescheduleDialog: requiredElement("#rescheduleDialog"),
     rescheduleForm: requiredElement("#rescheduleForm"), rescheduleDate: requiredElement("#rescheduleDate"), rescheduleReason: requiredElement("#rescheduleReason"),
     toast: requiredElement("#toast"), liveRegion: requiredElement("#liveRegion"),
   };
