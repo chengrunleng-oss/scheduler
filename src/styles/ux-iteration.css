@@ -35,7 +35,7 @@
   gap: 5px;
   min-height: 34px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   padding: 5px 10px;
@@ -48,7 +48,7 @@
 .quick-filter.active { border-color: color-mix(in srgb, var(--teal) 25%, var(--line)); background: var(--teal-soft); color: var(--teal); font-weight: 650; }
 #dailySummaryAction { flex: 0 0 auto; min-height: 34px; padding: 5px 8px; font-size: 12px; }
 .active-filters { display: flex; flex: 0 0 100%; min-width: 0; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted); font-size: 12px; }
-.filter-chip { max-width: 100%; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--teal); padding: 3px 9px; overflow-wrap: anywhere; }
+.filter-chip { max-width: 100%; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--teal); padding: 3px 9px; overflow-wrap: anywhere; }
 .filter-summary { overflow-wrap: anywhere; }
 .active-filters .text-button { min-height: 30px; margin-left: auto; font-size: 12px; }
 .task-tag { border: 0; border-radius: 999px; background: transparent; color: var(--muted); padding: 1px 2px; font: inherit; cursor: pointer; }
@@ -56,15 +56,18 @@
 .task-tag:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .clear-folder-selection { min-height: 30px; padding: 4px 2px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .folder-name .folder-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folder-check { position: relative; display: inline-block; width: 16px; height: 16px; min-width: 16px; flex: 0 0 16px; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface-raised); }
+.folder-check { position: relative; display: inline-block; width: 16px; height: 16px; min-width: 16px; flex: 0 0 16px; border: 1px solid var(--line-strong); border-radius: min(3px, var(--radius-control)); background: var(--surface-raised); }
 .folder-name[aria-checked="true"] .folder-check, .folder-name[aria-checked="mixed"] .folder-check { border-color: var(--teal); background: var(--teal); }
-.folder-name[aria-checked="true"] .folder-check::after { content: ""; position: absolute; top: 2px; left: 5px; width: 4px; height: 8px; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.folder-name[aria-checked="mixed"] .folder-check::after { content: ""; position: absolute; top: 6px; left: 3px; width: 8px; height: 2px; border-radius: 1px; background: white; }
-.folder-row.partially-selected { background: color-mix(in srgb, var(--teal-soft) 45%, transparent); }
+.folder-name[aria-checked="true"] .folder-check::after { content: ""; position: absolute; top: 2px; left: 5px; width: 4px; height: 8px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.folder-name[aria-checked="mixed"] .folder-check::after { content: ""; position: absolute; top: 6px; left: 3px; width: 8px; height: 2px; border-radius: 1px; background: var(--on-accent); }
+.folder-row.selected { background: color-mix(in srgb, var(--teal-soft) 38%, transparent); color: var(--text); }
+.folder-row.partially-selected { background: transparent; }
+.folder-row:hover { background: var(--surface-muted); }
+.folder-row:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
 .task-sort-controls { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sort-toggles { max-width: 100%; gap: 6px; border: 0; background: transparent; padding: 0; }
 .sort-toggle { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 1px solid var(--line-strong); background: var(--surface); }
-.sort-toggle::before { content: ""; display: inline-block; width: 13px; height: 13px; border: 1px solid currentColor; border-radius: 3px; font-size: 11px; line-height: 11px; text-align: center; }
+.sort-toggle::before { content: ""; display: inline-block; width: 13px; height: 13px; border: 1px solid currentColor; border-radius: min(3px, var(--radius-control)); font-size: 11px; line-height: 11px; text-align: center; }
 .sort-toggle.active::before { content: "✓"; }
 .sort-precedence { min-width: 0; }
 .sort-precedence select { width: auto; max-width: 100%; min-height: 40px; padding: 5px 8px; font-size: 12px; }
@@ -72,6 +75,30 @@
 .task-actions .icon-button { opacity: 0.82; }
 .autosave-hint { align-self: center; margin-right: auto; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .detail-actions { flex-wrap: wrap; align-items: center; }
+
+/* Compact controls share a baseline; touch screens retain comfortable targets. */
+:root[data-style="compact"] { --task-columns: minmax(0, 1fr) 40px minmax(64px, max-content) minmax(69px, max-content); }
+:root[data-style="compact"] .board-search-row .search-wrap input,
+:root[data-style="compact"] .new-task-button,
+:root[data-style="compact"] .sort-toggle,
+:root[data-style="compact"] .sort-precedence select { min-height: 34px; }
+:root[data-style="compact"] .status-segments .segment { min-height: 28px; }
+:root[data-style="compact"] .task-actions .icon-button { flex-basis: 32px; }
+:root[data-style="compact"] .tree-group-heading .folder-toggle { flex-basis: 32px; }
+:root[data-style="compact"] .task-item strong { font-size: 14px; }
+:root[data-style="compact"] .task-item time { font-variant-numeric: tabular-nums; }
+:root[data-style="compact"] .list-head { padding-left: 11px; padding-right: 8px; }
+
+@media (pointer: coarse) {
+  :root[data-style="compact"] { --hit-target: 40px; --task-columns: minmax(0, 1fr) 40px minmax(64px, max-content) minmax(85px, max-content); }
+  :root[data-style="compact"] .task-actions .icon-button,
+  :root[data-style="compact"] .tree-group-heading .folder-toggle { flex-basis: 40px; }
+  :root[data-style="compact"] .board-search-row .search-wrap input,
+  :root[data-style="compact"] .new-task-button,
+  :root[data-style="compact"] .sort-toggle,
+  :root[data-style="compact"] .sort-precedence select,
+  :root[data-style="compact"] .status-segments .segment { min-height: 40px; }
+}
 
 /* A new workspace is a normal starting point, distinct from a recovery error. */
 .board:has(> .workspace-welcome:not([hidden])) { display: flex; align-items: center; justify-content: center; overflow-y: auto; }

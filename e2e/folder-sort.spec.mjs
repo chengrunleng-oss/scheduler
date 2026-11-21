@@ -185,6 +185,8 @@ test("selecting a child reveals it through a collapsed parent without selecting 
   await expect(page.locator('#taskList [data-tree-folder-id="a"]')).toBeVisible();
   await expect(page.locator('.task-item[data-id="a-early-task"]')).toBeVisible();
   await expect(page.locator('.task-item[data-id="a-low"]')).toHaveCount(0);
+  // Loading also refreshes the backend revision cache; wait until its writer is idle.
+  await page.waitForFunction(() => document.documentElement.dataset.workspaceSaveState === "saved");
   await expect.poll(() => page.evaluate(async () => {
     const state = (await globalThis.__workspaceBackendForTests.loadWorkspace()).state;
     return { scope: state.preferences.folderScope, parentCollapsed: state.folders.find((folder) => folder.id === "a").collapsed };

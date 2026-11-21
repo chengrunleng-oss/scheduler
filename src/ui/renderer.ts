@@ -706,8 +706,14 @@ function applyInterfaceStyle(style: InterfaceStyle): void {
   document.documentElement.dataset.style = style;
 }
 
+const systemColorScheme = window.matchMedia("(prefers-color-scheme: dark)");
+systemColorScheme.addEventListener("change", () => {
+  if (document.documentElement.dataset.themePreference === "system") applyTheme("system");
+});
+
 function applyTheme(theme: ThemeMode): void {
-  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.themePreference = theme;
+  document.documentElement.dataset.theme = theme === "system" ? (systemColorScheme.matches ? "dark" : "light") : theme;
 }
 
 function formatDueDate(task: Task): string {

@@ -268,7 +268,7 @@ test("界面风格可选，概览用开关和快捷 chips 替代下拉（TEST-V1
   assert.match(stylesCss, /:root\[data-style="swiss"\] \{/);
   // 瑞士风格：白底黑字单一红点、标题前红方块、大写 H/L 优先级、仅高优先级有红色侧标。
   assert.match(stylesCss, /:root\[data-style="swiss"\] \.tree-group-heading strong::before \{ content: ""; display: inline-block; width: 9px; height: 9px;/);
-  assert.match(stylesCss, /:root\[data-style="swiss"\] \.priority\.high::after \{ content: "H"; color: #ffffff; \}/);
+  assert.match(stylesCss, /:root\[data-style="swiss"\] \.priority\.high::after \{ content: "H"; color: var\(--on-priority-high\); \}/);
   assert.match(stylesCss, /:root\[data-style="swiss"\] \.priority\.low::after \{ content: "L"; color: var\(--text\); \}/);
   assert.match(stylesCss, /:root\[data-style="swiss"\] \.task-item\.priority-band-high \{ background: transparent; border-left: 0; box-shadow: inset 4px 0 0 var\(--priority-high-line\); padding-left: 14px; \}/);
   // TEST-V10-045：每档风格都要有「浅色 + 深色 + 结构性版式」三部分，且颜色/排版确实不同。
@@ -277,9 +277,9 @@ test("界面风格可选，概览用开关和快捷 chips 替代下拉（TEST-V1
   }
   assert.match(stylesCss, /:root\[data-style="paper"\] \.board::before/);
   assert.match(stylesCss, /:root\[data-style="compact"\] \.task-item:nth-of-type\(even\)/);
-  assert.match(stylesCss, /:root\[data-style="minimal"\] \.tree-group-heading strong \{ font-size: 12px; font-weight: 700; letter-spacing: 0\.14em; text-transform: uppercase; \}/);
-  assert.match(stylesCss, /:root\[data-style="contrast"\] \.task-item\.selected \{ background: var\(--text\); color: var\(--surface\); \}/);
-  assert.match(stylesCss, /:root\[data-style="card"\] \.tree-group-heading \{[^}]*border-radius: 999px;/s);
+  assert.match(stylesCss, /:root\[data-style="minimal"\] \.tree-group-heading strong \{ font-size: 14px;/);
+  assert.match(stylesCss, /:root\[data-style="contrast"\] \.task-item\.selected \{ color: var\(--text\); outline: 2px solid var\(--text\);/);
+  assert.match(stylesCss, /:root\[data-style="card"\] \.tree-group-heading \{[^}]*border-radius: 8px;/s);
   assert.match(stylesCss, /:root\[data-style="magazine"\] \.tree-group-heading strong \{[^}]*font-family: "SimSun"/s);
   // TEST-V10-046：优先级在每档风格里换视觉语言（不只换颜色）。
   assert.match(stylesCss, /:root\[data-style="paper"\] \.priority \{ background: transparent; border: 0; border-bottom: 1px dashed currentcolor;/);

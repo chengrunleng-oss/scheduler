@@ -86,15 +86,15 @@
 .board-toolbar .status-segments { margin-left: 0; }
 .board-toolbar .mode-hint { flex: 0 0 auto; margin-left: auto; }
 .filterbar { padding-bottom: 10px; }
-.search-wrap { display: flex; width: min(440px, 40%); min-width: 220px; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); padding: 0 10px; }
+.search-wrap { display: flex; width: min(440px, 40%); min-width: 220px; align-items: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); padding: 0 10px; }
 .search-wrap input { min-height: 40px; border: 0; background: transparent; padding-inline: 0; }
 .search-wrap input:focus { outline: 0; }
-.segmented { display: inline-flex; min-width: 0; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); padding: 3px; }
-.segment { min-height: 34px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); padding: 5px 10px; white-space: nowrap; font-size: 13px; }
+.segmented { display: inline-flex; min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); padding: 3px; }
+.segment { min-height: 34px; border: 0; border-radius: max(0px, calc(var(--radius-control) - 2px)); background: transparent; color: var(--muted); padding: 5px 10px; white-space: nowrap; font-size: 13px; }
 /* TEST-V10-044：界面风格有多档，在设置抽屉里要能换行而不是把抽屉撑出横向滚动。 */
 .interface-segments { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
 .interface-segments .segment { flex: 1 1 auto; min-width: 52px; text-align: center; }
-.segment.active { background: var(--teal); color: white; }
+.segment.active { background: var(--teal); color: var(--on-accent); }
 .mode-hint { margin: 0; color: var(--teal); font-size: 12px; }
 .mode-hint.is-disabled { color: var(--muted); }
 

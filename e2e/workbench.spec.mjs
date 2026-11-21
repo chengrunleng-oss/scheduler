@@ -3821,10 +3821,32 @@ test("system theme and reduced motion keep the visual hierarchy without animated
   expect(values.background).toBe("#101315");
   expect(values.transitionDuration).toBe("0s");
   expect(values.animationDuration).toBe("0s");
+  await page.locator("#navToggle").click();
+  const readPalette = () => page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    return ["--bg", "--surface", "--text", "--teal", "--high", "--folder-layer-1"].map((key) => root.getPropertyValue(key).trim());
+  });
+  for (const style of ["default", "paper", "compact", "minimal", "contrast", "card", "magazine", "swiss"]) {
+    await page.locator(`[data-style-value="${style}"]`).click();
+    await page.locator("#themeSelect").selectOption("dark");
+    const darkPalette = await readPalette();
+    await page.locator("#themeSelect").selectOption("system");
+    expect(await readPalette()).toEqual(darkPalette);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    const systemLightPalette = await readPalette();
+    await page.locator("#themeSelect").selectOption("light");
+    expect(await readPalette()).toEqual(systemLightPalette);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.locator("#themeSelect").selectOption("system");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    expect(await readPalette()).toEqual(darkPalette);
+  }
   await context.close();
 });
 
-test("four-level sticky-note folders retain parent edges, distinct layers, and no overflow", async ({ page }) => {
+test("four-level folders retain parent edges, alternating neutral layers, and no overflow", async ({ page }) => {
   await persistDefaultState(page);
   await page.evaluate(async () => {
     const state = (await globalThis.__workspaceBackendForTests.loadWorkspace()).state;
@@ -3864,12 +3886,15 @@ test("four-level sticky-note folders retain parent edges, distinct layers, and n
     return { layers, documentOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, rowOverflow: row.scrollWidth - row.clientWidth };
   });
   let geometry = await inspectLayers();
-  expect(new Set(geometry.layers.map((layer) => layer.background)).size).toBe(4);
+  expect(new Set(geometry.layers.map((layer) => layer.background)).size).toBe(2);
   geometry.layers.forEach((layer, index) => {
     expect(layer.className).toContain(`tree-depth-${index + 1}`);
     expect(layer.leftInset).toBeGreaterThanOrEqual(5);
     expect(layer.rightInset).toBeGreaterThanOrEqual(2);
-    if (index) expect(layer.width).toBeLessThan(geometry.layers[index - 1].width);
+    if (index) {
+      expect(layer.width).toBeLessThan(geometry.layers[index - 1].width);
+      expect(layer.background).not.toBe(geometry.layers[index - 1].background);
+    }
   });
   expect(geometry.documentOverflow).toBeLessThanOrEqual(1);
   expect(geometry.rowOverflow).toBeLessThanOrEqual(1);
@@ -3879,7 +3904,7 @@ test("four-level sticky-note folders retain parent edges, distinct layers, and n
   await expect.poll(() => page.evaluate((ids) => ids.map((id) => Boolean(document.querySelector(`[data-tree-folder-id="${id}"]`))), folderIds)).toEqual([true, true, true, true]);
   await expect(page.locator('[data-tree-folder-id="depth-4"] .task-item[data-folder-id="depth-4"]')).toBeVisible();
   geometry = await inspectLayers();
-  expect(new Set(geometry.layers.map((layer) => layer.background)).size).toBe(4);
+  expect(new Set(geometry.layers.map((layer) => layer.background)).size).toBe(2);
   expect(geometry.documentOverflow).toBeLessThanOrEqual(1);
   expect(geometry.rowOverflow).toBeLessThanOrEqual(1);
 });

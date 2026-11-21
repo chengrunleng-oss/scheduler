@@ -21,11 +21,11 @@ textarea { resize: vertical; line-height: 1.5; }
 input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--muted) 78%, transparent); }
 
 .button { display: inline-flex; min-height: var(--hit-target); align-items: center; justify-content: center; gap: 7px; border: 1px solid transparent; border-radius: var(--radius-control); padding: 8px 13px; font-weight: 650; }
-.button.primary { background: var(--teal); color: white; }
+.button.primary { background: var(--teal); color: var(--on-accent); }
 .button.primary:hover { background: var(--teal-hover); }
 .button.secondary { border-color: var(--line-strong); background: var(--surface-muted); }
 .button.ghost { border-color: var(--line); background: transparent; }
-.button.danger-button { background: var(--danger); color: white; }
+.button.danger-button { background: var(--danger); color: var(--on-danger); }
 .button.wide { width: 100%; }
 .icon-button, .group-action, .drag-handle, .folder-toggle { display: inline-grid; width: var(--hit-target); height: var(--hit-target); min-width: var(--hit-target); min-height: var(--hit-target); place-items: center; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--muted); padding: 0; }
 .icon-button:hover, .group-action:hover, .drag-handle:hover, .folder-toggle:hover { border-color: var(--line-strong); background: var(--surface-muted); color: var(--text); }
