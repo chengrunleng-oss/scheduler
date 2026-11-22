@@ -60,7 +60,7 @@
           </div>
           <button id="dailySummaryAction" class="button ghost compact-button" type="button" title="查看跨任务的每日工作记录"><i data-lucide="notebook-tabs"></i><span>每日汇总</span></button>
         </div>
-        <div class="task-sort-controls" role="group" aria-label="任务排序">
+        <div class="task-sort-controls" role="group" aria-label="任务排序" aria-describedby="dragHint">
           <div class="sort-actions">
             <button class="button sort-action" data-sort="priority" type="button" title="各目录内按优先级排列；文件夹按所选分支内待办的最高优先级排列；相同项保留当前顺序"><i data-lucide="arrow-down-wide-narrow"></i>优先级排序</button>
             <button class="button sort-action" data-sort="dueDate" type="button" title="各目录内按截止日期排列；文件夹按所选分支内待办的最早截止日期排列；相同项保留当前顺序"><i data-lucide="calendar-arrow-down"></i>日期排序</button>
