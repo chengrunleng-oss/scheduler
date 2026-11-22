@@ -48,6 +48,7 @@ export function bindEvents(
   onActivityChanged?: () => void,
 ): EventBindings {
   let selectedTaskId: string | null = null;
+  let taskSelectionRequest = 0;
   let detailPanelOpen = false;
   let detailDirty = false;
   let overviewEditVersion = 0;
@@ -106,6 +107,7 @@ export function bindEvents(
   function saveOverview(): Promise<boolean> {
     window.clearTimeout(overviewTimer);
     if (overviewSaveLoop) return overviewSaveLoop;
+    if (!detailDirty) return Promise.resolve(true);
     overviewSaveLoop = drainOverviewSaves().finally(() => { overviewSaveLoop = null; });
     return overviewSaveLoop;
   }
@@ -187,6 +189,7 @@ export function bindEvents(
   }
 
   async function selectTask(taskId: string): Promise<void> {
+    const request = ++taskSelectionRequest;
     if (selectedTaskId === taskId) {
       detailPanelOpen = true;
       requestRender();
@@ -194,6 +197,7 @@ export function bindEvents(
       return;
     }
     if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再切换。"); return; }
+    if (request !== taskSelectionRequest) return;
     selectedTaskId = taskId;
     detailPanelOpen = true;
     detailDirty = false;
@@ -205,7 +209,9 @@ export function bindEvents(
   }
 
   async function closeDetail(): Promise<boolean> {
+    const request = ++taskSelectionRequest;
     if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再关闭。"); return false; }
+    if (request !== taskSelectionRequest) return false;
     selectedTaskId = null;
     detailPanelOpen = false;
     detailDirty = false;
@@ -500,21 +506,31 @@ export function bindEvents(
   });
 
   els.statusFilters.forEach((button) => button.addEventListener("click", () => store.dispatch({ type: "set-status-filter", filter: (button.dataset.filter || "all") as TaskFilter })));
-  let orderOperation: Promise<void> = Promise.resolve();
-  let pendingOrderOperations = 0;
   els.sortActions.forEach((button) => button.addEventListener("click", () => {
     if (!requireWritable()) return;
     const criterion = button.dataset.sort === "dueDate" ? "dueDate" : "priority";
-    pendingOrderOperations += 1;
+    // Sorting keeps the editors mounted, so it need not wait for disk or worklog saves.
+    // Include the latest overview draft before sorting, including during an earlier save.
+    if (detailDirty) {
+      if (overviewComposing) { announce("请完成当前文字输入后再整理。"); return; }
+      const task = store.getState().tasks.find((item) => item.id === selectedTaskId);
+      if (!task) return;
+      const draft = readDetailDraft(task);
+      if (!draft.title) { els.detailTitle.focus(); announce("请先填写任务名称。"); return; }
+      store.dispatch({ type: "update-task", id: task.id, draft, rescheduleReason: els.detailRescheduleReason.value });
+      void saveOverview();
+    }
     els.taskList.setAttribute("aria-busy", "true");
-    orderOperation = orderOperation.then(async () => {
-      if (!(await flushWorkspace())) return;
+    try {
       const state = store.getState();
       const taskIds = selectVisibleTasks(state, els.searchInput.value, { quickFilter, tagFilter }).map((task) => task.id);
       store.dispatch({ type: "sort-current-order", criterion, taskIds });
       announce(state === store.getState() ? "当前顺序已符合此排序依据。" : `已按${criterion === "priority" ? "优先级" : "日期"}整理当前范围，相同项保留原顺序。`);
-    }).catch(() => dialogs.toast("整理顺序失败，请重试。"))
-      .finally(() => { if (--pendingOrderOperations === 0) els.taskList.setAttribute("aria-busy", "false"); });
+    } catch {
+      dialogs.toast("整理顺序失败，请重试。");
+    } finally {
+      els.taskList.setAttribute("aria-busy", "false");
+    }
   }));
   els.clearFolderSelection.addEventListener("click", () => {
     inlineCreate = null;

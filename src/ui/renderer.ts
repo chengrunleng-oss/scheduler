@@ -53,6 +53,8 @@ let recentActivitySets: { tasks: Set<string>; folders: Set<string> } = { tasks: 
 
 export function createRenderer(els: Elements): Renderer {
   let previous: AppState | null = null;
+  let visibleTaskId: string | null = null;
+  let taskSwitchAnimation: Animation | null = null;
   return {
     render(state, view, canUndo, canRedo) {
       const positions = previous && (orderChanged(previous, state) || hasOrderMotion()) ? captureOrderPositions(els.taskList, els.folderTree) : null;
@@ -67,6 +69,18 @@ export function createRenderer(els: Elements): Renderer {
       renderTasks(state, view);
       if (positions) animateOrderPositions(positions, els.taskList, els.folderTree);
       renderDetail(state, view);
+      const taskId = view.detailPanelOpen && state.tasks.some((task) => task.id === view.selectedTaskId) ? view.selectedTaskId : null;
+      if (taskId !== visibleTaskId) {
+        taskSwitchAnimation?.cancel();
+        taskSwitchAnimation = null;
+        if (taskId && visibleTaskId && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          taskSwitchAnimation = els.workspaceContent.animate([
+            { opacity: 0.5, transform: "translateY(6px)" },
+            { opacity: 1, transform: "translateY(0)" },
+          ], { duration: 160, easing: "ease-out" });
+        }
+        visibleTaskId = taskId;
+      }
     },
   };
 

@@ -102,7 +102,7 @@ test("sorting animates only visible expanded items and supports rapid repeated a
     const animate = Element.prototype.animate;
     window.orderAnimations = [];
     Element.prototype.animate = function(frames, options) {
-      if (options?.duration === 380) window.orderAnimations.push({ id: this.dataset.id ?? this.dataset.dropFolderId ?? this.dataset.folderDropId, hidden: Boolean(this.closest('[hidden]')), frames });
+      if (options?.duration === 220) window.orderAnimations.push({ id: this.dataset.id ?? this.dataset.dropFolderId ?? this.dataset.folderDropId, hidden: Boolean(this.closest('[hidden]')), frames });
       return animate.call(this, frames, options);
     };
   });
@@ -120,7 +120,7 @@ test("sorting animates only visible expanded items and supports rapid repeated a
   await expect(page.locator('.task-item[data-id="a-low"]')).toBeHidden();
   await page.locator('[data-drop-folder-id="a"] [data-action="toggle-folder"]').click();
   expect(await directTaskOrder(page, "a")).toEqual(["a-low", "a-high-early", "a-high-late"]);
-  await page.waitForFunction(() => !document.getAnimations().some((animation) => animation.effect?.getTiming().duration === 380));
+  await page.waitForFunction(() => !document.getAnimations().some((animation) => animation.effect?.getTiming().duration === 220));
   expect(await page.locator('.task-item[data-id="a-low"]').evaluate((node) => getComputedStyle(node).transform)).toBe("none");
 });
 
@@ -140,7 +140,64 @@ test("reduced motion sorts immediately without moving animations", async ({ page
   await page.emulateMedia({ reducedMotion: "reduce" });
   await setSort(page, false, true);
   expect(await directTaskOrder(page, "a")).toEqual(["a-low", "a-high-early", "a-high-late"]);
-  expect(await page.evaluate(() => document.getAnimations().filter((animation) => animation.effect?.getTiming().duration === 380).length)).toBe(0);
+  expect(await page.evaluate(() => document.getAnimations().filter((animation) => animation.effect?.getTiming().duration === 220).length)).toBe(0);
+});
+
+test("successive sort actions respond while the previous disk write is still pending", async ({ page }) => {
+  await page.evaluate(() => {
+    const backend = globalThis.__workspaceBackendForTests;
+    const save = backend.saveWorkspaceIndex.bind(backend);
+    let first = true;
+    backend.saveWorkspaceIndex = async (state) => {
+      if (first) {
+        first = false;
+        await new Promise((resolve) => { window.releaseSortWrite = resolve; });
+      }
+      return save(state);
+    };
+  });
+  await setSort(page, false, true);
+  await page.waitForFunction(() => typeof window.releaseSortWrite === 'function');
+  expect(await directTaskOrder(page, 'a')).toEqual(['a-low', 'a-high-early', 'a-high-late']);
+  await setSort(page, true, false);
+  expect(await directTaskOrder(page, 'a')).toEqual(['a-high-early', 'a-high-late', 'a-low']);
+  await expect(page.locator('html')).toHaveAttribute('data-workspace-save-state', 'saving');
+  await page.evaluate(() => window.releaseSortWrite());
+  await expect(page.locator('html')).toHaveAttribute('data-workspace-save-state', 'saved');
+  await page.reload();
+  await expect.poll(() => directTaskOrder(page, 'a')).toEqual(['a-high-early', 'a-high-late', 'a-low']);
+});
+
+test("sorting includes newer overview edits during a pending save without losing the draft", async ({ page }) => {
+  await page.locator('.task-item[data-id="a-low"] strong').click();
+  await page.evaluate(() => {
+    const backend = globalThis.__workspaceBackendForTests;
+    const save = backend.saveWorkspaceIndex.bind(backend);
+    let first = true;
+    backend.saveWorkspaceIndex = async (state) => {
+      if (first) {
+        first = false;
+        await new Promise((resolve) => { window.releaseSortWrite = resolve; });
+      }
+      return save(state);
+    };
+  });
+  await page.locator('#detailDueDate').fill('2020-01-01');
+  await setSort(page, false, true);
+  await page.waitForFunction(() => typeof window.releaseSortWrite === 'function');
+  await page.locator('#detailDueDate').fill('2099-01-01');
+  await page.locator('#detailNotes').fill('排序期间补充的说明');
+  await setSort(page, false, true);
+  expect(await directTaskOrder(page, 'a')).toEqual(['a-high-early', 'a-high-late', 'a-low']);
+  await expect(page.locator('#detailNotes')).toHaveValue('排序期间补充的说明');
+  await page.evaluate(() => window.releaseSortWrite());
+  await expect(page.locator('#overviewSaveStatus')).toHaveText('已保存到本地');
+  await expect(page.locator('html')).toHaveAttribute('data-workspace-save-state', 'saved');
+  await page.reload();
+  await expect(page.locator('.task-item[data-id="a-low"]')).toBeVisible();
+  expect(await directTaskOrder(page, 'a')).toEqual(['a-high-early', 'a-high-late', 'a-low']);
+  const task = await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks.find((item) => item.id === 'a-low'));
+  expect(task).toMatchObject({ dueDate: '2099-01-01', notes: '排序期间补充的说明' });
 });
 
 test("folder selection cascades, keeps parent tasks after a child is removed, and includes root separately", async ({ page }) => {

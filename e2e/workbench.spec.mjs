@@ -79,7 +79,7 @@ async function waitForWorkspaceTask(page, title) {
 }
 
 async function dragWithHover(page, source, hoverTarget, dropTarget = hoverTarget, hoverMs = 700) {
-  await page.waitForFunction(() => !document.getAnimations().some((animation) => animation.effect?.getTiming().duration === 380));
+  await page.waitForFunction(() => !document.getAnimations().some((animation) => animation.effect?.getTiming().duration === 220));
   const sourceBox = await source.boundingBox();
   const hoverBox = await hoverTarget.boundingBox();
   expect(sourceBox).not.toBeNull();

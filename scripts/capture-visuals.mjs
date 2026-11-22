@@ -72,7 +72,7 @@ async function capture(name, viewport, { openWorkspace = false, openImportCenter
     await page.locator('.sort-action[data-sort="priority"]').click();
     await page.locator('.sort-action[data-sort="dueDate"]').click();
     await page.waitForFunction(() => document.querySelector("#taskList")?.getAttribute("aria-busy") === "false");
-    await page.waitForFunction(() => !document.getAnimations().some((animation) => animation.effect?.getTiming().duration === 380));
+    await page.waitForFunction(() => !document.getAnimations().some((animation) => animation.effect?.getTiming().duration === 220));
   }
   if (openWorkspace) {
     await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();

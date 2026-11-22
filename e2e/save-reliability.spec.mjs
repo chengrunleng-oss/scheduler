@@ -27,6 +27,57 @@ async function savedTask(page) {
   return page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks.find((task) => task.id === "task-1"));
 }
 
+test("task switching animates once per selection and respects reduced motion", async ({ page }) => {
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    window.taskSwitchAnimations = [];
+    Element.prototype.animate = function(frames, options) {
+      if (this.id === 'workspaceContent') window.taskSwitchAnimations.push(options.duration);
+      return animate.call(this, frames, options);
+    };
+  });
+  const other = page.getByRole('listitem', { name: /安排一段不被打扰的专注时间/ }).locator('strong');
+  const primary = page.getByRole('listitem', { name: new RegExp(primaryTask) }).locator('strong');
+  await other.click();
+  await expect(page.locator('#detailTitle')).toHaveValue('安排一段不被打扰的专注时间');
+  expect(await page.evaluate(() => window.taskSwitchAnimations)).toEqual([160]);
+  await other.click();
+  await page.locator('.sort-action[data-sort="priority"]').click();
+  expect(await page.evaluate(() => window.taskSwitchAnimations)).toEqual([160]);
+  await primary.click();
+  await expect(page.locator('#detailTitle')).toHaveValue(primaryTask);
+  expect(await page.evaluate(() => window.taskSwitchAnimations)).toEqual([160, 160]);
+  await page.waitForFunction(() => !document.querySelector('#workspaceContent').getAnimations().length);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await other.click();
+  await expect(page.locator('#detailTitle')).toHaveValue('安排一段不被打扰的专注时间');
+  expect(await page.evaluate(() => window.taskSwitchAnimations)).toEqual([160, 160]);
+});
+
+test("a later selection cancels an earlier task switch waiting on a save", async ({ page }) => {
+  await page.evaluate(() => {
+    const backend = globalThis.__workspaceBackendForTests;
+    const save = backend.saveWorkspaceIndex.bind(backend);
+    let first = true;
+    backend.saveWorkspaceIndex = async (state) => {
+      if (first) {
+        first = false;
+        await new Promise((resolve) => { window.releaseSelectionWrite = resolve; });
+      }
+      return save(state);
+    };
+  });
+  await page.locator('#detailNotes').fill('快速切换前仍需保存的说明');
+  await page.getByRole('listitem', { name: /安排一段不被打扰的专注时间/ }).locator('strong').click();
+  await page.waitForFunction(() => typeof window.releaseSelectionWrite === 'function');
+  await page.getByRole('listitem', { name: new RegExp(primaryTask) }).locator('strong').click();
+  await page.evaluate(() => window.releaseSelectionWrite());
+  await expect(page.locator('#overviewSaveStatus')).toHaveText('已保存到本地');
+  await expect(page.locator('#detailTitle')).toHaveValue(primaryTask);
+  await expect(page.getByRole('listitem', { name: new RegExp(primaryTask) })).toHaveAttribute('aria-current', 'true');
+  expect((await savedTask(page)).notes).toBe('快速切换前仍需保存的说明');
+});
+
 test("priority changes save the whole current overview draft", async ({ page }) => {
   await page.locator("#detailNotes").fill("刚写好的说明不能被优先级切换覆盖。");
   await page.locator("#detailPrioritySwitch").click();
