@@ -50,7 +50,7 @@
       <div class="board-toolbar">
         <div class="board-search-row">
           <label class="search-wrap"><i data-lucide="search"></i><span class="sr-only">搜索所选文件夹的任务</span><input id="searchInput" type="search" title="聚焦搜索框（/ 或 Ctrl+F）" placeholder="搜索全部任务的标题、说明、标签或状态" /></label>
-          <button id="newTaskAction" class="button primary new-task-button" type="button" title="新建任务（N）"><i data-lucide="circle-plus"></i><span>新建任务</span></button>
+          <button id="newTaskAction" class="button primary new-task-button" type="button" title="新建任务（Ctrl+N）"><i data-lucide="circle-plus"></i><span>新建任务</span></button>
         </div>
         <div class="quick-filter-row">
           <div class="quick-filters" role="group" aria-label="任务快捷筛选">

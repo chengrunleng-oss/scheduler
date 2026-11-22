@@ -142,8 +142,9 @@ for (const viewport of [{ name: "mobile", width: 390, height: 844 }, { name: "la
     await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
     await page.locator("#detailNotes").fill("新建前应保存的概览草稿");
     if (viewport.name === "fullscreen") await page.locator("#detailFullscreen").click();
-    await page.locator("#overviewTab").focus();
-    await page.keyboard.press("n");
+    await page.locator("#detailNotes").focus();
+    await expect(page.locator("#detailNotes")).toBeFocused();
+    await page.keyboard.press("Control+n");
     await expect(page.locator("#taskDetail")).not.toHaveClass(/is-open/);
     await expect(page.locator("#appShell")).not.toHaveClass(/workspace-full/);
     const title = page.locator('form.inline-create[data-inline-kind="task"] input[name="title"]');
@@ -153,12 +154,44 @@ for (const viewport of [{ name: "mobile", width: 390, height: 844 }, { name: "la
   });
 }
 
+test("Ctrl+N saves the current Markdown record before opening a new task", async ({ page }) => {
+  await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
+  await page.locator("#worklogTab").click();
+  const source = page.locator("#worklogEditor .markdown-source");
+  await source.fill("## 新建前的记录\n\n保留尚未保存的正文。");
+  await source.press("Control+n");
+  await expect(page.locator('form.inline-create[data-inline-kind="task"] input[name="title"]')).toBeFocused();
+  const logs = await page.evaluate(async () => globalThis.__workspaceBackendForTests.listWorkLogs("task-1"));
+  expect(logs.some((log) => log.contentMarkdown === "## 新建前的记录\n\n保留尚未保存的正文。")).toBe(true);
+});
+
+test("plain N remains text and only Ctrl+N creates a task", async ({ page }) => {
+  await expect(page.locator("#newTaskAction")).toHaveAttribute("title", "新建任务（Ctrl+N）");
+  await page.locator("#workspaceTitle").click();
+  await page.keyboard.press("n");
+  await page.keyboard.press("Shift+n");
+  await expect(page.locator('form.inline-create[data-inline-kind="task"]')).toHaveCount(0);
+  await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
+  await page.locator("#detailNotes").fill("保留正文");
+  await page.keyboard.press("n");
+  await expect(page.locator("#detailNotes")).toHaveValue("保留正文n");
+  await page.evaluate(() => {
+    for (const modifiers of [{ ctrlKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }, { ctrlKey: true, isComposing: true }]) {
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true, cancelable: true, ...modifiers }));
+    }
+  });
+  await expect(page.locator('form.inline-create[data-inline-kind="task"]')).toHaveCount(0);
+  await page.keyboard.press("Control+n");
+  await expect(page.locator('form.inline-create[data-inline-kind="task"] input[name="title"]')).toBeFocused();
+  expect(await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.tasks.find((task) => task.id === "task-1")?.notes)).toBe("保留正文n");
+});
+
 test("new task shortcut leaves modal dialogs and their background filters unchanged", async ({ page }) => {
   await page.locator('[data-quick-filter="today"]').click();
   await page.locator("#dailySummaryAction").click();
   await expect(page.locator("#dailySummaryDialog")).toBeVisible();
   await page.locator("#dailySummaryClose").focus();
-  await page.keyboard.press("n");
+  await page.keyboard.press("Control+n");
   await expect(page.locator("#dailySummaryDialog")).toBeVisible();
   await expect(page.locator('form.inline-create[data-inline-kind="task"]')).toHaveCount(0);
   await expect(page.locator('[data-quick-filter="today"]')).toHaveAttribute("aria-pressed", "true");

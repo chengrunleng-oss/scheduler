@@ -224,7 +224,9 @@ test("按钮悬停提示带快捷键，且编辑文档时有 Ctrl 变体（TEST-
   assert.match(markdownEditor, /if \(key === "b"\) \{/);
   assert.match(markdownEditor, /if \(key === "i"\) \{/);
   // 帮助弹窗改为注册表渲染。
-  assert.match(dialogs, /<dl class="shortcut-list" id="shortcutList"><\/dl>/);
+  assert.match(dialogs, /<article class="shortcut-document markdown-preview" id="shortcutList"[^>]*><\/article>/);
+  assert.match(shortcutsTs, /renderPlainMarkdown\(shortcutHelpMarkdown\(\)\)/);
+  assert.match(shortcutsTs, /newTask: \{ plain: null, safe: "Ctrl\+N",/);
   assert.match(events, /renderShortcutHelp\(els\.shortcutList\)/);
 });
 

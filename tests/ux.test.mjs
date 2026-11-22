@@ -54,7 +54,9 @@ test("任务区提供骨架与不可用提示，且提示可操作（TEST-V10-00
 test("快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008/039）", () => {
   assert.match(appDialogs, /id="shortcutDialog"/);
   // TEST-V10-039：帮助列表由 shortcuts.ts 的注册表动态渲染（含 Ctrl 变体），模板里只留容器。
-  assert.match(appDialogs, /<dl class="shortcut-list" id="shortcutList"><\/dl>/);
+  assert.match(appDialogs, /<article class="shortcut-document markdown-preview" id="shortcutList"[^>]*><\/article>/);
+  assert.match(shortcutsTs, /renderPlainMarkdown\(shortcutHelpMarkdown\(\)\)/);
+  assert.match(shortcutsTs, /newTask: \{ plain: null, safe: "Ctrl\+N",/);
   assert.match(shortcutsTs, /help: \{ plain: "\?", safe: "Ctrl\+\?", label: "打开 \/ 关闭快捷键帮助" \}/);
   assert.match(shortcutsTs, /search: \{ plain: "\/", safe: "Ctrl\+F", label: "聚焦搜索框"/);
   assert.match(shortcutsTs, /fullscreen: \{ plain: null, safe: "Ctrl\+Shift\+Enter", label: "全屏显示 \/ 退出任务工作区"/);

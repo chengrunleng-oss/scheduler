@@ -389,6 +389,7 @@ export function bindEvents(
     setInline("task", !selected.has("root") && branchRoots.length === 1 ? branchRoots[0]!.id : "root");
   }
   els.newTaskAction.addEventListener("click", startTaskFromCurrentFolder);
+  els.newTaskAction.title = withShortcut("新建任务", "newTask");
   els.quickFilters.forEach((button) => button.addEventListener("click", () => {
     const next = button.dataset.quickFilter;
     quickFilter = next === "today" || next === "unscheduled" ? next : "all";
@@ -432,6 +433,11 @@ export function bindEvents(
     const letter = key.length === 1 ? key.toLowerCase() : key;
     // 输入态也可用的 Ctrl 变体。
     if (modified && !event.altKey) {
+      if (letter === "n" && !event.shiftKey && backend.available && !document.querySelector("dialog[open]") && !isLightboxOpen()) {
+        event.preventDefault();
+        if (!event.repeat) void startTaskFromCurrentFolder();
+        return;
+      }
       if (key === "Enter" && event.shiftKey && detailPanelOpen && !document.querySelector("dialog[open]")) {
         event.preventDefault();
         setWorkspaceFullscreen(!isWorkspaceFullscreen());
@@ -464,11 +470,6 @@ export function bindEvents(
     if (key === "/" && !typing) {
       event.preventDefault();
       void focusTaskSearch();
-      return;
-    }
-    if ((key === "n" || key === "N") && !typing && !document.querySelector("dialog[open]")) {
-      event.preventDefault();
-      void startTaskFromCurrentFolder();
       return;
     }
   });

@@ -2836,12 +2836,17 @@ test("Escape closes layers one at a time: help dialog then task workspace (TEST-
 
   await page.keyboard.press("?");
   await expect(page.locator("#shortcutDialog")).toBeVisible();
-  // TEST-V10-039：帮助列表由快捷键注册表渲染，单键动作同时给出 Ctrl 变体。
-  const helpRows = await page.evaluate(() => [...document.querySelectorAll("#shortcutList > div")].map((row) => `${row.querySelector("dt")?.textContent?.replace(/\s+/g, " ").trim()} ${row.querySelector("dd")?.textContent}`));
-  expect(helpRows.some((row) => row.startsWith("? / Ctrl + ?") && row.includes("快捷键帮助"))).toBe(true);
-  expect(helpRows.some((row) => row.startsWith("/ / Ctrl + F") && row.includes("聚焦搜索框"))).toBe(true);
-  expect(helpRows.some((row) => row.startsWith("Ctrl + Shift + Enter") && row.includes("全屏显示"))).toBe(true);
-  expect(helpRows.some((row) => row.startsWith("Ctrl + B") && row.includes("加粗"))).toBe(true);
+  // 快捷键注册表生成 Markdown，再复用记录编译稿的渲染流程。
+  await expect(page.locator("#shortcutList h2")).toHaveText(["常用操作", "列表与标签页", "记录编辑", "使用说明"]);
+  await expect(page.locator("#shortcutList table")).toHaveCount(3);
+  await expect(page.locator("#shortcutList li")).toHaveCount(4);
+  const helpRows = await page.evaluate(() => [...document.querySelectorAll("#shortcutList tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent).join(" ")));
+  expect(helpRows).toHaveLength(15);
+  expect(helpRows.some((row) => row.startsWith("? / Ctrl+?") && row.includes("快捷键帮助"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("/ / Ctrl+F") && row.includes("聚焦搜索框"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("Ctrl+Shift+Enter") && row.includes("全屏显示"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("Ctrl+N ") && row.includes("新建任务"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("Ctrl+B") && row.includes("加粗"))).toBe(true);
   expect(helpRows.some((row) => row.startsWith("↑ / ↓"))).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.locator("#shortcutDialog")).not.toBeVisible();

@@ -11,7 +11,7 @@
   <dialog id="folderMoveDialog" class="modal"><form id="folderMoveForm" class="modal-card stack"><div class="modal-head"><h2>移动文件夹</h2><button class="icon-button" type="button" data-close-dialog aria-label="关闭"><i data-lucide="x"></i></button></div><p id="folderMoveName" class="confirm-text"></p><label class="field"><span>目标上级</span><select id="folderMoveParent"></select></label><label class="field"><span>同级位置</span><select id="folderMovePosition"></select></label><div class="modal-actions"><button class="button ghost" type="button" data-close-dialog>取消</button><button class="button primary" type="submit">确认移动</button></div></form></dialog>
   <dialog id="folderDeleteDialog" class="modal"><form class="modal-card stack"><div class="modal-head"><h2>删除非空文件夹</h2><button class="icon-button" id="folderDeleteClose" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p id="folderDeleteText" class="confirm-text"></p><div class="choice-actions"><button class="button secondary" id="folderDeleteMove" type="button">内容移到上一级</button><button class="button danger-button" id="folderDeleteBranch" type="button">删除整个分支</button><button class="button ghost" id="folderDeleteCancel" type="button">取消</button></div></form></dialog>
   <dialog id="confirmDialog" class="modal"><form class="modal-card stack"><div class="modal-head"><h2 id="confirmTitle">确认操作</h2><button class="icon-button" id="confirmClose" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p id="confirmText" class="confirm-text"></p><div class="modal-actions"><button class="button ghost" id="confirmCancel" type="button">取消</button><button class="button primary" id="confirmOk" type="button">确认</button></div></form></dialog>
-  <dialog id="shortcutDialog" class="modal shortcut-dialog"><div class="modal-card stack"><div class="modal-head"><h2>键盘快捷键</h2><button class="icon-button" data-close-dialog type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><dl class="shortcut-list" id="shortcutList"></dl><div class="modal-actions"><button class="button primary" data-close-dialog type="button">知道了</button></div></div></dialog>
+  <dialog id="shortcutDialog" class="modal shortcut-dialog" aria-labelledby="shortcutTitle"><div class="modal-card stack"><div class="modal-head"><h2 id="shortcutTitle">键盘快捷键</h2><button class="icon-button" data-close-dialog type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><article class="shortcut-document markdown-preview" id="shortcutList" aria-label="快捷键说明文档" tabindex="0"></article><div class="modal-actions"><button class="button primary" data-close-dialog type="button">知道了</button></div></div></dialog>
   <dialog id="workspaceSetupDialog" class="modal"><form class="modal-card stack"><div class="modal-head"><h2>初始化本地工作区</h2><button class="icon-button" id="workspaceSetupCancel" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p class="confirm-text"></p><div class="choice-actions"><button class="button secondary" id="workspaceSetupImport" type="button">从旧数据导入</button><button class="button primary" id="workspaceSetupEmpty" type="button">创建空工作区</button></div></form></dialog>
   <dialog id="conflictDialog" class="modal"><form class="modal-card stack"><div class="modal-head"><h2>检测到外部修改</h2><button class="icon-button" id="conflictClose" type="button" aria-label="关闭"><i data-lucide="x"></i></button></div><p id="conflictText" class="confirm-text"></p><div class="conflict-actions"><button class="button primary" id="conflictReload" type="button">重新加载外部版本</button><button class="button secondary" id="conflictCopy" type="button">保存当前内容为冲突副本</button><button class="button ghost" id="conflictCancel" type="button">取消保存</button></div></form></dialog>
 
@@ -76,22 +76,27 @@
 .prompt-toggle[hidden] { display: none; }
 .prompt-toggle input { width: 16px; height: 16px; accent-color: var(--teal); }
 
-/* TEST-V10-008：快捷键帮助弹窗。 */
-.shortcut-list { display: grid; gap: 9px; margin: 0; }
-.shortcut-list > div { display: grid; grid-template-columns: minmax(130px, max-content) minmax(0, 1fr); gap: 10px; align-items: baseline; }
-.shortcut-list dt { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
-.shortcut-list dd { margin: 0; color: var(--muted); }
-.shortcut-list kbd {
-  border: 1px solid var(--line-strong);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  background: var(--surface-muted);
-  padding: 1px 5px;
-  font: inherit;
-  font-size: 12px;
-}
+/* TEST-V10-008：快捷键用编译后的 Markdown 文档展示，正文独立滚动。 */
+.shortcut-dialog { max-width: 100vw; max-height: 100dvh; overflow: hidden; color: var(--text); }
+.shortcut-dialog .modal-card { display: flex; width: min(760px, calc(100vw - 28px)); max-height: min(90dvh, 900px); flex-direction: column; gap: 0; overflow: hidden; padding: 0; }
+.shortcut-dialog .modal-head { flex: 0 0 auto; padding: 18px 24px; border-bottom: 1px solid var(--line); }
+.shortcut-dialog .modal-actions { flex: 0 0 auto; margin: 0; padding: 12px 24px; border-top: 1px solid var(--line); }
+.shortcut-document { min-height: 0; padding: 20px 24px 24px; overscroll-behavior: contain; font-size: 13px; line-height: 1.8; }
+.shortcut-document :deep(h2) { margin: 26px 0 12px; color: var(--text); font-size: 16px; font-weight: 600; line-height: 1.5; }
+.shortcut-document :deep(p) { margin: 0 0 16px; color: var(--muted); }
+.shortcut-document :deep(table) { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.shortcut-document :deep(th), .shortcut-document :deep(td) { border-bottom: 1px solid var(--line); padding: 10px 12px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.shortcut-document :deep(th) { background: var(--surface-muted); color: var(--muted); font-size: 12px; font-weight: 500; }
+.shortcut-document :deep(th:first-child) { width: 34%; }
+.shortcut-document :deep(code) { border-radius: 4px; background: var(--surface-muted); padding: 2px 5px; color: var(--text); font-family: ui-monospace, Consolas, monospace; font-size: 12px; white-space: normal; box-decoration-break: clone; }
+.shortcut-document :deep(ul) { margin: 0; padding-left: 20px; color: var(--muted); }
+.shortcut-document :deep(li + li) { margin-top: 6px; }
 @media (max-width: 560px) {
-  .shortcut-list > div { grid-template-columns: 1fr; gap: 2px; }
+  .shortcut-dialog .modal-card { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .shortcut-dialog .modal-head, .shortcut-dialog .modal-actions { padding: 12px 16px; }
+  .shortcut-document { padding: 16px; }
+  .shortcut-document :deep(th), .shortcut-document :deep(td) { padding: 9px 6px; }
+  .shortcut-document :deep(th:first-child) { width: 40%; }
 }
 .import-source { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
 .import-source strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

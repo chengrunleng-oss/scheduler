@@ -1,3 +1,5 @@
+import { renderPlainMarkdown } from "./markdown-render.js";
+
 // TEST-V10-039：键盘快捷键的单一事实来源。
 //
 // 三处共用这份定义，避免「按钮提示 / 帮助弹窗 / 实际按键」互相漂移：
@@ -31,7 +33,7 @@ interface ShortcutSpec {
 
 export const SHORTCUTS: Record<ShortcutId, ShortcutSpec> = {
   help: { plain: "?", safe: "Ctrl+?", label: "打开 / 关闭快捷键帮助" },
-  newTask: { plain: "N", safe: null, label: "新建任务", note: "单一分支沿用当前文件夹，多选时新建到根目录" },
+  newTask: { plain: null, safe: "Ctrl+N", label: "新建任务", note: "先保存当前草稿；单一分支沿用当前文件夹，多选时新建到根目录" },
   search: { plain: "/", safe: "Ctrl+F", label: "聚焦搜索框", note: "搜索所选文件夹中的任务，也可按 Ctrl+/" },
   fullscreen: { plain: null, safe: "Ctrl+Shift+Enter", label: "全屏显示 / 退出任务工作区", note: "工作区没打开时不拦截" },
   closeLayers: { plain: "Esc", safe: "Esc", label: "逐层退出：弹窗 → 图片灯箱 → 区块放大 → 全屏 → 任务工作区" },
@@ -56,11 +58,13 @@ export function withShortcut(label: string, id: ShortcutId): string {
 
 /** 帮助弹窗的行：`[键位, 说明]`。 */
 export function shortcutHelpRows(): Array<[string, string]> {
-  const rows = (Object.keys(SHORTCUTS) as ShortcutId[]).map((id): [string, string] => {
-    const spec = SHORTCUTS[id];
-    return [shortcutHint(id), spec.note ? `${spec.label}——${spec.note}` : spec.label];
-  });
+  const rows = (Object.keys(SHORTCUTS) as ShortcutId[]).map(shortcutHelpRow);
   return [...rows, ...CONTEXTUAL_ROWS];
+}
+
+function shortcutHelpRow(id: ShortcutId): [string, string] {
+  const spec = SHORTCUTS[id];
+  return [shortcutHint(id), spec.note ? `${spec.label}——${spec.note}` : spec.label];
 }
 
 // 只在特定焦点/上下文里有意义的键（列表、标签页），不挂在任何按钮上，但帮助弹窗要列出来。
@@ -72,25 +76,24 @@ const CONTEXTUAL_ROWS: Array<[string, string]> = [
   ["← / →", "在任务工作区标签之间切换"],
 ];
 
-/** 把快捷键帮助渲染进容器（`<dl class="shortcut-list">`），键帽逐个包 `<kbd>`。 */
+/** Markdown 文档与按钮提示共用注册表，避免说明与实际键位分离。 */
+export function shortcutHelpMarkdown(): string {
+  const table = (entries: Array<[string, string]>): string => [
+    "| 快捷键 | 操作与说明 |",
+    "| --- | --- |",
+    ...entries.map(([keys, description]) => `| \`${keys}\` | ${description.replace(/\|/g, "\\|")} |`),
+  ].join("\n");
+  const section = (title: string, ids: ShortcutId[]): string => `## ${title}\n\n${table(ids.map(shortcutHelpRow))}`;
+  return [
+    "在列表中操作任务，在记录编辑器中书写。按使用场景查找需要的快捷键。",
+    section("常用操作", ["newTask", "search", "fullscreen", "closeLayers", "help", "undo", "redo"]),
+    `## 列表与标签页\n\n${table(CONTEXTUAL_ROWS)}`,
+    section("记录编辑", ["saveWorklog", "bold", "italic"]),
+    "## 使用说明\n\n- 组合键在输入框和编辑器中也可使用；撤销、重做保留文本编辑自身的行为。\n- 单独的字母和符号在输入时作为正文，不触发全局操作。\n- 弹窗打开时，先完成或关闭弹窗，再新建任务。\n- 列表操作需要先选中任务；记录编辑操作需要先进入工作记录。",
+  ].join("\n\n");
+}
+
+/** 复用记录编译稿的 Markdown 解析与消毒流程，展示只读文档。 */
 export function renderShortcutHelp(host: HTMLElement): void {
-  host.replaceChildren();
-  for (const [keys, description] of shortcutHelpRows()) {
-    const row = document.createElement("div");
-    const term = document.createElement("dt");
-    const tokens = keys.split(/\s*([+/])\s*/).filter((token) => token.trim().length > 0);
-    for (const token of tokens) {
-      if (token === "/" || token === "+") {
-        term.append(document.createTextNode(` ${token} `));
-        continue;
-      }
-      const kbd = document.createElement("kbd");
-      kbd.textContent = token.trim();
-      term.append(kbd);
-    }
-    const detail = document.createElement("dd");
-    detail.textContent = description;
-    row.append(term, detail);
-    host.append(row);
-  }
+  host.innerHTML = renderPlainMarkdown(shortcutHelpMarkdown());
 }
