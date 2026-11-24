@@ -548,7 +548,9 @@ test("permission and write failures preserve the last durable content", async ({
 
     const denied = new Proxy(directory, {
       get(target, property) {
-        if (property === "queryPermission") return async () => "denied";
+        if (property === "getFileHandle" || property === "getDirectoryHandle") return async () => {
+          throw new DOMException("本地工作区需要重新授权后才能读写。", "NotAllowedError");
+        };
         const value = Reflect.get(target, property, target);
         return typeof value === "function" ? value.bind(target) : value;
       },

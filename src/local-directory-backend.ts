@@ -115,15 +115,15 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   }
 
   async ensurePermission(request = false): Promise<boolean> {
+    // Explicit authorization must run directly from the click, without awaiting a stalled query.
+    if (request && this.root.requestPermission) return await this.root.requestPermission({ mode: "readwrite" }) === "granted";
     if (!this.root.queryPermission) return true;
     const current = await this.root.queryPermission({ mode: "readwrite" });
     if (current === "granted") return true;
-    if (!request || !this.root.requestPermission) return false;
-    return await this.root.requestPermission({ mode: "readwrite" }) === "granted";
+    return false;
   }
 
   async loadWorkspace(): Promise<WorkspaceLoadResult> {
-    await this.assertPermission();
     if (await readTextIfExists(this.root, MIGRATION_MARKER) !== null) {
       throw new Error("本地工作区存在未完成的迁移，已阻止打开以避免读取不完整数据。");
     }
@@ -178,7 +178,6 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
 
   async saveWorkspaceIndex(state: AppState): Promise<void> {
     return this.enqueueWrite(async () => {
-      await this.assertPermission();
       const current = await readJsonIfExists<WorkspaceIndexFile>(this.root, WORKSPACE_FILE);
       if (!current && await directoryHasEntries(this.root)) {
         throw new Error("本地工作区缺少 workspace.json，已阻止写入；请恢复索引或改选正确目录。");
@@ -238,7 +237,6 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
 
   async restoreTask(task: Task): Promise<void> {
     await this.enqueueWrite(async () => {
-      await this.assertPermission();
       const tasks = await this.root.getDirectoryHandle(TASKS_DIRECTORY, { create: true });
       await this.restoreTaskDirectoryFromTrash(task.id, tasks);
     });
@@ -971,7 +969,6 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   }
 
   private async getTaskDirectory(taskId: string): Promise<FileSystemDirectoryHandle> {
-    await this.assertPermission();
     const tasks = await this.root.getDirectoryHandle(TASKS_DIRECTORY, { create: true });
     return tasks.getDirectoryHandle(safeId(taskId));
   }
@@ -1179,10 +1176,6 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     if (expected !== undefined && taskFile.revision !== expected) {
       throw new Error(`任务“${taskFile.task.title}”已被其它页面或程序修改，请重新加载后再保存。`);
     }
-  }
-
-  private async assertPermission(): Promise<void> {
-    if (!(await this.ensurePermission(false))) throw new Error("本地工作区需要重新授权后才能读写。");
   }
 
   private enqueueWrite<T>(operation: () => Promise<T>): Promise<T> {

@@ -44,16 +44,10 @@ try {
   storedDirectoryHandle = await loadWorkspaceDirectoryHandle();
   if (storedDirectoryHandle) {
     candidate = new LocalDirectoryBackend(storedDirectoryHandle);
-    startupStep("permission", `正在检查目录权限：${candidate.workspaceName}…`);
-    if (await withTimeout(candidate.ensurePermission(false), 5_000, "检查目录权限超时，请重试打开原目录。")) {
-      startupStep("files", `正在读取本地工作区：${candidate.workspaceName}…`);
-      loaded = await withTimeout(candidate.loadWorkspace(), 30_000, "读取本地工作区超时，请检查目录是否可访问后重试。");
-      backend = candidate;
-    } else {
-      directoryRecovery = "permission";
-      backend = new UnavailableWorkspaceBackend(`需要重新授权本地目录：${storedDirectoryHandle.name}`);
-      loaded = await backend.loadWorkspace();
-    }
+    startupStep("files", `正在读取本地工作区：${candidate.workspaceName}…`);
+    // Native file operations enforce permissions themselves. An advisory query can stall in Edge.
+    loaded = await withTimeout(candidate.loadWorkspace(), 30_000, "读取本地工作区超时，请检查目录是否可访问后重试。");
+    backend = candidate;
   }
 } catch (error) {
   const message = error instanceof Error ? error.message : "已保存的本地工作区暂时无法读取，请重试。";
@@ -207,7 +201,7 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
     }
     const directoryBackend = new LocalDirectoryBackend(handle);
     switchingBackend = directoryBackend;
-    if (!(await withTimeout(directoryBackend.ensurePermission(true), 5_000, "检查目录权限超时，请稍后重试。"))) {
+    if (reauthorize && !(await withTimeout(directoryBackend.ensurePermission(true), 30_000, "目录授权尚未完成，请取消浏览器中的授权提示后重试，或重新选择原目录。"))) {
       dialogs.toast("未获得目录读写权限，请重新授权原目录或改选本地目录。");
       return;
     }
