@@ -163,9 +163,11 @@ export function createRenderer(els: Elements): Renderer {
     const visibleTasks = selectVisibleTasks(state, view.query, { quickFilter: view.quickFilter ?? "all", tagFilter: view.tagFilter ?? "" });
     els.taskList.replaceChildren();
     renderTreeView(state, visibleTasks, view, els.taskList);
-    const noFoldersSelected = getSelectedFolderIds(state.folders, state.preferences.folderScope).size === 0;
-    els.emptyStateTitle.textContent = noFoldersSelected ? "尚未选择文件夹" : "没有匹配的任务";
-    els.emptyStateText.textContent = noFoldersSelected ? "在左侧勾选文件夹或根目录任务，再搜索和查看任务。" : "调整当前范围内的筛选条件，或新建一项任务。";
+    if (document.documentElement.dataset.workspaceWritable === "true") {
+      const noFoldersSelected = getSelectedFolderIds(state.folders, state.preferences.folderScope).size === 0;
+      els.emptyStateTitle.textContent = noFoldersSelected ? "尚未选择文件夹" : "没有匹配的任务";
+      els.emptyStateText.textContent = noFoldersSelected ? "在左侧勾选文件夹或根目录任务，再搜索和查看任务。" : "调整当前范围内的筛选条件，或新建一项任务。";
+    }
     setHidden(els.emptyState, visibleTasks.length > 0);
     requestAnimationFrame(() => {
       els.taskList.querySelector<HTMLInputElement>(".inline-create input[name='title']")?.focus();
