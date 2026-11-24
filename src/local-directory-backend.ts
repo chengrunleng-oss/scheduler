@@ -46,6 +46,17 @@ export interface WorkspaceDirectoryHandle extends FileSystemDirectoryHandle {
   requestPermission?(descriptor?: { mode?: PermissionMode }): Promise<PermissionState>;
 }
 
+export interface WorkspaceReadProgress {
+  completedTasks: number;
+  totalTasks: number;
+  pendingPaths: string[];
+}
+
+interface WorkspaceReadOptions {
+  signal?: AbortSignal;
+  onProgress?: (progress: WorkspaceReadProgress) => void;
+}
+
 interface IterableDirectoryHandle extends FileSystemDirectoryHandle {
   entries(): AsyncIterableIterator<[string, FileSystemHandle]>;
 }
@@ -123,13 +134,34 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     return false;
   }
 
-  async loadWorkspace(): Promise<WorkspaceLoadResult> {
-    if (await readTextIfExists(this.root, MIGRATION_MARKER) !== null) {
+  async loadWorkspace(options: WorkspaceReadOptions = {}): Promise<WorkspaceLoadResult> {
+    let completedTasks = 0;
+    let totalTasks = 0;
+    let failed = false;
+    let failure: unknown;
+    const pendingPaths = new Set<string>();
+    const report = () => options.onProgress?.({ completedTasks, totalTasks, pendingPaths: [...pendingPaths] });
+    const read = async <T>(path: string, operation: () => Promise<T>): Promise<T> => {
+      options.signal?.throwIfAborted();
+      if (failed) throw failure;
+      pendingPaths.add(path);
+      report();
+      try {
+        const result = await operation();
+        options.signal?.throwIfAborted();
+        if (failed) throw failure;
+        return result;
+      } finally {
+        pendingPaths.delete(path);
+        if (!options.signal?.aborted) report();
+      }
+    };
+    if (await read(MIGRATION_MARKER, () => readTextIfExists(this.root, MIGRATION_MARKER)) !== null) {
       throw new Error("本地工作区存在未完成的迁移，已阻止打开以避免读取不完整数据。");
     }
-    const index = await readJsonIfExists<WorkspaceIndexFile>(this.root, WORKSPACE_FILE);
+    const index = await read(WORKSPACE_FILE, () => readJsonIfExists<WorkspaceIndexFile>(this.root, WORKSPACE_FILE));
     if (!index) {
-      if (await directoryHasEntries(this.root)) {
+      if (await read("目录内容", () => directoryHasEntries(this.root))) {
         throw new Error("本地工作区缺少 workspace.json，已阻止写入；请恢复索引或改选正确目录。");
       }
       this.lastRevision = null;
@@ -140,32 +172,62 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     validateWorkspaceIndex(index);
     this.taskRevisions.clear();
     this.expectedContentHashes.clear();
-    const tasksDirectory = await this.root.getDirectoryHandle(TASKS_DIRECTORY);
-    const tasks: Task[] = [];
-    for (const taskId of index.taskIds) {
-      const taskDirectory = await tasksDirectory.getDirectoryHandle(safeId(taskId));
-      const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+    totalTasks = index.taskIds.length;
+    const tasksDirectory = await read(TASKS_DIRECTORY, () => this.root.getDirectoryHandle(TASKS_DIRECTORY));
+    const tasks = new Array<Task>(totalTasks);
+    let nextTask = 0;
+    // Limit simultaneous file/blob reads while keeping the index's canonical order.
+    const loadTask = async (taskId: string): Promise<Task> => {
+      const path = `${TASKS_DIRECTORY}/${safeId(taskId)}`;
+      const taskDirectory = await read(path, () => tasksDirectory.getDirectoryHandle(safeId(taskId)));
+      const taskFile = await read(`${path}/${TASK_FILE}`, () => readRequiredJson<TaskFile>(taskDirectory, TASK_FILE));
       validateTaskFile(taskFile, taskId);
       this.taskRevisions.set(taskId, taskFile.revision);
       ensureContentHashes(taskFile);
-      const worklogsDirectory = await taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
+      const worklogsDirectory = await read(`${path}/${WORKLOGS_DIRECTORY}`, () => taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true }));
       for (const worklog of taskFile.workLogs) {
-        const markdown = await readTextIfExists(worklogsDirectory, workLogFileName(worklog)) ?? "";
-        this.expectedContentHashes.set(workLogHashKey(taskId, worklog.id), await hashText(markdown));
+        const hash = await read(`${path}/${WORKLOGS_DIRECTORY}/${workLogFileName(worklog)}`, async () => {
+          const markdown = await readTextIfExists(worklogsDirectory, workLogFileName(worklog)) ?? "";
+          return hashText(markdown);
+        });
+        this.expectedContentHashes.set(workLogHashKey(taskId, worklog.id), hash);
       }
-      const attachmentsDirectory = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
+      const attachmentsDirectory = await read(`${path}/${ATTACHMENTS_DIRECTORY}`, () => taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true }));
       for (const attachment of taskFile.attachments) {
         try {
-          const blob = await (await attachmentsDirectory.getFileHandle(attachmentFileName(attachment))).getFile();
-          this.expectedContentHashes.set(attachmentHashKey(attachment.id), await hashBlob(blob));
+          const hash = await read(`${path}/${ATTACHMENTS_DIRECTORY}/${attachmentFileName(attachment)}`, async () => {
+            const blob = await (await attachmentsDirectory.getFileHandle(attachmentFileName(attachment))).getFile();
+            return hashBlob(blob);
+          });
+          this.expectedContentHashes.set(attachmentHashKey(attachment.id), hash);
         } catch (error) {
           if (!isNotFound(error)) throw error;
         }
       }
-      const descriptionMarkdown = await readTextIfExists(taskDirectory, DESCRIPTION_FILE) ?? "";
-      this.expectedContentHashes.set(descriptionHashKey(taskId), await hashText(descriptionMarkdown));
-      tasks.push({ ...taskFile.task, descriptionMarkdown });
-    }
+      const descriptionMarkdown = await read(`${path}/${DESCRIPTION_FILE}`, async () => {
+        const markdown = await readTextIfExists(taskDirectory, DESCRIPTION_FILE) ?? "";
+        this.expectedContentHashes.set(descriptionHashKey(taskId), await hashText(markdown));
+        return markdown;
+      });
+      return { ...taskFile.task, descriptionMarkdown };
+    };
+    const worker = async () => {
+      try {
+        while (!failed && nextTask < totalTasks) {
+          options.signal?.throwIfAborted();
+          const position = nextTask++;
+          tasks[position] = await loadTask(index.taskIds[position]!);
+          completedTasks++;
+          report();
+        }
+      } catch (error) {
+        failure = error;
+        failed = true;
+        throw error;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, totalTasks) }, worker));
+    options.signal?.throwIfAborted();
     const state = hydrateState({
       schemaVersion: 5,
       preferences: index.preferences,

@@ -209,6 +209,8 @@
 
 .empty-state { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 180px; color: var(--muted); text-align: center; }
 .empty-state strong { color: var(--text); }
+.empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+.empty-state > span { max-width: 70ch; overflow-wrap: anywhere; }
 
 /* TEST-V10-007：首次读取本地工作区时的骨架与状态文案（由首次渲染清空）。 */
 .task-skeleton { display: grid; gap: 6px; padding: 4px 0; }

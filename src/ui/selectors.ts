@@ -37,6 +37,7 @@ export interface Elements {
   emptyStateTitle: HTMLElement;
   emptyStateText: HTMLElement;
   emptyStateAction: HTMLButtonElement;
+  reselectWorkspaceDirectory: HTMLButtonElement;
   dataMenu: HTMLDetailsElement;
   shortcutHelp: HTMLButtonElement;
   shortcutDialog: HTMLDialogElement;
@@ -243,7 +244,7 @@ export function queryElements(): Elements {
     activeFilters: requiredElement("#activeFilters"), activeTagFilter: requiredElement("#activeTagFilter"), activeFilterSummary: requiredElement("#activeFilterSummary"), clearTaskFilters: requiredElement("#clearTaskFilters"),
     workspaceWelcome: requiredElement("#workspaceWelcome"), createWorkspaceDirectory: requiredElement("#createWorkspaceDirectory"), openWorkspaceDirectory: requiredElement("#openWorkspaceDirectory"),
     dailySummaryAction: requiredElement("#dailySummaryAction"), dailySummaryDialog: requiredElement("#dailySummaryDialog"), dailySummaryDate: requiredElement("#dailySummaryDate"), dailySummaryContent: requiredElement("#dailySummaryContent"), dailySummaryClose: requiredElement("#dailySummaryClose"), dailySummaryCopy: requiredElement("#dailySummaryCopy"), dailySummaryRetry: requiredElement("#dailySummaryRetry"),
-    taskList: requiredElement("#taskList"), emptyState: requiredElement("#emptyState"), emptyStateTitle: requiredElement("#emptyStateTitle"), emptyStateText: requiredElement("#emptyStateText"), emptyStateAction: requiredElement("#emptyStateAction"), dataMenu: requiredElement("#dataMenu"), shortcutHelp: requiredElement("#shortcutHelp"), shortcutDialog: requiredElement("#shortcutDialog"), shortcutList: requiredElement("#shortcutList"), dragHint: requiredElement("#dragHint"), searchInput: requiredElement("#searchInput"),
+    taskList: requiredElement("#taskList"), emptyState: requiredElement("#emptyState"), emptyStateTitle: requiredElement("#emptyStateTitle"), emptyStateText: requiredElement("#emptyStateText"), emptyStateAction: requiredElement("#emptyStateAction"), reselectWorkspaceDirectory: requiredElement("#reselectWorkspaceDirectory"), dataMenu: requiredElement("#dataMenu"), shortcutHelp: requiredElement("#shortcutHelp"), shortcutDialog: requiredElement("#shortcutDialog"), shortcutList: requiredElement("#shortcutList"), dragHint: requiredElement("#dragHint"), searchInput: requiredElement("#searchInput"),
     statusFilters: document.querySelectorAll(".status-segment"), sortActions: document.querySelectorAll(".sort-action"),
     interfaceStyles: document.querySelectorAll(".interface-style-segment"),
     metricActive: requiredElement("#metricActive"), metricCompleted: requiredElement("#metricCompleted"), metricDiscarded: requiredElement("#metricDiscarded"), metricDue: requiredElement("#metricDue"),

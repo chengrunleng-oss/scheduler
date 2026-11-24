@@ -81,7 +81,14 @@
         <div class="task-skeleton" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
         <p class="board-loading" role="status">正在读取本地工作区…</p>
       </div>
-      <div id="emptyState" class="empty-state" hidden><strong id="emptyStateTitle">没有匹配的任务</strong><span id="emptyStateText">调整筛选条件，或新建一项任务。</span><button id="emptyStateAction" class="button secondary" type="button" hidden></button></div>
+      <div id="emptyState" class="empty-state" hidden>
+        <strong id="emptyStateTitle">没有匹配的任务</strong>
+        <span id="emptyStateText">调整筛选条件，或新建一项任务。</span>
+        <div class="empty-state-actions">
+          <button id="emptyStateAction" class="button secondary" type="button" hidden></button>
+          <button id="reselectWorkspaceDirectory" class="button secondary" type="button" hidden>重新选择原目录</button>
+        </div>
+      </div>
     </section>
   </main>
 </template>

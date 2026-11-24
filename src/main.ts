@@ -1,5 +1,6 @@
 import { createApp, nextTick } from "vue";
 import { withTimeout } from "./async-timeout.js";
+import { loadDirectoryWorkspace } from "./workspace-loader.js";
 import App from "./App.vue";
 import "./styles/index.css";
 import { createDefaultState, createEmptyState, hydrateState } from "./domain.js";
@@ -46,7 +47,7 @@ try {
     candidate = new LocalDirectoryBackend(storedDirectoryHandle);
     startupStep("files", `正在读取本地工作区：${candidate.workspaceName}…`);
     // Native file operations enforce permissions themselves. An advisory query can stall in Edge.
-    loaded = await withTimeout(candidate.loadWorkspace(), 30_000, "读取本地工作区超时，请检查目录是否可访问后重试。");
+    loaded = await loadDirectoryWorkspace(candidate, (message) => startupStep("files", message));
     backend = candidate;
   }
 } catch (error) {
@@ -178,7 +179,10 @@ els.emptyStateAction.addEventListener("click", () => {
   else els.chooseWorkspaceDirectory.click();
 });
 
+els.reselectWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false); });
+
 async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
+  if (els.chooseWorkspaceDirectory.disabled) return;
   if (!(await flushBeforeBackendSwitch())) return;
   if (!LocalDirectoryBackend.supported()) {
     dialogs.toast("当前浏览器不支持本地目录工作区，请使用最新版 Chrome 或 Edge。");
@@ -188,6 +192,8 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
   els.createWorkspaceDirectory.disabled = true;
   els.openWorkspaceDirectory.disabled = true;
   els.reauthorizeWorkspaceDirectory.disabled = true;
+  els.emptyStateAction.disabled = true;
+  els.reselectWorkspaceDirectory.disabled = true;
   let switchingBackend: LocalDirectoryBackend | null = null;
   try {
     let handle: WorkspaceDirectoryHandle;
@@ -206,7 +212,10 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
       return;
     }
 
-    const existing = await withTimeout(directoryBackend.loadWorkspace(), 30_000, "读取本地工作区超时，请检查目录是否可访问后重试。");
+    const existing = await loadDirectoryWorkspace(directoryBackend, (message) => {
+      els.workspaceStorageStatus.textContent = message;
+      if (!backend.available) els.emptyStateText.textContent = message;
+    });
     if (existing.recovered) {
       if (!(await dialogs.confirm("打开本地工作区", `切换到“${handle.name}”并重新加载其中的任务吗？`))) return;
     } else {
@@ -257,6 +266,9 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
     els.createWorkspaceDirectory.disabled = false;
     els.openWorkspaceDirectory.disabled = false;
     els.reauthorizeWorkspaceDirectory.disabled = false;
+    els.emptyStateAction.disabled = false;
+    els.reselectWorkspaceDirectory.disabled = false;
+    updateWorkspaceStorageStatus();
   }
 }
 
@@ -265,6 +277,7 @@ function updateWorkspaceStorageStatus(): void {
   const local = Boolean(localBackend);
   const firstVisit = !local && directoryRecovery === "none";
   els.workspaceWelcome.hidden = !firstVisit;
+  els.reselectWorkspaceDirectory.hidden = local || !storedDirectoryHandle || !["permission", "retry"].includes(directoryRecovery);
   const statusText = local
     ? `本地目录：${localBackend!.workspaceName}`
     : directoryRecovery === "permission" && storedDirectoryHandle
