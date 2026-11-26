@@ -99,7 +99,18 @@ test("independent records share a date and fixed edits continue once", async ({ 
   expect(second.workDate).toBe(first.workDate);
   expect(second.chainId).not.toBe(first.chainId);
   await page.locator(`[data-worklog-id="${first.id}"] .history-date`).click();
-  await page.locator("#worklogToggleFixed").click();
+  const fixedSwitch = page.getByRole("switch", { name: "固定记录" });
+  await expect(fixedSwitch).not.toBeChecked();
+  await expect(page.locator("#toast")).toBeHidden();
+  await fixedSwitch.click();
+  await expect(fixedSwitch).toBeChecked();
+  await fixedSwitch.click();
+  await expect(fixedSwitch).not.toBeChecked();
+  await expect(page.locator("#confirmDialog")).not.toBeVisible();
+  await expect(page.locator("#toast")).toBeHidden();
+  expect((await records(page)).find((record) => record.id === first.id).fixed).toBe(false);
+  await fixedSwitch.press("Space");
+  await expect(fixedSwitch).toBeChecked();
   await expect(page.locator("#worklogVersionInfo")).toContainText("已固定");
   await expect(page.locator(".worklog-history-item.active [data-worklog-action=delete]")).toBeDisabled();
   await write(page, "方案一\n\n补充结论");
@@ -126,7 +137,18 @@ test("recycled children keep the parent fixed until permanently cleared", async 
   await page.locator("#confirmOk").click();
   await expect.poll(async () => (await records(page)).length).toBe(1);
   await page.locator(`[data-worklog-id="${parent.id}"] .history-date`).click();
-  await expect(page.locator("#worklogToggleFixed")).toBeDisabled();
+  const fixedSwitch = page.getByRole("switch", { name: "固定记录" });
+  await expect(fixedSwitch).toBeDisabled();
+  await expect(fixedSwitch).toBeChecked();
+  await expect(fixedSwitch).toHaveAttribute("title", /存在后续记录（含回收站）/);
+  await expect(page.locator("#toast")).toBeHidden();
+  await fixedSwitch.hover();
+  await expect(page.locator("#toast")).toBeHidden();
+  await fixedSwitch.click({ force: true });
+  await expect(page.locator("#toast")).toHaveText(/存在后续记录（含回收站）/);
+  await expect(fixedSwitch).toBeChecked();
+  await expect(page.locator("#confirmDialog")).not.toBeVisible();
+  expect(await records(page, true)).toHaveLength(2);
   await page.locator("#worklogTrashToggle").click();
   await page.locator(`[data-worklog-id="${child.id}"] .history-date`).click();
   await expect(page.locator("#worklogEditor .markdown-source")).toHaveAttribute("readonly", "");
@@ -136,8 +158,15 @@ test("recycled children keep the parent fixed until permanently cleared", async 
   await expect.poll(async () => (await records(page, true)).length).toBe(1);
   await page.locator("#worklogTrashToggle").click();
   await page.locator(`[data-worklog-id="${parent.id}"] .history-date`).click();
-  await expect(page.locator("#worklogToggleFixed")).toBeEnabled();
-  await expect(page.locator("#worklogToggleFixed")).toHaveText("解固定");
+  await expect(fixedSwitch).toBeEnabled();
+  await expect(fixedSwitch).toBeChecked();
+  await expect(fixedSwitch).toHaveAttribute("title", "");
+  await expect(page.locator("#toast")).toBeHidden();
+  await fixedSwitch.click();
+  await expect(fixedSwitch).not.toBeChecked();
+  await expect(page.locator("#toast")).toBeHidden();
+  await expect(page.locator("#confirmDialog")).not.toBeVisible();
+  expect((await records(page))[0].fixed).toBe(false);
 });
 
 test("fixing a record locks editing before the asynchronous record lookup completes", async ({ page }) => {

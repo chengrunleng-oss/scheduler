@@ -2,7 +2,18 @@
 .record-version-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; border-bottom: 1px solid var(--doc-line); padding: 6px 0 8px; }
 .record-version-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--muted); font-size: 12px; }
 .record-version-state { color: var(--text); }
-.record-version-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.record-version-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.worklog-fixed-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.worklog-fixed-switch:hover { background: var(--surface-muted); }
+.worklog-fixed-switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.worklog-fixed-track { position: relative; flex: 0 0 auto; width: 32px; height: 20px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-muted); transition: background-color 140ms ease, border-color 140ms ease; }
+.worklog-fixed-thumb { position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: transform 140ms ease; }
+.worklog-fixed-switch[aria-checked="true"] .worklog-fixed-track { border-color: var(--teal); background: var(--teal); }
+.worklog-fixed-switch[aria-checked="true"] .worklog-fixed-thumb { transform: translateX(12px); background: var(--on-accent); }
+.worklog-fixed-switch[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  .worklog-fixed-track, .worklog-fixed-thumb { transition: none; }
+}
 .record-chain-root { opacity: .78; }
 .record-source { font-size: 12px; min-height: 28px; }
 .history-version { grid-column: 1 / -1; color: var(--muted); font-size: 11px; padding-block: 2px; }

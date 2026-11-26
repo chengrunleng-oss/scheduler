@@ -186,7 +186,7 @@ export function createWorkspaceController(
         savedWorklogMarkdown = markdown;
         worklogDirty = worklogEditVersion !== version || editor.getMarkdown() !== markdown;
         setSaveStatus(worklogDirty ? "dirty" : "saved");
-        if (continued) dialogs.toast("已保存为今天的新版本，原记录保留。");
+        if (continued && !worklogFixedBusy) dialogs.toast("已保存为今天的新版本，原记录保留。");
       } catch (error) {
         if (error instanceof WorkspaceConflictError) {
           const latest = worklogEditor?.getMarkdown() ?? markdown;
@@ -344,11 +344,31 @@ export function createWorkspaceController(
     for (const record of records) els.worklogHistory.append(createHistoryItem(record));
   }
 
+  function worklogFixedBlockedReason(
+    record = worklogRecords.find((entry) => entry.id === activeWorkLogId),
+    records = worklogRecords,
+    ownOperation = false,
+  ): string | null {
+    if (!backend.available) return "工作区目录不可用，请先重新连接目录。";
+    if (currentTask()?.status !== "active") return "当前任务只读，不能切换记录的固定状态。";
+    if (creatingWorklog) return "正在创建工作记录，请稍候再切换固定状态。";
+    if (worklogNavigationPending) return "正在切换工作记录，请稍候再切换固定状态。";
+    if (worklogFixedBusy && !ownOperation) return "正在切换固定状态，请稍候。";
+    if (!record) return "请先选择一条工作记录。";
+    if (record.deletedAt) return "回收站中的记录不能切换固定状态。";
+    if (hasWorkLogChildren(record.id, records)) return "存在后续记录（含回收站），不能解固定；需彻底删除所有后续记录后再操作。";
+    return null;
+  }
+
   function updateVersionControls(): void {
     const record = worklogRecords.find((entry) => entry.id === activeWorkLogId);
     const readOnly = currentTask()?.status !== "active" || !backend.available || creatingWorklog || worklogFixedBusy || worklogNavigationPending;
     els.newWorklog.disabled = readOnly;
     els.worklogToggleFixed.hidden = !record || Boolean(record.deletedAt);
+    els.worklogToggleFixed.setAttribute("aria-checked", String(Boolean(record && isWorkLogFixed(record, worklogRecords))));
+    const fixedBlockedReason = worklogFixedBlockedReason(record);
+    els.worklogToggleFixed.setAttribute("aria-disabled", String(Boolean(fixedBlockedReason)));
+    els.worklogToggleFixed.title = fixedBlockedReason ?? "";
     els.worklogCompare.hidden = !record || worklogRecords.length < 2;
     els.worklogVersionInfo.replaceChildren();
     els.worklogProgress.disabled = readOnly || Boolean(record?.deletedAt);
@@ -358,12 +378,8 @@ export function createWorkspaceController(
       return;
     }
     const fixed = isWorkLogFixed(record, worklogRecords);
-    const hasChildren = hasWorkLogChildren(record.id, worklogRecords);
     const state = record.deletedAt ? "回收站 · 只读" : fixed ? "已固定 · 修改将保存为今天的新版本" : "未固定 · 可直接修改";
     els.worklogVersionInfo.append(createElement("span", { className: "record-version-state", text: state }));
-    els.worklogToggleFixed.textContent = fixed ? "解固定" : "固定";
-    els.worklogToggleFixed.disabled = readOnly || hasChildren;
-    els.worklogToggleFixed.title = hasChildren ? "存在后续记录（含回收站），不能解固定" : fixed ? "允许直接修改这份记录" : "固定当前内容，后续修改另存为新版本";
     if (record.parentId) {
       const parent = worklogRecords.find((entry) => entry.id === record.parentId);
       const source = createElement("button", { className: "button text-button record-source", text: parent ? `来源：${formatListDate(parent.workDate)}${parent.deletedAt ? "（回收站）" : ""}` : "来源记录不可用" });
@@ -1239,7 +1255,10 @@ export function createWorkspaceController(
     await renderWorklogHistory();
   });
   els.worklogToggleFixed.addEventListener("click", async () => {
-    if (!activeTaskId || worklogFixedBusy) return;
+    const blockedReason = worklogFixedBlockedReason();
+    if (blockedReason) { dialogs.toast(blockedReason); return; }
+    if (!activeTaskId) return;
+    const nextFixed = els.worklogToggleFixed.getAttribute("aria-checked") !== "true";
     const taskId = activeTaskId;
     const request = worklogNavigationRequest;
     worklogFixedBusy = true;
@@ -1251,14 +1270,16 @@ export function createWorkspaceController(
       const records = await backend.listWorkLogs(taskId, true);
       if (!isCurrent()) return;
       const record = records.find((entry) => entry.id === recordId);
-      if (!record || record.deletedAt) return;
-      const fixed = isWorkLogFixed(record, records);
-      if (fixed && !(await dialogs.confirm("解固定记录", "解固定后可以直接修改或删除这份历史记录。后续记录仍引用它时不能解固定。"))) return;
-      if (!isCurrent()) return;
-      const saved = await backend.setWorkLogFixed(record.id, !fixed);
+      const refreshedBlockedReason = worklogFixedBlockedReason(record, records, true);
+      if (!record || refreshedBlockedReason) {
+        dialogs.toast(refreshedBlockedReason ?? "记录已不可用，请重新选择。");
+        await renderWorklogHistory();
+        return;
+      }
+      const saved = await backend.setWorkLogFixed(record.id, nextFixed);
       if (!isCurrent()) return;
       markdownRenderer?.release();
-      markdownRenderer = createMarkdownRenderer(backend, record.taskId, saved);
+      markdownRenderer = createMarkdownRenderer(backend, saved.taskId, saved);
       await renderWorklogHistory();
     } catch (error) { dialogs.toast(attachmentErrorMessage(error, "切换固定状态失败。")); }
     finally {
