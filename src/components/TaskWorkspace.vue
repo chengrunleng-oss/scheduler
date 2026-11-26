@@ -5,6 +5,7 @@
     <div id="zoomEdgeLeft" class="zoom-edge-handle left" role="separator" aria-orientation="vertical" aria-label="调整放大文档左边界" tabindex="0"></div>
     <div id="zoomEdgeRight" class="zoom-edge-handle right" role="separator" aria-orientation="vertical" aria-label="调整放大文档右边界" tabindex="0"></div>
     <header class="detail-header"><div><p class="eyebrow">当前选择</p><h2>任务工作区</h2></div><div class="detail-header-actions"><button class="icon-button detail-fullscreen" id="detailFullscreen" type="button" title="全屏显示任务工作区（Ctrl+Shift+Enter）" aria-label="全屏显示任务工作区" aria-pressed="false"><i data-lucide="maximize-2"></i></button><button class="icon-button detail-close" id="detailClose" type="button" title="关闭任务工作区（Esc）" aria-label="关闭任务工作区"><i data-lucide="x"></i></button></div></header>
+    <div id="openTaskTabs" class="open-task-tabs" role="tablist" aria-label="已打开的任务" hidden></div>
     <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="任务工作区页面">
       <button id="overviewTab" class="workspace-tab active" type="button" role="tab" data-workspace-tab="overview" aria-controls="overviewPanel" aria-selected="true">概览</button>
       <button id="worklogTab" class="workspace-tab" type="button" role="tab" data-workspace-tab="worklog" aria-controls="worklogPanel" aria-selected="false">工作记录</button>

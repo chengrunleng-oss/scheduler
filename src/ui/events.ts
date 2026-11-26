@@ -58,6 +58,8 @@ export function bindEvents(
   let quickFilter: "all" | "today" | "unscheduled" = "all";
   let tagFilter = "";
   let workspaceTab: WorkspaceTab = "overview";
+  let openTaskIds: string[] = [];
+  const taskPages = new Map<string, WorkspaceTab>();
   let inlineCreate: InlineCreateState | null = null;
   let flashTaskId: string | null = null;
   let moveTaskId: string | null = null;
@@ -138,7 +140,13 @@ export function bindEvents(
   }
 
   async function flushWorkspace(): Promise<boolean> {
-    return (await saveOverview()) && (await workspace.beforeTaskChange()) && (await persistState());
+    while (true) {
+      if (!(await saveOverview()) || !(await workspace.beforeTaskChange()) || !(await persistState())) return false;
+      // Disk writes can take long enough for another edit to arrive. Drain it
+      // before switching away, even if it arrived during the final index write.
+      if (overviewComposing) return false;
+      if (!detailDirty && !workspace.hasUnsavedChanges()) return true;
+    }
   }
 
   async function runHistoryOperation(operation: "undo" | "redo"): Promise<void> {
@@ -168,10 +176,11 @@ export function bindEvents(
     try {
       await backend.importSnapshot(parsed.workspace);
       await verifyImportedWorkspace(backend, parsed.workspace);
-      store.dispatch({ type: "replace-state", state: parsed.workspace.state });
-      if (!(await persistState())) throw new Error("恢复后的工作区索引保存失败。");
+      clearTaskTabs();
       selectedTaskId = null; detailPanelOpen = false; detailDirty = false; inlineCreate = null;
+      store.dispatch({ type: "replace-state", state: parsed.workspace.state });
       await workspace.activateTask(null, workspaceTab);
+      if (!(await persistState())) throw new Error("恢复后的工作区索引保存失败。");
       const updatedRecovery: ImportRecoveryPoint = {
         ...recovery,
         report: { ...recovery.report, rolledBackAt: new Date().toISOString() },
@@ -188,37 +197,73 @@ export function bindEvents(
     }
   }
 
-  async function selectTask(taskId: string): Promise<void> {
-    const request = ++taskSelectionRequest;
-    if (selectedTaskId === taskId) {
-      detailPanelOpen = true;
-      requestRender();
-      await workspace.activateTask(taskId, workspaceTab);
-      return;
-    }
-    if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再切换。"); return; }
-    if (request !== taskSelectionRequest) return;
+  function clearTaskTabs(): void {
+    taskSelectionRequest += 1;
+    openTaskIds = [];
+    taskPages.clear();
+    workspace.clearTaskViews();
+  }
+
+  async function activateSelection(taskId: string | null, tab: WorkspaceTab): Promise<void> {
+    const changedTask = selectedTaskId !== taskId;
     selectedTaskId = taskId;
-    detailPanelOpen = true;
+    workspaceTab = tab;
+    detailPanelOpen = Boolean(taskId);
     detailDirty = false;
     setOverviewSaveState("saved");
-    // TEST-V10-032：换任务回到常规布局（全屏是「当前正在看的任务」的临时视图状态）。
-    setWorkspaceFullscreen(false);
+    if (changedTask || !taskId) setWorkspaceFullscreen(false);
     requestRender();
-    await workspace.activateTask(taskId, workspaceTab);
+    await workspace.activateTask(taskId, tab);
+  }
+
+  async function selectTask(taskId: string, tab?: WorkspaceTab, workDate?: string, recordId?: string): Promise<boolean> {
+    const request = ++taskSelectionRequest;
+    const wasOpen = openTaskIds.includes(taskId);
+    if (!store.getState().tasks.some((task) => task.id === taskId)) return false;
+    if (selectedTaskId === taskId && !tab && !workDate) {
+      detailPanelOpen = true;
+      requestRender();
+      return true;
+    }
+    if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再切换。"); return false; }
+    if (request !== taskSelectionRequest || (wasOpen && !openTaskIds.includes(taskId))
+      || !store.getState().tasks.some((task) => task.id === taskId)) return false;
+    if (selectedTaskId) taskPages.set(selectedTaskId, workspaceTab);
+    if (!openTaskIds.includes(taskId)) openTaskIds.push(taskId);
+    await activateSelection(taskId, tab ?? taskPages.get(taskId) ?? workspaceTab);
+    if (request !== taskSelectionRequest || selectedTaskId !== taskId) return false;
+    if (workspaceTab === "worklog" && workDate) await workspace.openWorklogDate(workDate, recordId);
+    return request === taskSelectionRequest && selectedTaskId === taskId;
+  }
+
+  async function closeTaskTab(taskId: string): Promise<void> {
+    const index = openTaskIds.indexOf(taskId);
+    if (index < 0) return;
+    if (selectedTaskId !== taskId) {
+      openTaskIds.splice(index, 1);
+      taskPages.delete(taskId);
+      workspace.forgetTaskView(taskId);
+      requestRender();
+      return;
+    }
+    const request = ++taskSelectionRequest;
+    if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再关闭。"); return; }
+    if (request !== taskSelectionRequest) return;
+    // An inactive tab may have been closed while this save was pending.
+    const currentIndex = openTaskIds.indexOf(taskId);
+    openTaskIds.splice(currentIndex, 1);
+    taskPages.delete(taskId);
+    workspace.forgetTaskView(taskId);
+    const nextId = openTaskIds[currentIndex] ?? openTaskIds[currentIndex - 1] ?? null;
+    await activateSelection(nextId, nextId ? taskPages.get(nextId) ?? workspaceTab : workspaceTab);
   }
 
   async function closeDetail(): Promise<boolean> {
     const request = ++taskSelectionRequest;
     if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再关闭。"); return false; }
     if (request !== taskSelectionRequest) return false;
-    selectedTaskId = null;
-    detailPanelOpen = false;
-    detailDirty = false;
-    setOverviewSaveState("saved");
-    setWorkspaceFullscreen(false);
-    requestRender();
-    await workspace.activateTask(null, workspaceTab);
+    if (selectedTaskId) taskPages.set(selectedTaskId, workspaceTab);
+    await activateSelection(null, workspaceTab);
     return true;
   }
 
@@ -228,11 +273,10 @@ export function bindEvents(
 
   async function deleteTask(task: Task): Promise<void> {
     if (!(await dialogs.confirm("删除任务", `确认删除“${task.title}”吗？任务的工作记录和附件会保留以支持撤销。`))) return;
+    if (!(await prepareSelectedTaskMutation(task.id))) { dialogs.toast("当前任务仍有内容未保存，请重试后再删除。"); return; }
     try {
       await backend.deleteTask(task.id);
-      if (selectedTaskId === task.id) { selectedTaskId = null; detailPanelOpen = false; }
       store.dispatch({ type: "delete-task", id: task.id });
-      await workspace.activateTask(null, workspaceTab);
     } catch (error) {
       dialogs.toast(error instanceof Error ? error.message : "任务删除失败，原任务已保留。");
     }
@@ -259,7 +303,10 @@ export function bindEvents(
     const taskCount = state.tasks.filter((task) => task.folderId === folder.id || Boolean(task.folderId && descendants.has(task.folderId))).length;
     if (descendants.size > 0 || taskCount > 0) {
       const strategy = await dialogs.chooseFolderDeletion(folder, descendants.size, taskCount);
-      if (strategy) store.dispatch({ type: "delete-folder", id: folder.id, strategy });
+      if (strategy) {
+        if (strategy === "delete-branch" && !(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再删除。"); return; }
+        store.dispatch({ type: "delete-folder", id: folder.id, strategy });
+      }
     } else if (await dialogs.confirm("删除文件夹", `确认删除空文件夹“${folder.name}”吗？`)) {
       store.dispatch({ type: "delete-folder", id: folder.id, strategy: "delete-branch" });
     }
@@ -332,7 +379,7 @@ export function bindEvents(
   }
 
   async function locateTask(task: Task): Promise<void> {
-    if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再定位。"); return; }
+    if (!(await selectTask(task.id))) return;
     const cleared = Boolean(els.searchInput.value) || quickFilter !== "all" || Boolean(tagFilter) || store.getState().preferences.activeStatusFilter !== "all";
     els.searchInput.value = "";
     quickFilter = "all";
@@ -340,14 +387,10 @@ export function bindEvents(
     store.dispatch({ type: "set-status-filter", filter: "all" });
     store.dispatch({ type: "set-folder-scope", folderScope: "all" });
     for (const folderId of getFolderAncestorIds(store.getState().folders, task.folderId)) store.dispatch({ type: "toggle-folder", id: folderId, collapsed: false });
-    selectedTaskId = task.id;
-    detailPanelOpen = true;
-    detailDirty = false;
     flashTaskId = task.id;
     window.clearTimeout(flashTimer);
     flashTimer = window.setTimeout(() => { flashTaskId = null; requestRender(); }, 2_000);
     requestRender();
-    await workspace.activateTask(task.id, workspaceTab);
     requestAnimationFrame(() => els.taskList.querySelector<HTMLElement>(`.task-item[data-id="${CSS.escape(task.id)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
     if (cleared) dialogs.toast("已清除搜索或筛选，并在任务树中定位。")
     announce(`已在任务树中定位“${task.title}”。`);
@@ -721,18 +764,44 @@ export function bindEvents(
   });
   els.cancelDetail.addEventListener("click", closeDetail);
   els.detailClose.addEventListener("click", closeDetail);
+  els.openTaskTabs.addEventListener("click", async (event) => {
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
+    if (target?.dataset.closeTaskTab) {
+      const restoreFocus = document.activeElement === target;
+      await closeTaskTab(target.dataset.closeTaskTab);
+      if (restoreFocus && !target.isConnected) {
+        const next = els.openTaskTabs.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
+        (next ?? els.taskList.querySelector<HTMLElement>(".task-item") ?? els.searchInput).focus();
+      }
+    } else if (target?.dataset.taskTabId) await selectTask(target.dataset.taskTabId);
+  });
+  els.openTaskTabs.addEventListener("keydown", async (event) => {
+    const current = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-task-tab-id]");
+    if (!current) return;
+    const index = openTaskIds.indexOf(current.dataset.taskTabId ?? "");
+    if (index < 0) return;
+    if (event.key === "Delete") {
+      event.preventDefault();
+      await closeTaskTab(openTaskIds[index]!);
+      (els.openTaskTabs.querySelector<HTMLButtonElement>('[aria-selected="true"]')
+        ?? els.taskList.querySelector<HTMLElement>(".task-item") ?? els.searchInput).focus();
+      return;
+    }
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? openTaskIds.length - 1
+      : (index + (event.key === "ArrowRight" ? 1 : -1) + openTaskIds.length) % openTaskIds.length;
+    const nextId = openTaskIds[nextIndex]!;
+    if (await selectTask(nextId)) {
+      els.openTaskTabs.querySelector<HTMLButtonElement>(`[data-task-tab-id="${CSS.escape(nextId)}"]`)?.focus();
+    }
+  });
   els.workspaceTabs.addEventListener("click", async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-workspace-tab]");
     if (!button) return;
     const nextTab = (button.dataset.workspaceTab ?? "overview") as WorkspaceTab;
-    if (nextTab === workspaceTab) return;
-    if (!(await workspace.beforeTaskChange())) {
-      dialogs.toast("当前工作区仍有内容未保存，标签切换已取消。");
-      return;
-    }
-    workspaceTab = nextTab;
-    requestRender();
-    await workspace.setTab(workspaceTab);
+    if (nextTab === workspaceTab || !selectedTaskId) return;
+    await selectTask(selectedTaskId, nextTab);
   });
   els.workspaceTabs.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -1061,8 +1130,10 @@ export function bindEvents(
     }
     progress.setStage("done", "导入与完整性校验已完成。");
     progress.close();
+    clearTaskTabs();
     selectedTaskId = null; detailPanelOpen = false; detailDirty = false; inlineCreate = null;
     store.dispatch({ type: "replace-state", state: nextWorkspace.state });
+    await workspace.activateTask(null, workspaceTab);
     if (!(await persistState())) {
       try { if (rollbackSnapshot) await backend.importSnapshot(rollbackSnapshot); }
       catch { importGuardActive = false; dialogs.toast("合并后的状态保存失败，自动回滚未完成；请使用刚下载的导入前备份恢复。"); return; }
@@ -1072,17 +1143,17 @@ export function bindEvents(
       dialogs.toast("合并后的状态保存失败，已恢复导入前数据。");
       return;
     }
-    await workspace.activateTask(null, workspaceTab);
     onActivityChanged?.();
     importGuardActive = false;
     latestImportReport ??= { ...report, status: "completed", completedAt: new Date().toISOString(), verified: true };
     showImportResult(els, latestImportReport, async () => {
       if (!rollbackSnapshot) return false;
       await backend.importSnapshot(rollbackSnapshot);
-      store.dispatch({ type: "replace-state", state: rollbackSnapshot.state });
-      if (!(await persistState())) return false;
+      clearTaskTabs();
       selectedTaskId = null; detailPanelOpen = false; detailDirty = false; inlineCreate = null;
+      store.dispatch({ type: "replace-state", state: rollbackSnapshot.state });
       await workspace.activateTask(null, workspaceTab);
+      if (!(await persistState())) return false;
       latestImportReport = { ...latestImportReport, rolledBackAt: new Date().toISOString() };
       if (safetyBackup) await backend.saveImportRecovery?.({ createdAt: recoveryCreatedAt, backup: safetyBackup, report: latestImportReport });
       rollbackSnapshot = null;
@@ -1110,23 +1181,30 @@ export function bindEvents(
   });
 
   return {
-    getViewState: () => ({ query: els.searchInput.value, selectedTaskId, detailPanelOpen, detailDirty, overviewSaveState, workspaceTab, inlineCreate, flashTaskId, quickFilter, tagFilter }),
+    getViewState: () => ({ query: els.searchInput.value, selectedTaskId, openTaskIds, detailPanelOpen, detailDirty, overviewSaveState, workspaceTab, inlineCreate, flashTaskId, quickFilter, tagFilter }),
     flushWorkspace,
     async openTask(taskId, tab = "overview", workDate, recordId) {
-      await selectTask(taskId);
-      if (selectedTaskId !== taskId) return;
-      workspaceTab = tab;
-      requestRender();
-      await workspace.setTab(tab);
-      if (tab === "worklog" && workDate) await workspace.openWorklogDate(workDate, recordId);
+      await selectTask(taskId, tab, workDate, recordId);
     },
     reconcileSelection() {
+      const taskIds = new Set(store.getState().tasks.map((task) => task.id));
+      const selectedIndex = openTaskIds.indexOf(selectedTaskId ?? "");
+      for (const taskId of openTaskIds) {
+        if (taskIds.has(taskId)) continue;
+        taskPages.delete(taskId);
+        workspace.forgetTaskView(taskId);
+      }
+      openTaskIds = openTaskIds.filter((id) => taskIds.has(id));
       if (!selectedTaskId) return;
       // Filters only change the list. Keep the current editor and its unsaved draft intact.
-      if (!store.getState().tasks.some((task) => task.id === selectedTaskId)) {
-        selectedTaskId = null; detailPanelOpen = false; detailDirty = false;
+      if (!taskIds.has(selectedTaskId)) {
+        taskSelectionRequest += 1;
+        selectedTaskId = openTaskIds[Math.max(0, Math.min(selectedIndex, openTaskIds.length - 1))] ?? null;
+        detailPanelOpen = Boolean(selectedTaskId); detailDirty = false;
+        workspaceTab = selectedTaskId ? taskPages.get(selectedTaskId) ?? workspaceTab : workspaceTab;
         setOverviewSaveState("saved");
-        void workspace.activateTask(null, workspaceTab);
+        setWorkspaceFullscreen(false);
+        void workspace.activateTask(selectedTaskId, workspaceTab);
       }
     },
     reconcileResolutionTimers() {

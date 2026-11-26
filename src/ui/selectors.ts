@@ -87,6 +87,7 @@ export interface Elements {
   worklogDateForm: HTMLFormElement;
   worklogDatePrompt: HTMLElement;
   worklogNewDate: HTMLInputElement;
+  openTaskTabs: HTMLElement;
   workspaceTabs: HTMLElement;
   workspaceTabButtons: NodeListOf<HTMLButtonElement>;
   workspaceContent: HTMLElement;
@@ -260,7 +261,7 @@ export function queryElements(): Elements {
     exportWorklogPdf: requiredElement("#exportWorklogPdf"),
     dailySection: requiredElement("#dailySection"), worklogHistorySection: requiredElement("#worklogHistorySection"),
     worklogDateDialog: requiredElement("#worklogDateDialog"), worklogDateForm: requiredElement("#worklogDateForm"), worklogDatePrompt: requiredElement("#worklogDatePrompt"), worklogNewDate: requiredElement("#worklogNewDate"),
-    workspaceTabs: requiredElement("#workspaceTabs"), workspaceTabButtons: document.querySelectorAll(".workspace-tab"), workspaceContent: requiredElement("#workspaceContent"), workspacePanels: document.querySelectorAll(".workspace-panel"), detailForm: requiredElement("#detailForm"),
+    openTaskTabs: requiredElement("#openTaskTabs"), workspaceTabs: requiredElement("#workspaceTabs"), workspaceTabButtons: document.querySelectorAll(".workspace-tab"), workspaceContent: requiredElement("#workspaceContent"), workspacePanels: document.querySelectorAll(".workspace-panel"), detailForm: requiredElement("#detailForm"),
     detailStatusBadge: requiredElement("#detailStatusBadge"), detailTitle: requiredElement("#detailTitle"), detailNotes: requiredElement("#detailNotes"),
     detailPrioritySwitch: requiredElement("#detailPrioritySwitch"), dateChips: document.querySelectorAll(".date-chip"), detailTagOptions: requiredElement("#detailTagOptions"), detailFolder: requiredElement("#detailFolder"), detailDueDate: requiredElement("#detailDueDate"),
     detailTag: requiredElement("#detailTag"), detailRescheduleReason: requiredElement("#detailRescheduleReason"), detailCreatedAt: requiredElement("#detailCreatedAt"),

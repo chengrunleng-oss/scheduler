@@ -406,7 +406,8 @@ test("任务工作区全屏开关与会话内复位（TEST-V10-032）", () => {
   // Esc 分层：区块放大之后、关闭工作区之前退出全屏——一次只退一层。
   assert.match(events, /if \(isWorkspaceFullscreen\(\)\) \{ event\.preventDefault\(\); setWorkspaceFullscreen\(false\); return; \}/);
   // 关闭工作区与切换任务都复位（全屏是「当前任务」的临时视图状态）。
-  assert.match(events, /setWorkspaceFullscreen\(false\);\s*\n\s*requestRender\(\);\s*\n\s*await workspace\.activateTask\(null, workspaceTab\);/);
+  assert.match(events, /if \(changedTask \|\| !taskId\) setWorkspaceFullscreen\(false\);\s*requestRender\(\);\s*await workspace\.activateTask\(taskId, tab\);/);
+  assert.match(events, /await activateSelection\(null, workspaceTab\);/);
   // 面板铺满视口、侧栏与任务区让位、分隔条隐藏（宽度偏好保留，退出后原样）。
   assert.match(responsiveCss, /\.app-shell\.workspace-full \.detail-panel \{\s*position:\s*fixed;\s*z-index:\s*30;\s*inset:\s*0;\s*width:\s*100vw;[^}]*height:\s*100dvh;/s);
   assert.match(responsiveCss, /\.app-shell\.workspace-full \.sidebar,\s*\n\.app-shell\.workspace-full \.workspace \{ visibility: hidden; \}/);
@@ -844,7 +845,7 @@ test("markdown documents export to PDF through native print with embedded images
   assert.match(workspace, /exportWorklogAsPdf/);
   assert.doesNotMatch(workspace, /exportDescriptionAsPdf/);
   assert.match(workspace, /dataset\.worklogAction = "export-pdf"/);
-  assert.match(workspace, /markdownRenderer\?\.render/);
+  assert.match(workspace, /rendererSlot\.current\?\.render/);
   assert.match(pdfExport, /iframe/);
   assert.match(pdfExport, /srcdoc/);
   assert.match(pdfExport, /@page \{ size: A4/);

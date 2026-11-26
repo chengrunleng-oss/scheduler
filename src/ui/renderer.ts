@@ -34,6 +34,7 @@ export interface InlineCreateState {
 export interface ViewState {
   query: string;
   selectedTaskId: string | null;
+  openTaskIds?: string[];
   detailPanelOpen: boolean;
   detailDirty: boolean;
   overviewSaveState?: "saved" | "dirty" | "saving" | "error";
@@ -55,6 +56,8 @@ export function createRenderer(els: Elements): Renderer {
   let previous: AppState | null = null;
   let visibleTaskId: string | null = null;
   let taskSwitchAnimation: Animation | null = null;
+  let lastActiveTaskTab: string | null = null;
+  const taskTabNodes = new Map<string, HTMLElement>();
   return {
     render(state, view, canUndo, canRedo) {
       const positions = previous && (orderChanged(previous, state) || hasOrderMotion()) ? captureOrderPositions(els.taskList, els.folderTree) : null;
@@ -174,8 +177,64 @@ export function createRenderer(els: Elements): Renderer {
     });
   }
 
+  function renderOpenTaskTabs(state: AppState, view: ViewState): void {
+    const tasks = new Map(state.tasks.map((task) => [task.id, task]));
+    const ids = (view.openTaskIds ?? []).filter((id) => tasks.has(id));
+    const keep = new Set(ids);
+    for (const [id, node] of taskTabNodes) {
+      if (keep.has(id)) continue;
+      node.remove();
+      taskTabNodes.delete(id);
+    }
+    ids.forEach((id, index) => {
+      const task = tasks.get(id)!;
+      let item = taskTabNodes.get(id);
+      if (!item) {
+        item = createElement("div", { className: "open-task-tab-item" });
+        const tab = createElement("button", { className: "open-task-tab" });
+        tab.type = "button";
+        tab.id = `open-task-tab-${id}`;
+        tab.dataset.taskTabId = id;
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-controls", "workspaceContent");
+        const dot = createElement("span", { className: "open-task-tab-dot" });
+        dot.setAttribute("aria-hidden", "true");
+        tab.append(dot, createElement("span", { className: "open-task-tab-title" }));
+        const close = createElement("button", { className: "open-task-tab-close" });
+        close.type = "button";
+        close.dataset.closeTaskTab = id;
+        close.append(icon("X", 14));
+        item.append(tab, close);
+        taskTabNodes.set(id, item);
+      }
+      const active = id === view.selectedTaskId;
+      item.classList.toggle("active", active);
+      const tab = item.querySelector<HTMLButtonElement>(".open-task-tab")!;
+      tab.title = task.title;
+      tab.setAttribute("aria-label", task.title);
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      const title = item.querySelector<HTMLElement>(".open-task-tab-title")!;
+      if (title.textContent !== task.title) title.textContent = task.title;
+      item.querySelector<HTMLElement>(".open-task-tab-dot")!.dataset.status = task.status;
+      const close = item.querySelector<HTMLButtonElement>(".open-task-tab-close")!;
+      close.title = `关闭任务：${task.title}`;
+      close.setAttribute("aria-label", close.title);
+      if (els.openTaskTabs.children[index] !== item) els.openTaskTabs.insertBefore(item, els.openTaskTabs.children[index] ?? null);
+    });
+    setHidden(els.openTaskTabs, !view.selectedTaskId || ids.length === 0);
+    if (lastActiveTaskTab !== view.selectedTaskId) {
+      lastActiveTaskTab = view.selectedTaskId;
+      const activeItem = view.selectedTaskId ? taskTabNodes.get(view.selectedTaskId) : null;
+      requestAnimationFrame(() => {
+        if (activeItem?.isConnected && activeItem.classList.contains("active")) activeItem.scrollIntoView({ block: "nearest", inline: "nearest" });
+      });
+    }
+  }
+
   function renderDetail(state: AppState, view: ViewState): void {
     const task = state.tasks.find((item) => item.id === view.selectedTaskId);
+    renderOpenTaskTabs(state, view);
     setHidden(els.detailEmpty, Boolean(task));
     setHidden(els.workspaceContent, !task);
     setHidden(els.workspaceTabs, !task);

@@ -32,6 +32,8 @@ import { openWorkLogComparison } from "./worklog-compare.js";
 
 export interface WorkspaceController {
   activateTask(taskId: string | null, tab: WorkspaceTab): Promise<void>;
+  forgetTaskView(taskId: string): void;
+  clearTaskViews(): void;
   setTab(tab: WorkspaceTab): Promise<void>;
   openWorklogDate(workDate: string, recordId?: string): Promise<void>;
   beforeTaskChange(): Promise<boolean>;
@@ -56,6 +58,8 @@ export function createWorkspaceController(
   let activeWorkLogConflictOrigin: WorkLog["conflictOrigin"];
   let worklogRecords: WorkLog[] = [];
   let showWorklogTrash = false;
+  const taskViews = new Map<string, { workDate: string; recordId: string | null; showTrash: boolean }>();
+  let taskActivationRequest = 0;
   let worklogHistoryGeneration = 0;
   let worklogEditor: MarkdownEditorHandle | null = null;
   let worklogDirty = false;
@@ -79,9 +83,15 @@ export function createWorkspaceController(
     folders: string[];
     estimate: { usage: number; quota: number | null };
   } | null = null;
+  let attachmentLibraryRequest = 0;
+  let attachmentRenderGeneration = 0;
   // 附件文件树的当前目录（"" = 根目录）；切换任务/刷新工作区时回到根目录。
   let attachmentFolderPath = "";
-  function invalidateAttachmentCache(): void { attachmentCache = null; }
+  function invalidateAttachmentCache(): void {
+    attachmentCache = null;
+    attachmentLibraryRequest += 1;
+    els.attachmentLoading.hidden = true;
+  }
   function updateDeleteSelectedButton(): void {
     const count = selectedAttachmentIds.size;
     els.deleteSelectedAttachments.disabled = count === 0;
@@ -94,6 +104,7 @@ export function createWorkspaceController(
   let deletedWorklogWasActive = false;
   let worklogUndoTimer = 0;
   let markdownRenderer: MarkdownRenderer | null = null;
+  let activeRendererSlot: { current: MarkdownRenderer | null } | null = null;
 
   els.worklogDate.max = toISODate();
   els.worklogDate.value = activeWorkDate;
@@ -101,6 +112,25 @@ export function createWorkspaceController(
 
   function currentTask(): Task | null {
     return store.getState().tasks.find((item) => item.id === activeTaskId) ?? null;
+  }
+
+  function rememberTaskView(): void {
+    // Only open task tabs retain a view. Closing a tab removes its registration,
+    // so a final flush cannot accidentally recreate the forgotten view.
+    if (!activeTaskId || !taskViews.has(activeTaskId)) return;
+    taskViews.set(activeTaskId, { workDate: activeWorkDate, recordId: activeWorkLogId, showTrash: showWorklogTrash });
+  }
+
+  function replaceWorklogRenderer(renderer: MarkdownRenderer | null): void {
+    markdownRenderer?.release();
+    markdownRenderer = renderer;
+    if (activeRendererSlot) activeRendererSlot.current = renderer;
+  }
+
+  function adoptWorklogRenderer(slot: { current: MarkdownRenderer | null }): void {
+    replaceWorklogRenderer(null);
+    activeRendererSlot = slot;
+    markdownRenderer = slot.current;
   }
 
   function setSaveStatus(state: "saved" | "dirty" | "saving" | "error", message?: string): void {
@@ -181,8 +211,7 @@ export function createWorkspaceController(
         activeWorkDate = saved.workDate;
         els.worklogDate.value = saved.workDate;
         activeWorkLogConflictOrigin = saved.conflictOrigin;
-        markdownRenderer?.release();
-        markdownRenderer = createMarkdownRenderer(backend, taskId, saved);
+        replaceWorklogRenderer(createMarkdownRenderer(backend, taskId, saved));
         savedWorklogMarkdown = markdown;
         worklogDirty = worklogEditVersion !== version || editor.getMarkdown() !== markdown;
         setSaveStatus(worklogDirty ? "dirty" : "saved");
@@ -206,10 +235,11 @@ export function createWorkspaceController(
     worklogNavigationRequest += 1;
     worklogNavigationPending = false;
     editorGeneration += 1;
-    markdownRenderer?.release();
-    markdownRenderer = null;
-    await worklogEditor?.destroy();
+    replaceWorklogRenderer(null);
+    activeRendererSlot = null;
+    const previousEditor = worklogEditor;
     worklogEditor = null;
+    await previousEditor?.destroy();
   }
 
   async function mountEditors(): Promise<void> {
@@ -224,11 +254,11 @@ export function createWorkspaceController(
     savedWorklogMarkdown = log?.contentMarkdown ?? "";
     activeWorkLogId = log?.id ?? null;
     activeWorkLogConflictOrigin = log?.conflictOrigin;
-    markdownRenderer?.release();
-    markdownRenderer = createMarkdownRenderer(backend, task.id, log);
-    const render = (markdown: string) => markdownRenderer!.render(markdown);
+    const nextRenderer = createMarkdownRenderer(backend, task.id, log);
+    const rendererSlot: { current: MarkdownRenderer | null } = { current: nextRenderer };
+    const render = (markdown: string) => rendererSlot.current?.render(markdown) ?? Promise.resolve(markdown);
     const uploadFiles = readOnly ? undefined : uploadEditorFiles;
-    worklogEditor = await createMarkdownEditor({
+    const nextEditor = await createMarkdownEditor({
       host: els.worklogEditor,
       value: log?.contentMarkdown ?? "",
       placeholder: "记录今天的进展、结论与下一步",
@@ -244,6 +274,14 @@ export function createWorkspaceController(
       splitRatio: store.getState().preferences.markdownSplitRatio,
       onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
+    if (generation !== editorGeneration || task.id !== activeTaskId || activeTab !== "worklog") {
+      await nextEditor.destroy();
+      nextRenderer.release();
+      rendererSlot.current = null;
+      return;
+    }
+    adoptWorklogRenderer(rendererSlot);
+    worklogEditor = nextEditor;
     setSaveStatus(backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
     await renderWorklogHistory();
   }
@@ -256,10 +294,11 @@ export function createWorkspaceController(
     }
     const request = ++worklogNavigationRequest;
     const taskId = activeTaskId;
-    editorGeneration += 1;
+    const generation = ++editorGeneration;
     worklogNavigationPending = true;
     updateVersionControls();
-    const isCurrent = (): boolean => request === worklogNavigationRequest && taskId === activeTaskId && activeTab === "worklog";
+    const isCurrent = (): boolean => request === worklogNavigationRequest && generation === editorGeneration
+      && taskId === activeTaskId && activeTab === "worklog";
     try {
       if (!(await saveWorklog())) { if (isCurrent()) els.worklogDate.value = activeWorkDate; return; }
       if (!isCurrent()) return;
@@ -285,16 +324,16 @@ export function createWorkspaceController(
       savedWorklogMarkdown = log?.contentMarkdown ?? "";
       activeWorkLogConflictOrigin = log?.conflictOrigin;
       const readOnly = task.status !== "active" || !backend.available || Boolean(log?.deletedAt);
-      markdownRenderer?.release();
-      markdownRenderer = createMarkdownRenderer(backend, task.id, log);
-      worklogEditor = await createMarkdownEditor({
+      const nextRenderer = createMarkdownRenderer(backend, task.id, log);
+      const rendererSlot: { current: MarkdownRenderer | null } = { current: nextRenderer };
+      const nextEditor = await createMarkdownEditor({
         host: els.worklogEditor,
         value: log?.contentMarkdown ?? "",
         placeholder: "记录当天的进展、结论与下一步",
         readonly: true,
         onChange: () => scheduleSave(),
         onSave: () => { void saveWorklog(); },
-        render: (markdown) => markdownRenderer?.render(markdown) ?? Promise.resolve(markdown),
+        render: (markdown) => rendererSlot.current?.render(markdown) ?? Promise.resolve(markdown),
         uploadFiles: readOnly ? undefined : uploadEditorFiles,
         // TEST-V10-034：两块窗格命名「记录源码 / 编译稿」；放大按钮留在「当前记录」标题头里。
         sourceLabel: "记录源码",
@@ -303,7 +342,14 @@ export function createWorkspaceController(
         splitRatio: store.getState().preferences.markdownSplitRatio,
         onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
       });
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        await nextEditor.destroy();
+        nextRenderer.release();
+        rendererSlot.current = null;
+        return;
+      }
+      adoptWorklogRenderer(rendererSlot);
+      worklogEditor = nextEditor;
       setSaveStatus(backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
       await renderWorklogHistory();
     } catch (error) {
@@ -578,8 +624,7 @@ export function createWorkspaceController(
         worklogEditor = null;
         await previousEditor?.destroy();
         if (!isCurrent()) { onActivityChanged?.(); return true; }
-        markdownRenderer?.release();
-        markdownRenderer = null;
+        replaceWorklogRenderer(null);
         activeWorkLogId = saved.id;
         activeWorkDate = saved.workDate;
         els.worklogDate.value = saved.workDate;
@@ -602,6 +647,7 @@ export function createWorkspaceController(
   async function loadAttachmentLibrary(taskId: string, force = false): Promise<NonNullable<typeof attachmentCache>> {
     const cacheFresh = !force && attachmentCache?.taskId === taskId && Date.now() - attachmentCache.fetchedAt < ATTACHMENT_CACHE_TTL_MS;
     if (cacheFresh && attachmentCache) return attachmentCache;
+    const request = ++attachmentLibraryRequest;
     els.attachmentLoading.hidden = false;
     try {
       const items = await backend.listAttachments(taskId);
@@ -612,14 +658,18 @@ export function createWorkspaceController(
       } catch {
         folders = listAttachmentFolderPaths(undefined, items);
       }
-      attachmentCache = { taskId, fetchedAt: Date.now(), items, folders, estimate };
-      return attachmentCache;
+      const library = { taskId, fetchedAt: Date.now(), items, folders, estimate };
+      if (request === attachmentLibraryRequest) attachmentCache = library;
+      return library;
     } finally {
-      els.attachmentLoading.hidden = true;
+      if (request === attachmentLibraryRequest) els.attachmentLoading.hidden = true;
     }
   }
 
   async function renderAttachments(): Promise<void> {
+    const generation = ++attachmentRenderGeneration;
+    const activation = taskActivationRequest;
+    const folderPath = attachmentFolderPath;
     els.attachmentList.replaceChildren();
     clearAttachmentPreview();
     const task = currentTask();
@@ -635,6 +685,8 @@ export function createWorkspaceController(
       return;
     }
     const { items, folders, estimate } = await loadAttachmentLibrary(task.id);
+    if (generation !== attachmentRenderGeneration || activation !== taskActivationRequest
+      || task.id !== activeTaskId || folderPath !== attachmentFolderPath) return;
     // 当前目录可能已被改名或删除：退回根目录，避免停留在不存在的路径上。
     if (attachmentFolderPath && !folders.includes(attachmentFolderPath)) attachmentFolderPath = "";
     const currentIds = new Set(items.map((item) => item.id));
@@ -1278,8 +1330,7 @@ export function createWorkspaceController(
       }
       const saved = await backend.setWorkLogFixed(record.id, nextFixed);
       if (!isCurrent()) return;
-      markdownRenderer?.release();
-      markdownRenderer = createMarkdownRenderer(backend, saved.taskId, saved);
+      replaceWorklogRenderer(createMarkdownRenderer(backend, saved.taskId, saved));
       await renderWorklogHistory();
     } catch (error) { dialogs.toast(attachmentErrorMessage(error, "切换固定状态失败。")); }
     finally {
@@ -1939,16 +1990,26 @@ export function createWorkspaceController(
 
   const controller: WorkspaceController = {
     async activateTask(taskId, tab) {
-      if (activeTaskId === taskId) { activeTab = tab; if (tab === "worklog") await mountEditors(); if (tab === "attachments") await renderAttachments(); return; }
+      const request = ++taskActivationRequest;
+      if (activeTaskId === taskId) {
+        if (taskId && !taskViews.has(taskId)) taskViews.set(taskId, { workDate: activeWorkDate, recordId: activeWorkLogId, showTrash: showWorklogTrash });
+        activeTab = tab;
+        if (tab === "worklog") await mountEditors();
+        if (tab === "attachments") await renderAttachments();
+        return;
+      }
       await destroyEditors();
+      if (request !== taskActivationRequest) return;
       hideWorklogUndo();
       activeTaskId = taskId;
       activeTab = tab;
-      activeWorkDate = toISODate();
-      activeWorkLogId = null;
+      const view = taskId ? taskViews.get(taskId) : undefined;
+      activeWorkDate = view?.workDate ?? toISODate();
+      activeWorkLogId = view?.recordId ?? null;
       activeWorkLogConflictOrigin = undefined;
       worklogRecords = [];
-      showWorklogTrash = false;
+      showWorklogTrash = view?.showTrash ?? false;
+      if (taskId) taskViews.set(taskId, { workDate: activeWorkDate, recordId: activeWorkLogId, showTrash: showWorklogTrash });
       els.worklogDate.value = activeWorkDate;
       clearAttachmentPreview();
       // TEST-V10-020：换任务时附件文件树回到根目录，避免带着上一个任务的路径。
@@ -1957,6 +2018,8 @@ export function createWorkspaceController(
       if (taskId && tab === "worklog") await mountEditors();
       if (taskId && tab === "attachments") await renderAttachments();
     },
+    forgetTaskView(taskId) { taskViews.delete(taskId); },
+    clearTaskViews() { taskViews.clear(); },
     async setTab(tab) {
       activeTab = tab;
       if (tab === "worklog") await mountEditors();
@@ -1964,7 +2027,12 @@ export function createWorkspaceController(
     },
     openWorklogDate: (workDate, recordId) => changeWorkDate(workDate, false, recordId),
     async beforeTaskChange() {
-      return saveWorklog();
+      const taskId = activeTaskId;
+      const saved = await saveWorklog();
+      // Saving a fixed historical record can create a child record with a new
+      // date and ID; remember that resolved view only after the save succeeds.
+      if (saved && activeTaskId === taskId) rememberTaskView();
+      return saved;
     },
     hasUnsavedChanges() {
       return worklogDirty || Boolean(worklogSaveLoop) || Boolean(worklogEditor?.isComposing());
