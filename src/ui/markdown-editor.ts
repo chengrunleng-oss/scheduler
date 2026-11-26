@@ -1,6 +1,7 @@
 import { renderPlainMarkdown } from "./markdown-render.js";
 import { icon, type IconName } from "./icons.js";
 import { withShortcut } from "./shortcuts.js";
+import { createMarkdownScrollSync } from "./markdown-scroll-sync.js";
 
 export interface MarkdownEditorOptions {
   host: HTMLElement;
@@ -107,6 +108,7 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   options.host.append(shell);
   // TEST-V10-034：两块常驻，默认展开（窄容器里上下分栏、宽容器里左右分栏，由 CSS 容器查询决定）。
   split.classList.add("preview-mode");
+  const scrollSync = createMarkdownScrollSync(textarea, preview, () => split.classList.contains("preview-mode"));
 
   const clampSplitRatio = (value: number): number => Math.max(0.2, Math.min(0.8, value));
   let splitRatio = clampSplitRatio(options.splitRatio ?? 0.5);
@@ -166,8 +168,9 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
     const version = ++previewVersion;
     const markdown = textarea.value;
     const html = options.render ? await options.render(markdown) : renderPlainMarkdown(markdown);
-    if (destroyed || version !== previewVersion) return;
+    if (destroyed || version !== previewVersion || markdown !== textarea.value) return;
     preview.innerHTML = html;
+    scrollSync.refresh();
   }
 
   function schedulePreview(): void {
@@ -177,6 +180,7 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
 
   // ---- 源码变更 ----
   function emitChange(): void {
+    scrollSync.sourceChanged();
     schedulePreview();
     options.onChange(textarea.value);
   }
@@ -269,6 +273,7 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
     toggle.replaceChildren(icon(expanded ? "Eye" : "FilePenLine", 15), document.createTextNode(expanded ? previewLabel : `展开${previewLabel}`));
     if (expanded) void renderPreview();
     else textarea.focus();
+    scrollSync.refresh();
   });
 
   // ---- 事件 ----
@@ -412,6 +417,7 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
     async destroy() {
       destroyed = true;
       window.clearTimeout(previewTimer);
+      scrollSync.destroy();
       themeObserver.disconnect();
       textarea.removeEventListener("input", onInput);
       textarea.removeEventListener("compositionstart", onCompositionStart);

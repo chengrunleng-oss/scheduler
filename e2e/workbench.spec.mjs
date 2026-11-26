@@ -2041,8 +2041,18 @@ test("zoomed daily record panes stretch to the viewport and scroll long content 
   const previewGeometry = await preview.evaluate((node) => ({ clientHeight: node.clientHeight, scrollHeight: node.scrollHeight }));
   expect(previewGeometry.clientHeight).toBeGreaterThan(280);
   expect(previewGeometry.scrollHeight).toBeGreaterThan(previewGeometry.clientHeight);
+  // 源码滚到底时编译稿跟随，反向滚动也能返回源码对应位置。
+  await expect.poll(() => preview.evaluate((node) => Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop))).toBeLessThanOrEqual(2);
+  await preview.evaluate((node) => { node.scrollTop = 0; });
+  await expect.poll(() => source.evaluate((node) => node.scrollTop)).toBeLessThanOrEqual(2);
+  await source.evaluate((node) => { node.scrollTop = (node.scrollHeight - node.clientHeight) * 0.4; });
+  await expect.poll(() => preview.evaluate((node) => node.scrollTop)).toBeGreaterThan(20);
+  const pairedPosition = await source.evaluate((node) => node.scrollTop);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await source.evaluate((node, expected) => Math.abs(node.scrollTop - expected), pairedPosition)).toBeLessThanOrEqual(2);
   await preview.evaluate((node) => { node.scrollTop = node.scrollHeight; });
   expect(await preview.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => source.evaluate((node) => Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop))).toBeLessThanOrEqual(2);
 
   await page.keyboard.press("Escape");
   await expect(page.locator("#dailySection")).not.toHaveClass(/zoom-overlay/);
