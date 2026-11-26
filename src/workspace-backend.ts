@@ -46,7 +46,7 @@ export interface SnapshotContentSummary {
 }
 
 export interface WorkspaceSnapshotMetadata {
-  schemaVersion: 6;
+  schemaVersion: 6 | 7;
   workspaceId: string;
   snapshotId: string;
   parentSnapshotId: string | null;
@@ -94,9 +94,12 @@ export interface WorkspaceBackend {
   saveDescription(taskId: string, descriptionMarkdown: string): Promise<void>;
 
   getWorkLog(taskId: string, workDate: string, recordId?: string): Promise<WorkLog | null>;
-  listWorkLogs(taskId: string): Promise<WorkLog[]>;
+  listWorkLogs(taskId: string, includeDeleted?: boolean): Promise<WorkLog[]>;
   saveWorkLog(input: WorkLogInput, now?: number): Promise<WorkLog>;
-  // TEST-V08-024：把记录移动到另一个日期；同任务同日期已存在记录时报错。返回移动后的记录。
+  setWorkLogFixed(id: string, fixed: boolean, now?: number): Promise<WorkLog>;
+  purgeWorkLog(id: string): Promise<void>;
+  readWorkLogAttachment?(recordId: string, attachmentId: string): Promise<Blob | null>;
+  // TEST-V08-024：未固定叶子可以改日期；同一任务同一天允许多条独立记录。返回移动后的记录。
   changeWorkLogDate(id: string, workDate: string, now?: number): Promise<WorkLog>;
   deleteWorkLog(id: string): Promise<void>;
   restoreWorkLog(record: WorkLog): Promise<void>;

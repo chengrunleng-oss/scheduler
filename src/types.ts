@@ -137,6 +137,15 @@ export interface WorkLog {
   conflictOrigin?: "imported" | undefined;
   createdAt: number;
   updatedAt: number;
+  /** Stable record lineage. Optional only while reading pre-versioning workspaces. */
+  chainId?: string;
+  parentId?: string | null;
+  fixed?: boolean;
+  /** The automatic next-day fixing has run once; manual unlocking remains effective. */
+  autoFixedAt?: number | null;
+  deletedAt?: number | null;
+  /** Original attachment id -> immutable historical attachment id. */
+  attachmentRefs?: Record<string, string>;
 }
 
 export interface AttachmentMeta {
@@ -151,6 +160,7 @@ export interface AttachmentMeta {
   // TEST-V09-018 向后兼容：旧版嵌套结构写入的附件带相对目录 folder（如 "hbdds"），读取/删除/重命名按它解析。
   folder?: string;
   contentHash?: string;
+  historical?: boolean;
 }
 
 export type FolderDeleteStrategy = "move-contents" | "delete-branch";

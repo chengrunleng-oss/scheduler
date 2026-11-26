@@ -295,7 +295,7 @@ test("界面风格可选，概览用开关和快捷 chips 替代下拉（TEST-V1
   assert.match(stylesCss, /:root\[data-style="paper"\] \.tree-container\.folder-container::before \{[^}]*border-left: 1px dashed/s);
   assert.match(stylesCss, /@media \(max-width: 560px\) \{[^}]*\.tree-container\.folder-container \{ margin-left: 10px; \}/s);
   // 主题预设覆盖 tokens.css，体验调整再覆盖各风格共用的布局。
-  assert.match(styleIndex, /@import "\.\/styles\.css";\s*@import "\.\/ux-iteration\.css";\s*@import "\.\/clean-list\.css";\s*$/);
+  assert.match(styleIndex, /@import "\.\/styles\.css";\s*@import "\.\/ux-iteration\.css";\s*@import "\.\/clean-list\.css";\s*@import "\.\/worklog-versions\.css";\s*$/);
   assert.match(stylesCss, /:root\[data-style="paper"\] \.task-item/);
   assert.match(stylesCss, /:root\[data-style="compact"\] \.task-item \{ min-height: 40px;/);
   // 概览：优先级只有两个值 → 开关（文字随状态变），不再是下拉。

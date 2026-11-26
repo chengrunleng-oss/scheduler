@@ -39,6 +39,21 @@ test("unreadable tasks are explicit and do not hide readable records", async () 
   assert.match(dailySummaryMarkdown(result), /仍能读取/);
 });
 
+test("daily summary keeps final same-day descendants, independent roots and parallel branches", async () => {
+  const { tasks } = createDefaultState();
+  const task = tasks[0];
+  const base = { taskId: task.id, workDate: "2026-11-25", contentMarkdown: "body", progressPercent: null, createdAt: 1 };
+  const backend = { listWorkLogs: async () => [
+    { ...base, id: "a", chainId: "a" },
+    { ...base, id: "b", chainId: "a", parentId: "a", createdAt: 2 },
+    { ...base, id: "c", chainId: "a", parentId: "a", createdAt: 3 },
+    { ...base, id: "independent", chainId: "independent", createdAt: 4 },
+    { ...base, id: "recycled", chainId: "recycled", deletedAt: 1 },
+  ] };
+  const result = await collectDailySummary([task], backend, "2026-11-25");
+  assert.deepEqual(result.entries[0].records.map((item) => item.id), ["b", "c", "independent"]);
+});
+
 test("daily summary bounds concurrent directory reads and preserves task order", async () => {
   const template = createDefaultState().tasks[0];
   const tasks = Array.from({ length: 12 }, (_, i) => ({ ...template, id: String(i) }));

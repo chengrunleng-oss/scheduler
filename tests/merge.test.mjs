@@ -227,3 +227,157 @@ test("empty attachment folders survive a merge (TEST-V10-022)", () => {
   // 两边都没有清单时保持缺省，不写入空对象。
   assert.equal(applyMergePlan(analyzeMerge(snapshot({ tasks: [base] }), snapshot({ tasks: [base] }))).workspace.attachmentFolders, undefined);
 });
+
+function version(id, overrides = {}) {
+  return { id, taskId: "task-1", workDate: "2026-11-25", contentMarkdown: id, progressPercent: 20, createdAt: 100, updatedAt: 100, chainId: id, parentId: null, fixed: true, autoFixedAt: 100, deletedAt: null, attachmentRefs: {}, ...overrides };
+}
+
+test("importing a conflicting fixed record preserves the original and remaps its complete descendant chain", () => {
+  const base = task("task-1", "Task");
+  const current = snapshot({ tasks: [base], workLogs: [version("root", { contentMarkdown: "original" })] });
+  const incoming = snapshot({ tasks: [base], workLogs: [version("child", { parentId: "root", chainId: "root" }), version("root", { contentMarkdown: "different original" }), version("grandchild", { parentId: "child", chainId: "root", fixed: false, deletedAt: 300 })] });
+  const first = applyMergePlan(analyzeMerge(current, incoming), { "worklog:root": "use-imported" });
+  assert.equal(first.workspace.workLogs.find((record) => record.id === "root").contentMarkdown, "original");
+  const imported = first.workspace.workLogs.find((record) => record.contentMarkdown === "different original");
+  const child = first.workspace.workLogs.find((record) => record.contentMarkdown === "child");
+  const grandchild = first.workspace.workLogs.find((record) => record.contentMarkdown === "grandchild");
+  assert.notEqual(imported.id, "root");
+  assert.equal(child.parentId, imported.id);
+  assert.equal(grandchild.parentId, child.id);
+  assert.equal(child.chainId, imported.chainId);
+  assert.equal(grandchild.deletedAt, 300);
+  const repeated = applyMergePlan(analyzeMerge(first.workspace, incoming), { "worklog:root": "use-imported" });
+  assert.equal(repeated.applied, 0);
+  assert.equal(repeated.workspace.workLogs.length, first.workspace.workLogs.length);
+});
+
+test("rejecting an incoming conflicting parent also skips its dependent children", () => {
+  const base = task("task-1", "Task");
+  const current = snapshot({ tasks: [base], workLogs: [version("root", { contentMarkdown: "original" })] });
+  const incoming = snapshot({ tasks: [base], workLogs: [version("root", { contentMarkdown: "other" }), version("child", { parentId: "root", chainId: "root" })] });
+  const merged = applyMergePlan(analyzeMerge(current, incoming));
+  assert.deepEqual(merged.workspace.workLogs.map((record) => record.id), ["root"]);
+  assert.equal(merged.skipped, 2);
+});
+
+test("a newest-first history of 5000 linked records imports without overflowing the call stack", () => {
+  const base = task("task-1", "Task");
+  const records = Array.from({ length: 5000 }, (_, index) => version(`node-${index}`, {
+    chainId: "node-0",
+    parentId: index ? `node-${index - 1}` : null,
+  })).reverse();
+  const merged = applyMergePlan(analyzeMerge(snapshot({ tasks: [base] }), snapshot({ tasks: [base], workLogs: records })));
+  assert.equal(merged.workspace.workLogs.length, 5000);
+  assert.equal(merged.applied, 5000);
+  const byId = new Map(merged.workspace.workLogs.map((record) => [record.id, record]));
+  assert.equal(byId.get("node-0").parentId, null);
+  for (let index = 1; index < 5000; index++) {
+    assert.equal(byId.get(`node-${index}`).parentId, `node-${index - 1}`);
+    assert.equal(byId.get(`node-${index}`).chainId, "node-0");
+  }
+});
+
+test("explicitly importing a leaf lock state applies both freezing and unlocking without losing its automatic-freeze marker", () => {
+  const base = task("task-1", "Task");
+  const unlocked = version("leaf", { fixed: false, autoFixedAt: 100 });
+  const locked = { ...unlocked, fixed: true, updatedAt: 200 };
+  const current = snapshot({ tasks: [base], workLogs: [unlocked] });
+  const incoming = snapshot({ tasks: [base], workLogs: [locked] });
+  const plan = analyzeMerge(current, incoming);
+  assert.equal(applyMergePlan(plan).workspace.workLogs[0].fixed, false);
+  const imported = applyMergePlan(plan, { "worklog:leaf": "use-imported" });
+  assert.equal(imported.applied, 1);
+  assert.equal(imported.workspace.workLogs[0].id, "leaf");
+  assert.equal(imported.workspace.workLogs[0].fixed, true);
+  const unlockPlan = analyzeMerge(imported.workspace, snapshot({ tasks: [base], workLogs: [{ ...unlocked, updatedAt: 300 }] }));
+  assert.equal(applyMergePlan(unlockPlan).workspace.workLogs[0].fixed, true);
+  const unlockedResult = applyMergePlan(unlockPlan, { "worklog:leaf": "use-imported" });
+  assert.equal(unlockedResult.applied, 1);
+  assert.equal(unlockedResult.workspace.workLogs[0].fixed, false);
+  assert.equal(unlockedResult.workspace.workLogs[0].autoFixedAt, 100);
+  assert.equal(applyMergePlan(analyzeMerge(unlockedResult.workspace, incoming)).workspace.workLogs[0].fixed, false);
+});
+
+test("an imported unlock cannot release a parent with surviving children and the merge preview explains why", () => {
+  const base = task("task-1", "Task");
+  const parent = version("parent");
+  const current = snapshot({ tasks: [base], workLogs: [parent, version("child", { parentId: "parent", chainId: "parent" })] });
+  const incoming = snapshot({ tasks: [base], workLogs: [{ ...parent, fixed: false }] });
+  const plan = analyzeMerge(current, incoming);
+  assert.match(plan.items.find((item) => item.key === "worklog:parent").reason, /后续引用.*保持固定/);
+  const merged = applyMergePlan(plan, { "worklog:parent": "use-imported" });
+  assert.equal(merged.workspace.workLogs.find((record) => record.id === "parent").fixed, true);
+});
+
+test("keeping both tasks duplicates their records with stable task, parent and chain identities", () => {
+  const records = [version("root"), version("child", { parentId: "root", chainId: "root" })];
+  const current = snapshot({ tasks: [task("task-1", "Current")], workLogs: records });
+  const incoming = snapshot({ tasks: [task("task-1", "Other")], workLogs: records });
+  const merged = applyMergePlan(analyzeMerge(current, incoming), { "task:task-1": "keep-both" });
+  const copiedTask = merged.workspace.state.tasks.find((entry) => entry.id !== "task-1");
+  const copied = merged.workspace.workLogs.filter((record) => record.taskId === copiedTask.id);
+  assert.equal(copied.length, 2);
+  assert.equal(copied.find((record) => record.parentId).parentId, copied.find((record) => !record.parentId).id);
+  assert.equal(new Set(copied.map((record) => record.chainId)).size, 1);
+  const repeated = applyMergePlan(analyzeMerge(merged.workspace, incoming), { "task:task-1": "keep-both" });
+  assert.equal(repeated.applied, 0);
+  assert.equal(repeated.workspace.workLogs.length, 4);
+});
+
+test("historical attachment hash deduplication remaps frozen record references", () => {
+  const base = task("task-1", "Task");
+  const meta = (id) => ({ id, taskId: "task-1", name: "snapshot.txt", type: "text/plain", size: 3, lastModified: 100, kind: "text", createdAt: 100, historical: true, contentHash: "same" });
+  const current = snapshot({ tasks: [base], attachments: [meta("old-snapshot")], blobs: new Map([["old-snapshot", new Blob(["abc"])]]) });
+  const incoming = snapshot({ tasks: [base], attachments: [meta("incoming-snapshot")], blobs: new Map([["incoming-snapshot", new Blob(["abc"])] ]), workLogs: [version("root", { attachmentRefs: { original: "incoming-snapshot" } })] });
+  const merged = applyMergePlan(analyzeMerge(current, incoming));
+  assert.equal(merged.workspace.attachments.length, 1);
+  assert.deepEqual(merged.workspace.workLogs[0].attachmentRefs, { original: "old-snapshot" });
+});
+
+test("a frozen reference cannot be imported as a link to a mutable live attachment", () => {
+  const base = task("task-1", "Task");
+  const live = { id: "live", taskId: "task-1", name: "live.txt", type: "text/plain", size: 3, lastModified: 100, kind: "text", createdAt: 100 };
+  const incoming = snapshot({ tasks: [base], attachments: [live], blobs: new Map([["live", new Blob(["abc"])]]), workLogs: [version("root", { attachmentRefs: { original: "live" } })] });
+  assert.throws(() => applyMergePlan(analyzeMerge(snapshot({ tasks: [base] }), incoming)), /历史附件引用/);
+});
+
+test("merge deletion markers cannot delete a fixed record or a referenced historical attachment", () => {
+  const base = task("task-1", "Task");
+  const meta = { id: "history", taskId: "task-1", name: "snapshot.txt", type: "text/plain", size: 3, lastModified: 100, kind: "text", createdAt: 100, historical: true };
+  const current = snapshot({ tasks: [base], workLogs: [version("root", { attachmentRefs: { original: "history" } })], attachments: [meta], blobs: new Map([["history", new Blob(["abc"])]]) });
+  const incoming = snapshot({ tasks: [base], metadata: { schemaVersion: 7, workspaceId: "workspace", snapshotId: "snapshot", parentSnapshotId: null, exportedAt: new Date(0).toISOString(), contentSummary: { tasks: 1, folders: 0, workLogs: 0, attachments: 0, attachmentBytes: 0 }, entityRevisions: {}, tombstones: [{ deletionId: "del-record", entityType: "worklog", entityId: "root", deletedAt: 300 }, { deletionId: "del-attachment", entityType: "attachment", entityId: "history", deletedAt: 300 }] } });
+  const merged = applyMergePlan(analyzeMerge(current, incoming), { "delete:worklog:root": "use-imported", "delete:attachment:history": "use-imported" });
+  assert.equal(merged.workspace.workLogs.length, 1);
+  assert.equal(merged.workspace.attachments.length, 1);
+});
+
+test("a conflicting historical attachment never overwrites bytes referenced by an existing version", () => {
+  const base = task("task-1", "Task");
+  const attachment = (contentHash) => ({ id: "history", taskId: "task-1", name: "snapshot.txt", type: "text/plain", size: 3, lastModified: 100, kind: "text", createdAt: 100, historical: true, contentHash });
+  const current = snapshot({ tasks: [base], workLogs: [version("current", { attachmentRefs: { original: "history" } })], attachments: [attachment("old")], blobs: new Map([["history", new Blob(["old"])]]) });
+  const incoming = snapshot({ tasks: [base], workLogs: [version("imported", { attachmentRefs: { original: "history" } })], attachments: [attachment("new")], blobs: new Map([["history", new Blob(["new"])]]) });
+  const merged = applyMergePlan(analyzeMerge(current, incoming), { "attachment:history": "use-imported" });
+  assert.equal(merged.workspace.attachmentBlobs.size, 2);
+  assert.equal(merged.workspace.workLogs.find((record) => record.id === "current").attachmentRefs.original, "history");
+  const importedReference = merged.workspace.workLogs.find((record) => record.id === "imported").attachmentRefs.original;
+  assert.notEqual(importedReference, "history");
+  assert.equal(merged.workspace.attachments.find((meta) => meta.id === importedReference).historical, true);
+});
+
+test("task copies remap ordinary and historical attachments together with record references", () => {
+  const attachment = (id, historical = false) => ({ id, taskId: "task-1", name: `${id}.txt`, type: "text/plain", size: 3, lastModified: 100, kind: "text", createdAt: 100, historical, contentHash: id });
+  const make = (title) => snapshot({ tasks: [task("task-1", title)], workLogs: [version("root", { contentMarkdown: "[文档](attachment:original)", attachmentRefs: { original: "history" } })], attachments: [attachment("original"), attachment("history", true)], blobs: new Map([["original", new Blob(["new"])], ["history", new Blob(["old"])]]) });
+  const incoming = make("Incoming");
+  const merged = applyMergePlan(analyzeMerge(make("Current"), incoming), { "task:task-1": "keep-both" });
+  const copiedTask = merged.workspace.state.tasks.find((entry) => entry.id !== "task-1");
+  const copiedRecord = merged.workspace.workLogs.find((record) => record.taskId === copiedTask.id);
+  const copiedAttachments = merged.workspace.attachments.filter((meta) => meta.taskId === copiedTask.id);
+  assert.equal(copiedAttachments.length, 2);
+  const ordinary = copiedAttachments.find((meta) => !meta.historical);
+  const historical = copiedAttachments.find((meta) => meta.historical);
+  assert.equal(copiedRecord.contentMarkdown, `[文档](attachment:${ordinary.id})`);
+  assert.deepEqual(copiedRecord.attachmentRefs, { [ordinary.id]: historical.id });
+  const repeated = applyMergePlan(analyzeMerge(merged.workspace, incoming), { "task:task-1": "keep-both" });
+  assert.equal(repeated.applied, 0);
+  assert.equal(repeated.workspace.attachments.length, 4);
+});

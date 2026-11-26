@@ -979,7 +979,7 @@ test("task workspace autosaves Markdown description and dated work log before sw
   await expect(page.locator("#worklogEditor textarea:not([readonly])")).toBeVisible();
 });
 
-test("work logs support explicit create, open, delete, IndexedDB removal, and short undo", async ({ page }) => {
+test("work logs support explicit create, open, recycle, and short undo", async ({ page }) => {
   await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
@@ -999,11 +999,16 @@ test("work logs support explicit create, open, delete, IndexedDB removal, and sh
   await expect(page.locator("#worklogUndo")).toBeVisible();
   await expect(history).toHaveCount(0);
   expect(await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listWorkLogs("task-1")).length)).toBe(0);
+  const recycled = await page.evaluate(async () => globalThis.__workspaceBackendForTests.listWorkLogs("task-1", true));
+  expect(recycled).toHaveLength(1);
+  expect(recycled[0].deletedAt).toBeGreaterThan(0);
+  expect(recycled[0].contentMarkdown).toBe("今天完成了可撤销删除验证");
 
   await page.locator("#undoWorklogDelete").click();
   await expect(page.locator("#worklogUndo")).toBeHidden();
   await expect(history).toHaveCount(1);
   await expect(editor).toHaveValue(/可撤销删除验证/);
+  expect(await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listWorkLogs("task-1", true))[0].deletedAt)).toBeNull();
 });
 
 test("worklog editor keeps Markdown source and the compiled pane renders HTML (TEST-V08-014a/034)", async ({ page }) => {
@@ -1694,7 +1699,7 @@ test("daily record collapses, and records-list zoom offers a date index with smo
   await page.keyboard.press("Escape");
   await expect(page.locator("#historyZoomToc")).toBeHidden();
 
-  // TEST-V10-034：记录行没有就地展开态，列表里每行都是紧凑的两行卡片，选中不改高度。
+  // 记录行不展开正文；新增版本状态后包含日期、摘要、固定状态与链类型三行。
   await page.locator("#worklogHistory .worklog-history-item").nth(1).locator(".history-date").click();
   await page.locator("#worklogHistory .worklog-history-item").nth(2).locator(".history-date").click();
   await page.waitForTimeout(400);
@@ -1707,8 +1712,8 @@ test("daily record collapses, and records-list zoom offers a date index with smo
   });
   for (const entry of geometry) {
     expect(entry.hasContent).toBe(false);
-    // 未选中的行只有「日期 + 进度 + 摘要」，选中的行额外多一排操作按钮。
-    expect(entry.height).toBeLessThan(entry.active ? 140 : 70);
+    // 未选中行保持紧凑，选中行额外显示操作按钮。
+    expect(entry.height).toBeLessThan(entry.active ? 140 : 90);
   }
   expect(geometry.filter((entry) => entry.active)).toHaveLength(1);
 });
@@ -2386,7 +2391,7 @@ test("daily heading stays on one line and zoom history collapse leaves no inflat
     return { rects, gaps };
   });
   for (const rect of geometry.rects) {
-    expect(rect.height).toBeLessThanOrEqual(rect.active ? 140 : 70);
+    expect(rect.height).toBeLessThanOrEqual(rect.active ? 140 : 90);
   }
   for (const gap of geometry.gaps) {
     expect(gap).toBeLessThanOrEqual(12);
@@ -2526,8 +2531,8 @@ test("worklog sections render as sticky notes with nested history records (TEST-
   expect(light.item.bg).toBe("rgb(255, 255, 255)");
   expect(light.item.radius).toBe("8px");
   expect(light.item.bg).not.toBe(light.history.bg);
-  // TEST-V10-034：紧凑两行卡片（日期+进度 / 摘要），未选中行不含操作按钮。
-  expect(light.collapsedItemHeight).toBeLessThanOrEqual(70);
+  // 日期、摘要、版本状态三行保持紧凑，未选中行不含操作按钮。
+  expect(light.collapsedItemHeight).toBeLessThanOrEqual(90);
   // 深色：父便利贴为提亮冷灰，子便利贴为更深的嵌套色。
   await setTheme(page, "dark");
   const dark = await read();
@@ -3016,7 +3021,7 @@ test("attachments persist blobs, preview text, and insert image references into 
   const downloadPath = await download.path();
   const archive = await JSZip.loadAsync(await readFile(downloadPath));
   const manifest = JSON.parse(await archive.file("manifest.json").async("text"));
-  expect(manifest.schemaVersion).toBe(6);
+  expect(manifest.schemaVersion).toBe(7);
   expect(manifest.workspaceId).toBeTruthy();
   expect(manifest.snapshotId).toBeTruthy();
   expect(manifest.contentSummary.attachments).toBe(2);
@@ -3038,7 +3043,7 @@ test("attachments persist blobs, preview text, and insert image references into 
   await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
   await page.locator("#importFile").setInputFiles(downloadPath);
   await expect(page.locator("#importCenterDialog")).toBeVisible();
-  await expect(page.locator("#importSourceMeta")).toContainText("v6");
+  await expect(page.locator("#importSourceMeta")).toContainText("v7");
   await expect(page.locator("#importItemList .import-item")).not.toHaveCount(0);
   const safetyDownloadPromise = page.waitForEvent("download");
   await page.locator("#importApplyMerge").click();
@@ -3191,7 +3196,7 @@ test("backup with a worklog passes write verification and merges the record (TES
   expect(manifest.contentSummary.workLogs).toBe(0);
 
   // 注入一条不含 conflictOrigin 键的工作记录。JSON 序列化会丢弃 undefined 值，
-  // 所以任何正常导出的备份其工作记录都没有该键——这正是修复前写后校验把
+  // 所以未发生导入冲突的正常记录不会写入该键——这正是修复前写后校验把
   // “键存在但值为 undefined”与“键不存在”误判为内容不同、导致含工作记录的
   // 导入全部自动回滚的回归种子。
   const worklog = {
@@ -3201,12 +3206,29 @@ test("backup with a worklog passes write verification and merges the record (TES
     progressPercent: 100,
     createdAt: 1786472141892,
     updatedAt: 1786472246085,
-    path: "worklogs/task-1/2026-08-12.md",
+    chainId: "task-1::2026-08-12",
+    parentId: null,
+    fixed: true,
+    autoFixedAt: 1786472246085,
+    deletedAt: null,
+    attachmentRefs: {},
   };
-  manifest.workLogs = [worklog];
+  const worklogPath = `worklogs/${encodeURIComponent(worklog.taskId)}/${encodeURIComponent(worklog.id)}.md`;
+  const contentMarkdown = "K+K 相位测量回归验证";
+  const { createHash } = await import("node:crypto");
+  // v7 验证完整记录（正文及版本字段）；ZIP 路径不属于记录内容。
+  const revisionPayload = Object.fromEntries(Object.entries({ ...worklog, contentMarkdown }).sort(([a], [b]) => a.localeCompare(b)));
+  manifest.entityRevisions[`worklog:${worklog.id}`] = {
+    revisionId: "fixture-worklog-v08-013",
+    parentRevisionId: null,
+    createdAt: worklog.createdAt,
+    updatedAt: worklog.updatedAt,
+    contentHash: createHash("sha256").update(JSON.stringify(revisionPayload)).digest("hex"),
+  };
+  manifest.workLogs = [{ ...worklog, path: worklogPath }];
   manifest.contentSummary.workLogs = 1;
   archive.file("manifest.json", JSON.stringify(manifest, null, 2));
-  archive.file(worklog.path, "K+K 相位测量回归验证");
+  archive.file(worklogPath, contentMarkdown);
   const backup = await archive.generateAsync({ type: "nodebuffer" });
 
   await page.locator("#importFile").setInputFiles({ name: "含工作记录备份.zip", mimeType: "application/zip", buffer: backup });

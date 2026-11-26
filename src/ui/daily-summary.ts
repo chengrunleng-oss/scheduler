@@ -87,9 +87,9 @@ export function createDailySummaryController(
         className: "daily-summary-meta",
         text: `${getFolderPath(state.folders, task.folderId)} · ${STATUS_LABELS[task.status]}`,
       }));
-      const renderer = createMarkdownRenderer(backend, task.id);
-      renderers.push(renderer);
       for (const record of records) {
+        const renderer = createMarkdownRenderer(backend, task.id, record);
+        renderers.push(renderer);
         if (record.conflictOrigin || record.progressPercent !== null) {
           entry.append(createElement("p", {
             className: "daily-summary-meta",

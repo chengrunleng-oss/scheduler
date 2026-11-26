@@ -12,27 +12,62 @@ export interface PdfExportOptions {
   bodyHtml: string;
   /** 仅测试注入用；默认调用 iframe 的 window.print()。 */
   printImpl?: (frame: HTMLIFrameElement) => void;
+  /** 打印窗口关闭或导出失败后，释放正文引用的资源。 */
+  onCleanup?: () => void;
 }
 
 export function exportHtmlAsPdf(options: PdfExportOptions): void {
-  const frame = document.createElement("iframe");
-  frame.className = "pdf-export-frame";
-  frame.setAttribute("aria-hidden", "true");
-  frame.style.cssText = "position:fixed;left:-10000px;top:0;width:900px;height:1200px;border:0;visibility:hidden;";
-  frame.srcdoc = buildPrintDocument(options);
-  document.body.append(frame);
-  frame.addEventListener("load", () => { void printWhenReady(frame, options); }, { once: true });
+  let frame: HTMLIFrameElement | null = null;
+  let cleanupTimer: number | undefined;
+  let cleaned = false;
+  const cleanup = (): void => {
+    if (cleaned) return;
+    cleaned = true;
+    window.clearTimeout(cleanupTimer);
+    frame?.removeEventListener("load", onLoad);
+    frame?.removeEventListener("error", cleanup);
+    frame?.contentWindow?.removeEventListener("afterprint", cleanup);
+    frame?.remove();
+    options.onCleanup?.();
+  };
+  const onLoad = (): void => {
+    if (frame) void printWhenReady(frame, options, cleanup, () => cleaned);
+  };
+  try {
+    frame = document.createElement("iframe");
+    frame.className = "pdf-export-frame";
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;left:-10000px;top:0;width:900px;height:1200px;border:0;visibility:hidden;";
+    frame.addEventListener("load", onLoad, { once: true });
+    frame.addEventListener("error", cleanup, { once: true });
+    // 从创建时开始兜底，覆盖文档或图片始终未完成加载的情况。
+    cleanupTimer = window.setTimeout(cleanup, 60_000);
+    frame.srcdoc = buildPrintDocument(options);
+    document.body.append(frame);
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
 }
 
-async function printWhenReady(frame: HTMLIFrameElement, options: PdfExportOptions): Promise<void> {
-  const doc = frame.contentDocument;
-  if (!doc) { frame.remove(); return; }
-  await waitForImages(doc);
-  const print = options.printImpl ?? ((target) => target.contentWindow?.print());
-  print(frame);
-  // 打印对话框关闭后清理；个别环境不触发 afterprint 时用兜底定时器。
-  frame.contentWindow?.addEventListener("afterprint", () => frame.remove(), { once: true });
-  window.setTimeout(() => { if (frame.isConnected) frame.remove(); }, 60_000);
+async function printWhenReady(
+  frame: HTMLIFrameElement,
+  options: PdfExportOptions,
+  cleanup: () => void,
+  isCleaned: () => boolean,
+): Promise<void> {
+  try {
+    const doc = frame.contentDocument;
+    if (!doc) { cleanup(); return; }
+    await waitForImages(doc);
+    if (isCleaned()) return;
+    const print = options.printImpl ?? ((target) => target.contentWindow?.print());
+    // print() 可能同步打开并关闭对话框，因此先注册清理事件。
+    frame.contentWindow?.addEventListener("afterprint", cleanup, { once: true });
+    print(frame);
+  } catch {
+    cleanup();
+  }
 }
 
 function buildPrintDocument(options: PdfExportOptions): string {

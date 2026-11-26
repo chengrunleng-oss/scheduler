@@ -109,6 +109,14 @@ export class LegacyBrowserImportReader implements WorkspaceBackend {
     await transactionDone(transaction);
   }
 
+  async setWorkLogFixed(_id: string, _fixed: boolean): Promise<WorkLog> {
+    throw new Error("旧浏览器数据仅供迁移，请在本地工作区中管理记录版本。");
+  }
+
+  async purgeWorkLog(_id: string): Promise<void> {
+    throw new Error("旧浏览器数据仅供迁移，请在本地工作区中管理记录版本。");
+  }
+
   // TEST-V08-024：旧浏览器数据迁移源的记录改期，供界面统一调用。
   async changeWorkLogDate(id: string, workDate: string, now = Date.now()): Promise<WorkLog> {
     this.assertAvailable();

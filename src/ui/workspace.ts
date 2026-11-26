@@ -21,12 +21,14 @@ import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { icon } from "./icons.js";
 import { createMarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor.js";
-import { attachmentImageMarkdown, attachmentLinkMarkdown, createMarkdownRenderer, renderPlainMarkdown, type MarkdownRenderer } from "./markdown-render.js";
+import { attachmentImageMarkdown, attachmentLinkMarkdown, createMarkdownRenderer, type MarkdownRenderer } from "./markdown-render.js";
 import { countAttachmentReferences, replaceAttachmentReferenceText } from "./attachment-references.js";
 import { isLightboxOpen } from "./lightbox.js";
 import { ZOOM_DOC_WIDTH_DEFAULT, clampZoomDocWidth, zoomDocWidthFromPointer } from "../workspace-size.js";
 import { exportHtmlAsPdf } from "./pdf-export.js";
 import type { Elements } from "./selectors.js";
+import { hasWorkLogChildren, isWorkLogFixed } from "../worklog-versions.js";
+import { openWorkLogComparison } from "./worklog-compare.js";
 
 export interface WorkspaceController {
   activateTask(taskId: string | null, tab: WorkspaceTab): Promise<void>;
@@ -52,10 +54,17 @@ export function createWorkspaceController(
   let activeWorkDate = toISODate();
   let activeWorkLogId: string | null = null;
   let activeWorkLogConflictOrigin: WorkLog["conflictOrigin"];
+  let worklogRecords: WorkLog[] = [];
+  let showWorklogTrash = false;
+  let worklogHistoryGeneration = 0;
   let worklogEditor: MarkdownEditorHandle | null = null;
   let worklogDirty = false;
   let worklogEditVersion = 0;
   let worklogSaveLoop: Promise<boolean> | null = null;
+  let creatingWorklog = false;
+  let worklogFixedBusy = false;
+  let worklogNavigationRequest = 0;
+  let worklogNavigationPending = false;
   let savedWorklogMarkdown = "";
   let worklogTimer = 0;
   let attachmentPreviewUrl = "";
@@ -167,11 +176,17 @@ export function createWorkspaceController(
         });
         changed = true;
         if (activeTaskId !== taskId || worklogEditor !== editor) return false;
+        const continued = Boolean(activeWorkLogId && activeWorkLogId !== saved.id);
         activeWorkLogId = saved.id;
+        activeWorkDate = saved.workDate;
+        els.worklogDate.value = saved.workDate;
         activeWorkLogConflictOrigin = saved.conflictOrigin;
+        markdownRenderer?.release();
+        markdownRenderer = createMarkdownRenderer(backend, taskId, saved);
         savedWorklogMarkdown = markdown;
         worklogDirty = worklogEditVersion !== version || editor.getMarkdown() !== markdown;
         setSaveStatus(worklogDirty ? "dirty" : "saved");
+        if (continued) dialogs.toast("已保存为今天的新版本，原记录保留。");
       } catch (error) {
         if (error instanceof WorkspaceConflictError) {
           const latest = worklogEditor?.getMarkdown() ?? markdown;
@@ -188,6 +203,8 @@ export function createWorkspaceController(
   }
 
   async function destroyEditors(): Promise<void> {
+    worklogNavigationRequest += 1;
+    worklogNavigationPending = false;
     editorGeneration += 1;
     markdownRenderer?.release();
     markdownRenderer = null;
@@ -199,23 +216,23 @@ export function createWorkspaceController(
     const task = currentTask();
     if (!task || activeTab !== "worklog" || worklogEditor) return;
     const generation = ++editorGeneration;
-    const readOnly = task.status !== "active" || !backend.available;
     const log = backend.available ? await backend.getWorkLog(task.id, activeWorkDate, activeWorkLogId ?? undefined) : null;
-    if (generation !== editorGeneration) return;
+    const readOnly = task.status !== "active" || !backend.available || Boolean(log?.deletedAt);
+    if (generation !== editorGeneration || task.id !== activeTaskId || activeTab !== "worklog") return;
     els.worklogProgress.value = log?.progressPercent === null || log?.progressPercent === undefined ? "" : String(log.progressPercent);
     worklogDirty = false;
     savedWorklogMarkdown = log?.contentMarkdown ?? "";
     activeWorkLogId = log?.id ?? null;
     activeWorkLogConflictOrigin = log?.conflictOrigin;
     markdownRenderer?.release();
-    markdownRenderer = createMarkdownRenderer(backend, task.id);
+    markdownRenderer = createMarkdownRenderer(backend, task.id, log);
     const render = (markdown: string) => markdownRenderer!.render(markdown);
     const uploadFiles = readOnly ? undefined : uploadEditorFiles;
     worklogEditor = await createMarkdownEditor({
       host: els.worklogEditor,
       value: log?.contentMarkdown ?? "",
       placeholder: "记录今天的进展、结论与下一步",
-      readonly: readOnly,
+      readonly: readOnly || creatingWorklog || worklogFixedBusy || worklogNavigationPending,
       onChange: () => scheduleSave(),
       onSave: () => { void saveWorklog(); },
       render,
@@ -237,60 +254,126 @@ export function createWorkspaceController(
       dialogs.toast("工作记录不能选择未来日期。");
       return;
     }
-    if (!(await saveWorklog())) { els.worklogDate.value = activeWorkDate; return; }
-    if (!forceReload && date === activeWorkDate && (recordId ?? activeWorkLogId) === activeWorkLogId && worklogEditor) {
+    const request = ++worklogNavigationRequest;
+    const taskId = activeTaskId;
+    editorGeneration += 1;
+    worklogNavigationPending = true;
+    updateVersionControls();
+    const isCurrent = (): boolean => request === worklogNavigationRequest && taskId === activeTaskId && activeTab === "worklog";
+    try {
+      if (!(await saveWorklog())) { if (isCurrent()) els.worklogDate.value = activeWorkDate; return; }
+      if (!isCurrent()) return;
+      if (!forceReload && date === activeWorkDate && (recordId ?? activeWorkLogId) === activeWorkLogId && worklogEditor) {
+        await renderWorklogHistory();
+        if (isCurrent()) worklogEditor?.focus();
+        return;
+      }
+      const task = currentTask();
+      if (!task) return;
+      const log = backend.available ? await backend.getWorkLog(task.id, date, recordId) : null;
+      if (!isCurrent()) return;
+      // Keep the saved editor available until the selected record has finished loading.
+      const previousEditor = worklogEditor;
+      worklogEditor = null;
+      await previousEditor?.destroy();
+      if (!isCurrent()) return;
+      activeWorkDate = log?.workDate ?? date;
+      activeWorkLogId = log?.id ?? null;
+      els.worklogDate.value = activeWorkDate;
+      els.worklogProgress.value = log?.progressPercent === null || log?.progressPercent === undefined ? "" : String(log.progressPercent);
+      worklogDirty = false;
+      savedWorklogMarkdown = log?.contentMarkdown ?? "";
+      activeWorkLogConflictOrigin = log?.conflictOrigin;
+      const readOnly = task.status !== "active" || !backend.available || Boolean(log?.deletedAt);
+      markdownRenderer?.release();
+      markdownRenderer = createMarkdownRenderer(backend, task.id, log);
+      worklogEditor = await createMarkdownEditor({
+        host: els.worklogEditor,
+        value: log?.contentMarkdown ?? "",
+        placeholder: "记录当天的进展、结论与下一步",
+        readonly: true,
+        onChange: () => scheduleSave(),
+        onSave: () => { void saveWorklog(); },
+        render: (markdown) => markdownRenderer?.render(markdown) ?? Promise.resolve(markdown),
+        uploadFiles: readOnly ? undefined : uploadEditorFiles,
+        // TEST-V10-034：两块窗格命名「记录源码 / 编译稿」；放大按钮留在「当前记录」标题头里。
+        sourceLabel: "记录源码",
+        previewLabel: "编译稿",
+        toolbarExtras: [],
+        splitRatio: store.getState().preferences.markdownSplitRatio,
+        onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
+      });
+      if (!isCurrent()) return;
+      setSaveStatus(backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
       await renderWorklogHistory();
-      worklogEditor.focus();
-      return;
+    } catch (error) {
+      if (isCurrent()) {
+        els.worklogDate.value = activeWorkDate;
+        dialogs.toast(attachmentErrorMessage(error, "读取工作记录失败，当前内容已保留。"));
+      }
+    } finally {
+      if (request === worklogNavigationRequest) {
+        worklogNavigationPending = false;
+        updateVersionControls();
+      }
     }
-    activeWorkDate = date;
-    activeWorkLogId = recordId ?? null;
-    els.worklogDate.value = date;
-    await worklogEditor?.destroy();
-    worklogEditor = null;
-    const task = currentTask();
-    if (!task || activeTab !== "worklog") return;
-    const log = backend.available ? await backend.getWorkLog(task.id, date, recordId) : null;
-    els.worklogProgress.value = log?.progressPercent === null || log?.progressPercent === undefined ? "" : String(log.progressPercent);
-    worklogDirty = false;
-    savedWorklogMarkdown = log?.contentMarkdown ?? "";
-    activeWorkLogId = log?.id ?? null;
-    activeWorkLogConflictOrigin = log?.conflictOrigin;
-    const readOnly = task.status !== "active" || !backend.available;
-    worklogEditor = await createMarkdownEditor({
-      host: els.worklogEditor,
-      value: log?.contentMarkdown ?? "",
-      placeholder: "记录当天的进展、结论与下一步",
-      readonly: readOnly,
-      onChange: () => scheduleSave(),
-      onSave: () => { void saveWorklog(); },
-      render: (markdown) => markdownRenderer?.render(markdown) ?? Promise.resolve(markdown),
-      uploadFiles: readOnly ? undefined : uploadEditorFiles,
-      // TEST-V10-034：两块窗格命名「记录源码 / 编译稿」；放大按钮留在「当前记录」标题头里。
-      sourceLabel: "记录源码",
-      previewLabel: "编译稿",
-      toolbarExtras: [],
-      splitRatio: store.getState().preferences.markdownSplitRatio,
-      onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
-    });
-    setSaveStatus(backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
-    await renderWorklogHistory();
   }
 
   // TEST-V10-034：记录列只做选择，行不再就地展开（原展开集合 / 全部展开逻辑随之删除）。
   async function renderWorklogHistory(): Promise<void> {
     updateRecordHeading();
+    const generation = ++worklogHistoryGeneration;
+    const taskId = activeTaskId;
     els.worklogHistory.replaceChildren();
     if (!activeTaskId || !backend.available) {
       els.worklogHistory.append(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无记录" }));
       return;
     }
-    const records = await backend.listWorkLogs(activeTaskId);
+    const allRecords = await backend.listWorkLogs(activeTaskId, true);
+    if (generation !== worklogHistoryGeneration || taskId !== activeTaskId) return;
+    worklogRecords = allRecords;
+    const records = allRecords.filter((record) => Boolean(record.deletedAt) === showWorklogTrash);
+    const trashCount = allRecords.filter((record) => record.deletedAt).length;
+    els.worklogTrashToggle.textContent = showWorklogTrash ? "返回记录" : `回收站${trashCount ? ` (${trashCount})` : ""}`;
+    els.worklogTrashToggle.setAttribute("aria-pressed", String(showWorklogTrash));
+    updateVersionControls();
     if (!records.length) {
-      els.worklogHistory.append(createElement("p", { className: "workspace-empty", text: "暂无记录" }));
+      els.worklogHistory.append(createElement("p", { className: "workspace-empty", text: showWorklogTrash ? "回收站为空" : "暂无记录" }));
       return;
     }
     for (const record of records) els.worklogHistory.append(createHistoryItem(record));
+  }
+
+  function updateVersionControls(): void {
+    const record = worklogRecords.find((entry) => entry.id === activeWorkLogId);
+    const readOnly = currentTask()?.status !== "active" || !backend.available || creatingWorklog || worklogFixedBusy || worklogNavigationPending;
+    els.newWorklog.disabled = readOnly;
+    els.worklogToggleFixed.hidden = !record || Boolean(record.deletedAt);
+    els.worklogCompare.hidden = !record || worklogRecords.length < 2;
+    els.worklogVersionInfo.replaceChildren();
+    els.worklogProgress.disabled = readOnly || Boolean(record?.deletedAt);
+    worklogEditor?.setReadonly(readOnly || Boolean(record?.deletedAt));
+    if (!record) {
+      els.worklogVersionInfo.textContent = "新建记录会开始一条独立记录链。";
+      return;
+    }
+    const fixed = isWorkLogFixed(record, worklogRecords);
+    const hasChildren = hasWorkLogChildren(record.id, worklogRecords);
+    const state = record.deletedAt ? "回收站 · 只读" : fixed ? "已固定 · 修改将保存为今天的新版本" : "未固定 · 可直接修改";
+    els.worklogVersionInfo.append(createElement("span", { className: "record-version-state", text: state }));
+    els.worklogToggleFixed.textContent = fixed ? "解固定" : "固定";
+    els.worklogToggleFixed.disabled = readOnly || hasChildren;
+    els.worklogToggleFixed.title = hasChildren ? "存在后续记录（含回收站），不能解固定" : fixed ? "允许直接修改这份记录" : "固定当前内容，后续修改另存为新版本";
+    if (record.parentId) {
+      const parent = worklogRecords.find((entry) => entry.id === record.parentId);
+      const source = createElement("button", { className: "button text-button record-source", text: parent ? `来源：${formatListDate(parent.workDate)}${parent.deletedAt ? "（回收站）" : ""}` : "来源记录不可用" });
+      source.type = "button";
+      source.disabled = !parent;
+      source.addEventListener("click", () => { if (parent) { showWorklogTrash = Boolean(parent.deletedAt); void changeWorkDate(parent.workDate, false, parent.id); } });
+      els.worklogVersionInfo.append(source);
+    } else {
+      els.worklogVersionInfo.append(createElement("span", { className: "record-chain-root", text: "独立记录链起点" }));
+    }
   }
 
   // TEST-V10-034：右侧记录头显示当前选中的日期（今天标注「今天」）。
@@ -314,7 +397,7 @@ export function createWorkspaceController(
   function createHistoryItem(record: WorkLog): HTMLElement {
     const item = createElement("article", { className: "worklog-history-item" });
     item.dataset.worklogId = record.id;
-    const active = record.id === activeWorkLogId || (record.workDate === activeWorkDate && !activeWorkLogId);
+    const active = record.id === activeWorkLogId;
     item.classList.toggle("active", active);
     const header = createElement("div", { className: "worklog-history-head" });
     const dateButton = createElement("button", { className: "history-date" });
@@ -331,6 +414,11 @@ export function createWorkspaceController(
     const summary = recordSummary(record.contentMarkdown);
     const summaryLine = createElement("span", { className: `history-summary${summary.empty ? " is-empty" : ""}`, text: summary.text, title: formatDateTime(record.updatedAt) });
     header.append(summaryLine);
+    const fixed = isWorkLogFixed(record, worklogRecords);
+    const hasChildren = hasWorkLogChildren(record.id, worklogRecords);
+    const version = createElement("span", { className: "history-version", text: `${fixed ? "已固定" : "未固定"} · ${record.parentId ? "延续记录" : "独立记录"}` });
+    version.title = `创建于 ${formatDateTime(record.createdAt)}${hasChildren ? "；存在后续记录（含回收站）" : ""}`;
+    header.append(version);
     const actions = createElement("span", { className: "history-actions" });
     const move = createElement("button", { className: "icon-button", title: "修改记录日期" });
     move.type = "button";
@@ -350,7 +438,25 @@ export function createWorkspaceController(
     remove.dataset.worklogId = record.id;
     remove.setAttribute("aria-label", `删除 ${formatDate(record.workDate)} 的记录`);
     remove.append(icon("Trash2", 16));
-    actions.append(move, exportPdf, remove);
+    const readOnly = currentTask()?.status !== "active" || !backend.available;
+    move.disabled = readOnly || fixed;
+    if (fixed) move.title = "固定记录不能修改日期";
+    remove.disabled = readOnly || fixed;
+    if (fixed) remove.title = hasChildren ? "存在后续记录（含回收站），不能删除" : "固定记录不能删除，请先解固定";
+    if (record.deletedAt) {
+      const restore = createElement("button", { className: "button text-button", text: "恢复" });
+      restore.type = "button";
+      restore.dataset.worklogAction = "restore";
+      restore.disabled = readOnly;
+      const purge = createElement("button", { className: "button text-button danger", text: "彻底删除" });
+      purge.type = "button";
+      purge.dataset.worklogAction = "purge";
+      purge.disabled = readOnly || hasChildren;
+      purge.title = hasChildren ? "存在后续记录，不能彻底删除" : "永久清除后无法恢复";
+      actions.append(restore, purge);
+    } else {
+      actions.append(move, exportPdf, remove);
+    }
     header.append(actions);
     item.append(header);
     return item;
@@ -374,41 +480,106 @@ export function createWorkspaceController(
   }
 
   async function deleteWorklog(record: WorkLog): Promise<void> {
-    if (!(await dialogs.confirm("删除工作记录", `确认删除 ${formatDate(record.workDate)} 的工作记录吗？删除后 8 秒内可以撤销。`))) return;
+    if (isWorkLogFixed(record, worklogRecords)) { dialogs.toast("固定记录不能删除，请先解固定。存在后续记录时不能解固定。"); return; }
+    if (!(await dialogs.confirm("删除工作记录", `将 ${formatDate(record.workDate)} 的工作记录移入回收站？在彻底清除前，来源记录仍保留对子节点的引用。`))) return;
     window.clearTimeout(worklogTimer);
     worklogDirty = false;
     const wasActive = record.id === activeWorkLogId;
     await backend.deleteWorkLog(record.id);
     offerWorklogUndo(record, wasActive);
-    if (wasActive) await changeWorkDate(activeWorkDate, true);
+    if (wasActive) { activeWorkLogId = null; await changeWorkDate(activeWorkDate, true); }
     else await renderWorklogHistory();
     onActivityChanged?.();
   }
 
   async function openOrCreateTodayWorklog(): Promise<void> {
     const task = currentTask();
-    if (!task || task.status !== "active" || !backend.available || !(await saveWorklog())) return;
-    const today = toISODate();
-    const existing = await backend.getWorkLog(task.id, today);
-    const record = existing ?? await backend.saveWorkLog({ taskId: task.id, workDate: today, contentMarkdown: "", progressPercent: null });
-    if (today === activeWorkDate) {
+    if (!task || task.status !== "active" || !backend.available || creatingWorklog || worklogFixedBusy) return;
+    creatingWorklog = true;
+    updateVersionControls();
+    try {
+      if (!(await saveWorklog())) return;
+      const today = toISODate();
+      const record = await backend.saveWorkLog({ taskId: task.id, workDate: today, contentMarkdown: "", progressPercent: null });
+      if (activeTaskId !== task.id) return;
+      showWorklogTrash = false;
       await changeWorkDate(today, true, record.id);
-    } else await changeWorkDate(today, false, record.id);
+    } catch (error) {
+      dialogs.toast(error instanceof Error ? error.message : "新建记录失败，请重试。");
+    } finally {
+      creatingWorklog = false;
+      updateVersionControls();
+    }
     worklogEditor?.focus();
   }
 
   async function importIntoWorklog(file: File): Promise<void> {
     const task = currentTask();
     if (!task || task.status !== "active" || !backend.available) return;
-    if (activeTab === "worklog") await mountEditors();
-    const existing = await backend.getWorkLog(task.id, activeWorkDate, activeWorkLogId ?? undefined);
-    const current = worklogEditor?.getMarkdown() ?? existing?.contentMarkdown ?? "";
-    const text = await file.text();
-    if (worklogEditor) { await worklogEditor.destroy(); worklogEditor = null; }
-    await backend.saveWorkLog({ id: activeWorkLogId ?? undefined, taskId: task.id, workDate: activeWorkDate, contentMarkdown: appendMarkdown(current, text), progressPercent: els.worklogProgress.value === "" ? null : Number(els.worklogProgress.value), conflictOrigin: activeWorkLogConflictOrigin });
-    worklogDirty = false;
-    onActivityChanged?.();
-    if (activeTab === "worklog") await changeWorkDate(activeWorkDate);
+    const request = worklogNavigationRequest;
+    try {
+      // Read the file before taking the current draft, so edits made during file I/O are included.
+      const text = await file.text();
+      if (activeTaskId !== task.id || request !== worklogNavigationRequest) {
+        dialogs.toast("当前记录已切换，导入已取消。");
+        return;
+      }
+      await appendToCurrentWorklog(task.id, text);
+    } catch (error) {
+      dialogs.toast(attachmentErrorMessage(error, "导入工作记录失败，当前内容已保留。"));
+    }
+  }
+
+  async function appendToCurrentWorklog(taskId: string, addition: string): Promise<boolean> {
+    const task = currentTask();
+    if (!task || task.id !== taskId || task.status !== "active" || !backend.available || creatingWorklog || worklogFixedBusy || worklogNavigationPending) return false;
+    creatingWorklog = true;
+    updateVersionControls();
+    try {
+      if (!(await saveWorklog()) || activeTaskId !== taskId) return false;
+      const recordId = activeWorkLogId;
+      const workDate = activeWorkDate;
+      const request = worklogNavigationRequest;
+      const editor = worklogEditor;
+      const existing = editor ? null : await backend.getWorkLog(taskId, workDate, recordId ?? undefined);
+      const isCurrent = (): boolean => activeTaskId === taskId && activeWorkDate === workDate
+        && worklogNavigationRequest === request
+        && (activeWorkLogId === recordId || (recordId === null && activeWorkLogId === existing?.id));
+      if (!isCurrent()) return false;
+      const current = editor?.getMarkdown() ?? existing?.contentMarkdown ?? "";
+      const progress = editor ? (els.worklogProgress.value === "" ? null : Number(els.worklogProgress.value)) : existing?.progressPercent ?? null;
+      const saved = await backend.saveWorkLog({
+        id: recordId ?? existing?.id,
+        taskId,
+        workDate,
+        contentMarkdown: appendMarkdown(current, addition),
+        progressPercent: progress,
+        conflictOrigin: existing?.conflictOrigin ?? activeWorkLogConflictOrigin,
+      });
+      // The existing editor is retained on failure. Only the successful result may replace it.
+      if (isCurrent()) {
+        const previousEditor = worklogEditor;
+        worklogEditor = null;
+        await previousEditor?.destroy();
+        if (!isCurrent()) { onActivityChanged?.(); return true; }
+        markdownRenderer?.release();
+        markdownRenderer = null;
+        activeWorkLogId = saved.id;
+        activeWorkDate = saved.workDate;
+        els.worklogDate.value = saved.workDate;
+        worklogDirty = false;
+        if (activeTab === "worklog") await changeWorkDate(saved.workDate, true, saved.id);
+        else await renderWorklogHistory();
+      } else if (activeTaskId === taskId) await renderWorklogHistory();
+      onActivityChanged?.();
+      return true;
+    } catch (error) {
+      dialogs.toast(attachmentErrorMessage(error, "保存工作记录失败，当前编辑内容已保留。"));
+      return false;
+    } finally {
+      creatingWorklog = false;
+      updateVersionControls();
+    }
   }
 
   // TEST-V10-020：附件库读取（items + 目录清单 + 空间），带短 TTL 缓存；后端不支持目录清单时从 meta.folder 推导。
@@ -667,18 +838,11 @@ export function createWorkspaceController(
   async function insertImage(id: string): Promise<void> {
     const task = currentTask();
     if (!task || task.status !== "active" || !backend.available) return;
+    const request = worklogNavigationRequest;
     const meta = (await backend.listAttachments(task.id)).find((item) => item.id === id);
-    if (!meta) return;
+    if (!meta || activeTaskId !== task.id || request !== worklogNavigationRequest) return;
     // TEST-V10-033：长期描述区块下线后，附件面板的「插入图片引用」写入当前记录（与编辑器内拖入同一个落点）。
-    if (activeTab === "worklog") await mountEditors();
-    const existing = await backend.getWorkLog(task.id, activeWorkDate, activeWorkLogId ?? undefined);
-    const current = worklogEditor?.getMarkdown() ?? existing?.contentMarkdown ?? "";
-    if (worklogEditor) { await worklogEditor.destroy(); worklogEditor = null; }
-    await backend.saveWorkLog({ id: activeWorkLogId ?? undefined, taskId: task.id, workDate: activeWorkDate, contentMarkdown: appendMarkdown(current, `![${meta.name}](attachment:${meta.id})`), progressPercent: els.worklogProgress.value === "" ? null : Number(els.worklogProgress.value), conflictOrigin: activeWorkLogConflictOrigin });
-    worklogDirty = false;
-    onActivityChanged?.();
-    if (activeTab === "worklog") await changeWorkDate(activeWorkDate);
-    dialogs.toast("图片引用已插入当前记录。");
+    if (await appendToCurrentWorklog(task.id, `![${meta.name}](attachment:${meta.id})`)) dialogs.toast("图片引用已插入当前记录。");
   }
 
   // 编辑器内拖入/粘贴的文件自动入库为附件，并返回插入光标处的 Markdown 引用片段。
@@ -801,7 +965,8 @@ export function createWorkspaceController(
       store.dispatch({ type: "set-task-description", id: task.id, descriptionMarkdown: description.text });
       await persistState();
     }
-    for (const record of await backend.listWorkLogs(task.id)) {
+    const records = await backend.listWorkLogs(task.id, true);
+    for (const record of records.filter((entry) => !entry.deletedAt && !isWorkLogFixed(entry, records))) {
       const replaced = await replaceEmbeddedImages(task.id, record.contentMarkdown);
       migrated += replaced.migrated;
       skipped += replaced.skipped;
@@ -1030,6 +1195,7 @@ export function createWorkspaceController(
   // TEST-V08-024：修改工作记录日期。
   let moveDateRecordId: string | null = null;
   async function moveWorklogDate(record: WorkLog): Promise<void> {
+    if (isWorkLogFixed(record, worklogRecords)) { dialogs.toast("固定记录不能修改日期，请先解固定。"); return; }
     moveDateRecordId = record.id;
     els.worklogDatePrompt.textContent = `将“${formatDate(record.workDate)}${record.conflictOrigin === "imported" ? " · 导入冲突副本" : ""}”的记录移动到：`;
     els.worklogNewDate.max = toISODate();
@@ -1067,6 +1233,46 @@ export function createWorkspaceController(
   els.worklogProgress.addEventListener("input", () => scheduleSave());
   els.worklogRetry.addEventListener("click", () => { void saveWorklog(); });
   els.newWorklog.addEventListener("click", () => { void openOrCreateTodayWorklog(); });
+  els.worklogTrashToggle.addEventListener("click", async () => {
+    if (!(await saveWorklog())) return;
+    showWorklogTrash = !showWorklogTrash;
+    await renderWorklogHistory();
+  });
+  els.worklogToggleFixed.addEventListener("click", async () => {
+    if (!activeTaskId || worklogFixedBusy) return;
+    const taskId = activeTaskId;
+    const request = worklogNavigationRequest;
+    worklogFixedBusy = true;
+    updateVersionControls();
+    try {
+      if (!(await saveWorklog()) || activeTaskId !== taskId || request !== worklogNavigationRequest || !activeWorkLogId) return;
+      const recordId = activeWorkLogId;
+      const isCurrent = (): boolean => activeTaskId === taskId && activeWorkLogId === recordId && request === worklogNavigationRequest;
+      const records = await backend.listWorkLogs(taskId, true);
+      if (!isCurrent()) return;
+      const record = records.find((entry) => entry.id === recordId);
+      if (!record || record.deletedAt) return;
+      const fixed = isWorkLogFixed(record, records);
+      if (fixed && !(await dialogs.confirm("解固定记录", "解固定后可以直接修改或删除这份历史记录。后续记录仍引用它时不能解固定。"))) return;
+      if (!isCurrent()) return;
+      const saved = await backend.setWorkLogFixed(record.id, !fixed);
+      if (!isCurrent()) return;
+      markdownRenderer?.release();
+      markdownRenderer = createMarkdownRenderer(backend, record.taskId, saved);
+      await renderWorklogHistory();
+    } catch (error) { dialogs.toast(attachmentErrorMessage(error, "切换固定状态失败。")); }
+    finally {
+      worklogFixedBusy = false;
+      updateVersionControls();
+    }
+  });
+  els.worklogCompare.addEventListener("click", async () => {
+    if (!activeTaskId || !activeWorkLogId) return;
+    try {
+      const records = await backend.listWorkLogs(activeTaskId, true);
+      await openWorkLogComparison(backend, records, activeWorkLogId, currentTask()?.title ?? "工作记录");
+    } catch (error) { dialogs.toast(attachmentErrorMessage(error, "打开记录比较失败。")); }
+  });
 
   // TEST-V08-027：导出 Markdown 文档为 PDF（浏览器原生打印，attachment 图片经渲染层解析为 blob URL 后正常显示）。
   function exportSubtitle(record: WorkLog): string {
@@ -1081,8 +1287,20 @@ export function createWorkspaceController(
     if (flush && !(await saveWorklog())) { dialogs.toast("每日记录保存失败，导出已取消。"); return; }
     const target = record ?? await backend.getWorkLog(task.id, activeWorkDate, activeWorkLogId ?? undefined);
     if (!target) { dialogs.toast("当前日期还没有工作记录。"); return; }
-    const html = await (markdownRenderer?.render(target.contentMarkdown) ?? Promise.resolve(renderPlainMarkdown(target.contentMarkdown)));
-    exportHtmlAsPdf({ title: `${task.title} ${formatDate(target.workDate)} 工作记录`, subtitle: exportSubtitle(target), bodyHtml: html });
+    const renderer = createMarkdownRenderer(backend, task.id, target);
+    let released = false;
+    const release = (): void => {
+      if (released) return;
+      released = true;
+      renderer.release();
+    };
+    try {
+      const html = await renderer.render(target.contentMarkdown);
+      exportHtmlAsPdf({ title: `${task.title} ${formatDate(target.workDate)} 工作记录`, subtitle: exportSubtitle(target), bodyHtml: html, onCleanup: release });
+    } catch (error) {
+      release();
+      throw error;
+    }
   }
   els.exportWorklogPdf.addEventListener("click", () => { void exportWorklogAsPdf(null, true); });
 
@@ -1090,33 +1308,43 @@ export function createWorkspaceController(
     const record = deletedWorklog;
     if (!record) return;
     const wasActive = deletedWorklogWasActive;
-    window.clearTimeout(worklogTimer);
-    worklogDirty = false;
-    await backend.restoreWorkLog(record);
-    hideWorklogUndo();
-    if (wasActive && record.taskId === activeTaskId && record.workDate === activeWorkDate) await changeWorkDate(activeWorkDate, true, record.id);
-    else await renderWorklogHistory();
-    onActivityChanged?.();
-    dialogs.toast("工作记录已恢复。");
+    if (!(await saveWorklog())) return;
+    try {
+      await backend.restoreWorkLog(record);
+      hideWorklogUndo();
+      if (wasActive && record.taskId === activeTaskId && record.workDate === activeWorkDate) await changeWorkDate(activeWorkDate, true, record.id);
+      else await renderWorklogHistory();
+      onActivityChanged?.();
+      dialogs.toast("工作记录已恢复。");
+    } catch (error) { dialogs.toast(attachmentErrorMessage(error, "恢复工作记录失败，当前内容已保留。")); }
   });
   els.worklogHistory.addEventListener("click", async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-worklog-action]");
     const item = button?.closest<HTMLElement>(".worklog-history-item");
     if (!button || !item || !activeTaskId) return;
-    // TEST-V10-034：点击记录行 = 选中它（源码与编译稿随之切换），不再就地展开渲染。
-    if (button.dataset.worklogAction === "open" && button.dataset.workDate) await changeWorkDate(button.dataset.workDate, false, button.dataset.worklogId);
-    if (button.dataset.worklogAction === "move-date") {
-      const record = (await backend.listWorkLogs(activeTaskId)).find((entry) => entry.id === item.dataset.worklogId);
-      if (record) await moveWorklogDate(record);
-    }
-    if (button.dataset.worklogAction === "export-pdf") {
-      const record = (await backend.listWorkLogs(activeTaskId)).find((entry) => entry.id === item.dataset.worklogId);
-      if (record) await exportWorklogAsPdf(record);
-    }
-    if (button.dataset.worklogAction === "delete") {
-      const record = (await backend.listWorkLogs(activeTaskId)).find((entry) => entry.id === item.dataset.worklogId);
-      if (record) await deleteWorklog(record);
-    }
+    try {
+      const action = button.dataset.worklogAction;
+      if (action === "open" && button.dataset.workDate) { await changeWorkDate(button.dataset.workDate, false, button.dataset.worklogId); return; }
+      if (action !== "export-pdf" && !(await saveWorklog())) return;
+      const record = (await backend.listWorkLogs(activeTaskId, true)).find((entry) => entry.id === item.dataset.worklogId);
+      if (!record) return;
+      if (action === "move-date") await moveWorklogDate(record);
+      if (action === "export-pdf") await exportWorklogAsPdf(record);
+      if (action === "delete") await deleteWorklog(record);
+      if (action === "restore") {
+        await backend.restoreWorkLog(record);
+        showWorklogTrash = false;
+        await changeWorkDate(record.workDate, true, record.id);
+        onActivityChanged?.();
+      }
+      if (action === "purge" && await dialogs.confirm("彻底删除记录", "永久清除这条记录？此操作无法恢复，清除后其来源记录才会解除对子节点的引用。")) {
+        await backend.purgeWorkLog(record.id);
+        if (deletedWorklog?.id === record.id) hideWorklogUndo();
+        if (activeWorkLogId === record.id) { activeWorkLogId = null; await changeWorkDate(toISODate(), true); }
+        await renderWorklogHistory();
+        onActivityChanged?.();
+      }
+    } catch (error) { dialogs.toast(attachmentErrorMessage(error, "记录操作失败。")); }
   });
   els.addAttachment.addEventListener("click", () => els.attachmentFile.click());
   // TEST-V09-012：上传文件夹（同一套入库流程，保留相对路径作为附件名）。
@@ -1262,7 +1490,8 @@ export function createWorkspaceController(
   async function countAttachmentReferencesInTask(taskId: string, attachmentId: string): Promise<number> {
     const task = currentTask();
     let total = task && task.id === taskId ? countAttachmentReferences(task.descriptionMarkdown, attachmentId) : 0;
-    for (const record of await backend.listWorkLogs(taskId)) {
+    const records = await backend.listWorkLogs(taskId, true);
+    for (const record of records.filter((entry) => !entry.deletedAt && !isWorkLogFixed(entry, records))) {
       total += countAttachmentReferences(record.contentMarkdown, attachmentId);
     }
     return total;
@@ -1286,7 +1515,8 @@ export function createWorkspaceController(
         }
       }
     }
-    for (const record of await backend.listWorkLogs(taskId)) {
+    const records = await backend.listWorkLogs(taskId, true);
+    for (const record of records.filter((entry) => !entry.deletedAt && !isWorkLogFixed(entry, records))) {
       const result = replaceAttachmentReferenceText(record.contentMarkdown, attachmentId, nextLabel);
       if (!result.replaced) continue;
       try {
@@ -1696,6 +1926,8 @@ export function createWorkspaceController(
       activeWorkDate = toISODate();
       activeWorkLogId = null;
       activeWorkLogConflictOrigin = undefined;
+      worklogRecords = [];
+      showWorklogTrash = false;
       els.worklogDate.value = activeWorkDate;
       clearAttachmentPreview();
       // TEST-V10-020：换任务时附件文件树回到根目录，避免带着上一个任务的路径。
@@ -1721,6 +1953,7 @@ export function createWorkspaceController(
       const readOnly = currentTask()?.status !== "active" || !backend.available;
       worklogEditor?.setReadonly(readOnly);
       els.newWorklog.disabled = readOnly;
+      updateVersionControls();
     },
     refreshAttachments: renderAttachments,
   };

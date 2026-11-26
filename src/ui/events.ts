@@ -1148,7 +1148,7 @@ function stableTaskOrder(a: Task, b: Task): number {
 
 type ImportCenterResult = { mode: "merge"; decisions: Record<string, MergeDecision> } | { mode: "restore" };
 
-function openImportCenter(els: Elements, plan: MergePlan, sourceName: string, sourceVersion: "legacy-json" | 5 | 6): Promise<ImportCenterResult | null> {
+function openImportCenter(els: Elements, plan: MergePlan, sourceName: string, sourceVersion: "legacy-json" | 5 | 6 | 7): Promise<ImportCenterResult | null> {
   const statusLabels: Record<string, string> = {
     "new": "新增",
     "safe-update": "安全更新",
@@ -1161,7 +1161,7 @@ function openImportCenter(els: Elements, plan: MergePlan, sourceName: string, so
   const decisionLabels: Record<MergeDecision, string> = { "keep-current": "保留当前", "use-imported": "采用导入项", "keep-both": "两者都保留", "skip": "跳过" };
   els.importSourceName.textContent = sourceName;
   const metadata = plan.incoming.metadata;
-  const sourceParts = [sourceVersion === 6 ? "v6 完整备份" : sourceVersion === 5 ? "v5 兼容备份" : "旧版 JSON 备份"];
+  const sourceParts = [sourceVersion === 7 ? "v7 版本记录备份" : sourceVersion === 6 ? "v6 完整备份" : sourceVersion === 5 ? "v5 兼容备份" : "旧版 JSON 备份"];
   if (metadata?.exportedAt) sourceParts.push(`导出于 ${formatImportDate(metadata.exportedAt)}`);
   if (metadata?.workspaceId) sourceParts.push(`来源 ${compactIdentifier(metadata.workspaceId)}`);
   els.importSourceMeta.textContent = sourceParts.join(" · ");

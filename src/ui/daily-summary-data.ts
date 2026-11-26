@@ -27,8 +27,18 @@ export async function collectDailySummary(
       const index = nextIndex++;
       const task = tasks[index]!;
       try {
-        const records = (await backend.listWorkLogs(task.id))
-          .filter((record) => record.workDate === workDate)
+        const allRecords = await backend.listWorkLogs(task.id);
+        const byId = new Map(allRecords.map((record) => [record.id, record]));
+        const dayRecords = allRecords.filter((record) => !record.deletedAt && record.workDate === workDate);
+        const superseded = new Set<string>();
+        for (const record of dayRecords) {
+          let parent = record.parentId;
+          while (parent && !superseded.has(parent)) {
+            superseded.add(parent);
+            parent = byId.get(parent)?.parentId;
+          }
+        }
+        const records = dayRecords.filter((record) => !superseded.has(record.id))
           .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
         if (records.length) entries[index] = { task, records };
       } catch {
@@ -53,6 +63,7 @@ export function dailySummaryMarkdown(summary: DailySummary): string {
     lines.push(`## ${task.title.replace(/[\r\n]+/g, " ")}`, "");
     for (const record of records) {
       if (record.conflictOrigin) lines.push("> 导入时保留的另一版本", "");
+      if (record.parentId) lines.push("> 续写版本", "");
       if (record.progressPercent !== null) lines.push(`进度：${record.progressPercent}%`, "");
       lines.push(record.contentMarkdown.trim() || "（本条记录没有正文）", "");
     }

@@ -26,6 +26,8 @@ import {
   type WorkLogInput,
 } from "./workspace-backend.js";
 import { detectAttachmentKind } from "./workspace-db.js";
+import { normalizeWorkLog, hasWorkLogChildren, isWorkLogFixed, validateWorkLogGraph } from "./worklog-versions.js";
+import { abortableDirectoryHandle } from "./abortable-directory-handle.js";
 
 const WORKSPACE_FILE = "workspace.json";
 const TASKS_DIRECTORY = "tasks";
@@ -78,7 +80,7 @@ interface WorkspaceIndexFile {
 
 interface TaskFile {
   format: "task-workbench-task";
-  schemaVersion: 1 | 2 | 3;
+  schemaVersion: 1 | 2 | 3 | 4;
   revision: number;
   updatedAt: number;
   task: Omit<Task, "descriptionMarkdown">;
@@ -135,6 +137,12 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   }
 
   async loadWorkspace(options: WorkspaceReadOptions = {}): Promise<WorkspaceLoadResult> {
+    options.onProgress?.({ completedTasks: 0, totalTasks: 0, pendingPaths: ["等待本地保存完成"] });
+    return this.enqueueWrite(() => this.loadWorkspaceUnlocked(options), { ...(options.signal ? { signal: options.signal } : {}), notify: false });
+  }
+
+  private async loadWorkspaceUnlocked(options: WorkspaceReadOptions): Promise<WorkspaceLoadResult> {
+    const root = options.signal ? abortableDirectoryHandle(this.root, options.signal) : this.root;
     let completedTasks = 0;
     let totalTasks = 0;
     let failed = false;
@@ -156,12 +164,12 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
         if (!options.signal?.aborted) report();
       }
     };
-    if (await read(MIGRATION_MARKER, () => readTextIfExists(this.root, MIGRATION_MARKER)) !== null) {
+    if (await read(MIGRATION_MARKER, () => readTextIfExists(root, MIGRATION_MARKER)) !== null) {
       throw new Error("本地工作区存在未完成的迁移，已阻止打开以避免读取不完整数据。");
     }
-    const index = await read(WORKSPACE_FILE, () => readJsonIfExists<WorkspaceIndexFile>(this.root, WORKSPACE_FILE));
+    const index = await read(WORKSPACE_FILE, () => readJsonIfExists<WorkspaceIndexFile>(root, WORKSPACE_FILE));
     if (!index) {
-      if (await read("目录内容", () => directoryHasEntries(this.root))) {
+      if (await read("目录内容", () => directoryHasEntries(root))) {
         throw new Error("本地工作区缺少 workspace.json，已阻止写入；请恢复索引或改选正确目录。");
       }
       this.lastRevision = null;
@@ -173,7 +181,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     this.taskRevisions.clear();
     this.expectedContentHashes.clear();
     totalTasks = index.taskIds.length;
-    const tasksDirectory = await read(TASKS_DIRECTORY, () => this.root.getDirectoryHandle(TASKS_DIRECTORY));
+    const tasksDirectory = await read(TASKS_DIRECTORY, () => root.getDirectoryHandle(TASKS_DIRECTORY));
     const tasks = new Array<Task>(totalTasks);
     let nextTask = 0;
     // Limit simultaneous file/blob reads while keeping the index's canonical order.
@@ -183,6 +191,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       const taskFile = await read(`${path}/${TASK_FILE}`, () => readRequiredJson<TaskFile>(taskDirectory, TASK_FILE));
       validateTaskFile(taskFile, taskId);
       this.taskRevisions.set(taskId, taskFile.revision);
+      await read(`${path}/升级记录版本`, () => this.upgradeWorkLogs(taskDirectory, taskFile));
       ensureContentHashes(taskFile);
       const worklogsDirectory = await read(`${path}/${WORKLOGS_DIRECTORY}`, () => taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true }));
       for (const worklog of taskFile.workLogs) {
@@ -195,8 +204,11 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       const attachmentsDirectory = await read(`${path}/${ATTACHMENTS_DIRECTORY}`, () => taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true }));
       for (const attachment of taskFile.attachments) {
         try {
-          const hash = await read(`${path}/${ATTACHMENTS_DIRECTORY}/${attachmentFileName(attachment)}`, async () => {
-            const blob = await (await attachmentsDirectory.getFileHandle(attachmentFileName(attachment))).getFile();
+          const attachmentPath = [path, ATTACHMENTS_DIRECTORY, attachment.folder, attachmentFileName(attachment)].filter(Boolean).join("/");
+          const hash = await read(attachmentPath, async () => {
+            const directory = await findAttachmentDirectory(attachmentsDirectory, attachment.folder);
+            if (!directory) throw new DOMException("附件所在目录不存在。", "NotFoundError");
+            const blob = await (await directory.getFileHandle(attachmentFileName(attachment))).getFile();
             return hashBlob(blob);
           });
           this.expectedContentHashes.set(attachmentHashKey(attachment.id), hash);
@@ -226,7 +238,9 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
         throw error;
       }
     };
-    await Promise.all(Array.from({ length: Math.min(4, totalTasks) }, worker));
+    const results = await Promise.allSettled(Array.from({ length: Math.min(4, totalTasks) }, worker));
+    const rejection = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (rejection) throw rejection.reason;
     options.signal?.throwIfAborted();
     const state = hydrateState({
       schemaVersion: 5,
@@ -332,60 +346,78 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     const date = normalizeDate(workDate);
     if (!date) return null;
     const taskDirectory = await this.getTaskDirectory(taskId);
-    const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+    const taskFile = await this.ensureWorkLogsUpgraded(taskDirectory);
     const meta = recordId
       ? taskFile.workLogs.find((item) => item.id === recordId)
-      : taskFile.workLogs.find((item) => item.id === workLogId(taskId, date)) ?? taskFile.workLogs.find((item) => item.workDate === date);
-    if (!meta) return null;
-    const worklogs = await taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
-    const markdown = await readTextIfExists(worklogs, workLogFileName(meta));
-    if (markdown === null) return null;
-    this.expectedContentHashes.set(workLogHashKey(taskId, meta.id), await hashText(markdown));
-    return parseWorkLog(markdown, meta);
+      : taskFile.workLogs.filter((item) => item.workDate === date && !item.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    return meta ? this.readWorkLog(taskDirectory, meta) : null;
   }
 
-  async listWorkLogs(taskId: string): Promise<WorkLog[]> {
+  async listWorkLogs(taskId: string, includeDeleted = false): Promise<WorkLog[]> {
     const taskDirectory = await this.getTaskDirectory(taskId);
-    const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
-    const records = await Promise.all(taskFile.workLogs.map((meta) => this.getWorkLog(taskId, meta.workDate, meta.id)));
-    return records.filter((record): record is WorkLog => Boolean(record)).sort((a, b) => b.workDate.localeCompare(a.workDate) || b.updatedAt - a.updatedAt);
+    const taskFile = await this.ensureWorkLogsUpgraded(taskDirectory);
+    const records = await Promise.all(taskFile.workLogs.filter((meta) => includeDeleted || !meta.deletedAt)
+      .map((meta) => this.readWorkLog(taskDirectory, meta)));
+    return records.sort((a, b) => b.workDate.localeCompare(a.workDate) || b.createdAt - a.createdAt || b.id.localeCompare(a.id));
   }
 
   async saveWorkLog(input: WorkLogInput, now = Date.now()): Promise<WorkLog> {
-    const workDate = normalizeDate(input.workDate);
-    if (!workDate) throw new Error("工作日期无效。");
+    const date = normalizeDate(input.workDate);
+    if (!date) throw new Error("工作日期无效。");
     return this.enqueueWrite(async () => {
       const taskDirectory = await this.getTaskDirectory(input.taskId);
       const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
-      const recordId = input.id ?? workLogId(input.taskId, workDate);
-      const existing = taskFile.workLogs.find((item) => item.id === recordId);
-      const record: WorkLog = {
-        id: recordId,
-        taskId: input.taskId,
-        workDate,
-        contentMarkdown: normalizeMarkdown(input.contentMarkdown),
-        progressPercent: input.progressPercent === null ? null : Math.max(0, Math.min(100, Math.round(input.progressPercent))),
-        conflictOrigin: input.conflictOrigin,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-      };
+      await this.upgradeWorkLogs(taskDirectory, taskFile, now);
+      const existing = input.id ? taskFile.workLogs.find((item) => item.id === input.id) : undefined;
+      if (input.id && !existing) throw new Error("找不到原工作记录，请重新打开后再保存。");
+      if (existing?.deletedAt) throw new Error("该记录已在回收站，请先恢复。");
       this.assertTaskRevision(taskFile);
-      const worklogs = await taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
-      const key = workLogHashKey(input.taskId, record.id);
-      const hashes = ensureContentHashes(taskFile);
-      await this.assertTextContentUnchanged(
-        worklogs,
-        workLogFileName(record),
-        key,
-        hashes.workLogs[record.id] ?? hashes.workLogs[workDate],
-        { kind: "worklog", taskId: input.taskId, workDate },
-      );
-      const serialized = serializeWorkLog(record);
-      await writeVerifiedText(worklogs, workLogFileName(record), serialized);
-      hashes.workLogs[record.id] = await hashText(serialized);
-      this.expectedContentHashes.set(key, hashes.workLogs[record.id]!);
-      taskFile.workLogs = [...taskFile.workLogs.filter((item) => item.id !== record.id), workLogMeta(record)];
+      const markdown = normalizeMarkdown(input.contentMarkdown);
+      const progress = input.progressPercent === null ? null : Math.max(0, Math.min(100, Math.round(input.progressPercent)));
+      const previous = existing ? await this.readWorkLogForWrite(taskDirectory, taskFile, existing) : null;
+      if (previous && previous.contentMarkdown === markdown && previous.progressPercent === progress && previous.workDate === date) return previous;
+      const branching = Boolean(existing && isWorkLogFixed({ ...existing, contentMarkdown: "" }, taskFile.workLogs.map((meta) => ({ ...meta, contentMarkdown: "" })), now));
+      const id = existing && !branching ? existing.id : `worklog-v4-${crypto.randomUUID()}`;
+      const record: WorkLog = normalizeWorkLog({
+        id,
+        taskId: input.taskId,
+        workDate: branching ? localWorkDate(now) : date,
+        contentMarkdown: markdown,
+        progressPercent: progress,
+        ...(input.conflictOrigin ? { conflictOrigin: input.conflictOrigin } : {}),
+        createdAt: existing && !branching ? existing.createdAt : now,
+        updatedAt: now,
+        chainId: existing?.chainId ?? id,
+        parentId: branching ? existing!.id : existing?.parentId ?? null,
+        fixed: existing && !branching ? existing.fixed === true : false,
+        autoFixedAt: existing && !branching ? existing.autoFixedAt ?? null : null,
+        deletedAt: null,
+        attachmentRefs: { ...previous?.attachmentRefs },
+      }, now);
+      if (branching) {
+        existing!.fixed = true;
+        await this.captureWorkLogAttachments(taskDirectory, taskFile, record);
+      }
+      await this.writeWorkLog(taskDirectory, taskFile, record);
       await this.writeTaskFile(taskDirectory, taskFile);
+      return record;
+    });
+  }
+
+  async setWorkLogFixed(id: string, fixed: boolean, now = Date.now()): Promise<WorkLog> {
+    const located = await this.findWorkLog(id);
+    if (!located) throw new Error("找不到该工作记录。");
+    return this.enqueueWrite(async () => {
+      const taskFile = await readRequiredJson<TaskFile>(located.taskDirectory, TASK_FILE);
+      await this.upgradeWorkLogs(located.taskDirectory, taskFile, now);
+      const meta = taskFile.workLogs.find((item) => item.id === id);
+      if (!meta || meta.deletedAt) throw new Error("该工作记录不存在或已在回收站。");
+      if (taskFile.workLogs.some((item) => item.parentId === id)) throw new Error("存在后续记录（含回收站中的记录），不能切换固定状态。");
+      const record = await this.readWorkLogForWrite(located.taskDirectory, taskFile, meta);
+      record.fixed = fixed;
+      if (fixed) await this.captureWorkLogAttachments(located.taskDirectory, taskFile, record);
+      taskFile.workLogs = taskFile.workLogs.map((item) => item.id === id ? workLogMeta(record) : item);
+      await this.writeTaskFile(located.taskDirectory, taskFile);
       return record;
     });
   }
@@ -393,26 +425,51 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   async deleteWorkLog(id: string): Promise<void> {
     const located = await this.findWorkLog(id);
     if (!located) return;
-    const { taskId, workDate } = located.meta;
-    const taskDirectory = await this.getTaskDirectory(taskId);
     await this.enqueueWrite(async () => {
-      const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
-      this.assertTaskRevision(taskFile);
-      const worklogs = await taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
-      const key = workLogHashKey(taskId, id);
-      await this.assertTextContentUnchanged(
-        worklogs,
-        workLogFileName(located.meta),
-        key,
-        taskFile.contentHashes?.workLogs[id] ?? taskFile.contentHashes?.workLogs[workDate],
-        { kind: "worklog", taskId, workDate },
-      );
-      await removeIfExists(worklogs, workLogFileName(located.meta));
+      const taskFile = await readRequiredJson<TaskFile>(located.taskDirectory, TASK_FILE);
+      await this.upgradeWorkLogs(located.taskDirectory, taskFile);
+      const meta = taskFile.workLogs.find((item) => item.id === id);
+      if (!meta || meta.deletedAt) return;
+      if (meta.fixed || taskFile.workLogs.some((item) => item.parentId === id)) throw new Error("固定记录不能删除；没有后续记录时，可先解固定。");
+      await this.readWorkLogForWrite(located.taskDirectory, taskFile, meta);
+      meta.deletedAt = Date.now();
+      await this.writeTaskFile(located.taskDirectory, taskFile);
+    });
+  }
+
+  async purgeWorkLog(id: string): Promise<void> {
+    const located = await this.findWorkLog(id);
+    if (!located) return;
+    await this.enqueueWrite(async () => {
+      const taskFile = await readRequiredJson<TaskFile>(located.taskDirectory, TASK_FILE);
+      const meta = taskFile.workLogs.find((item) => item.id === id);
+      if (!meta?.deletedAt) throw new Error("只能彻底删除回收站中的记录。");
+      if (meta.fixed) throw new Error("固定记录不能删除，请先恢复并解固定。");
+      if (taskFile.workLogs.some((item) => item.parentId === id)) throw new Error("该记录仍有后续引用，不能彻底删除。");
+      await this.readWorkLogForWrite(located.taskDirectory, taskFile, meta);
+      const remaining = taskFile.workLogs.filter((item) => item.id !== id);
+      // Recycled records still retain their snapshots until their own permanent removal.
+      const referencedAttachments = new Set(remaining.flatMap((item) => Object.values(item.attachmentRefs ?? {})));
+      const unusedSnapshots = taskFile.attachments.filter((item) => item.historical && !referencedAttachments.has(item.id));
+      const attachments = unusedSnapshots.length
+        ? await located.taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true })
+        : null;
+      for (const attachment of unusedSnapshots) await this.assertAttachmentUnchanged(attachments!, attachment, taskFile);
+      // Publish removal before collecting the now-unreferenced files. A failed cleanup never breaks a live reference.
+      taskFile.workLogs = remaining;
+      const unusedIds = new Set(unusedSnapshots.map((item) => item.id));
+      taskFile.attachments = taskFile.attachments.filter((item) => !unusedIds.has(item.id));
       delete ensureContentHashes(taskFile).workLogs[id];
-      if (id === workLogId(taskId, workDate)) delete ensureContentHashes(taskFile).workLogs[workDate];
-      this.expectedContentHashes.delete(key);
-      taskFile.workLogs = taskFile.workLogs.filter((item) => item.id !== id);
-      await this.writeTaskFile(taskDirectory, taskFile);
+      for (const attachment of unusedSnapshots) delete ensureContentHashes(taskFile).attachments[attachment.id];
+      await this.writeTaskFile(located.taskDirectory, taskFile);
+      const worklogs = await located.taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
+      await removeIfExists(worklogs, workLogFileName(meta));
+      this.expectedContentHashes.delete(workLogHashKey(meta.taskId, id));
+      for (const attachment of unusedSnapshots) {
+        const directory = await attachmentDirectory(attachments!, attachment.folder);
+        await removeIfExists(directory, attachmentFileName(attachment));
+        this.expectedContentHashes.delete(attachmentHashKey(attachment.id));
+      }
       await this.updateDeletionTombstone("worklog", id, true);
     });
   }
@@ -421,72 +478,33 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     const taskDirectory = await this.getTaskDirectory(record.taskId);
     await this.enqueueWrite(async () => {
       const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
-      this.assertTaskRevision(taskFile);
-      const worklogs = await taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
-      const key = workLogHashKey(record.taskId, record.id);
-      const hashes = ensureContentHashes(taskFile);
-      await this.assertTextContentUnchanged(
-        worklogs,
-        workLogFileName(record),
-        key,
-        hashes.workLogs[record.id] ?? hashes.workLogs[record.workDate],
-        { kind: "worklog", taskId: record.taskId, workDate: record.workDate },
-      );
-      const serialized = serializeWorkLog(record);
-      await writeVerifiedText(worklogs, workLogFileName(record), serialized);
-      hashes.workLogs[record.id] = await hashText(serialized);
-      this.expectedContentHashes.set(key, hashes.workLogs[record.id]!);
-      taskFile.workLogs = [...taskFile.workLogs.filter((item) => item.id !== record.id), workLogMeta(record)];
+      await this.upgradeWorkLogs(taskDirectory, taskFile);
+      const meta = taskFile.workLogs.find((item) => item.id === record.id);
+      if (!meta) throw new Error("该工作记录已被彻底删除，不能恢复。");
+      await this.readWorkLogForWrite(taskDirectory, taskFile, meta);
+      meta.deletedAt = null;
       await this.writeTaskFile(taskDirectory, taskFile);
-      await this.updateDeletionTombstone("worklog", record.id, false);
     });
   }
 
-  // TEST-V08-024：把工作记录移动到另一个日期。主记录会换用新日期的 ID 与文件名；
-  // 冲突副本保留 ID，仅更新日期与文件名；目标日期已有同任务记录时报错。
   async changeWorkLogDate(id: string, workDate: string, now = Date.now()): Promise<WorkLog> {
-    const targetDate = normalizeDate(workDate);
-    if (!targetDate) throw new Error("工作日期无效。");
+    const date = normalizeDate(workDate);
+    if (!date) throw new Error("工作日期无效。");
     const located = await this.findWorkLog(id);
     if (!located) throw new Error("找不到该工作记录。");
-    const { meta, taskDirectory } = located;
-    const taskId = meta.taskId;
-    const oldDate = meta.workDate;
     return this.enqueueWrite(async () => {
-      const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
-      this.assertTaskRevision(taskFile);
-      const worklogs = await taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
-      const mainTargetId = workLogId(taskId, targetDate);
-      const isMain = meta.id === workLogId(taskId, oldDate);
-      const nextId = isMain ? mainTargetId : meta.id;
-      if (targetDate === oldDate) {
-        const current = await this.getWorkLog(taskId, oldDate, id);
-        if (current) return current;
-      }
-      const collides = taskFile.workLogs.some((item) => item.id !== meta.id && (item.id === nextId || (!isMain && item.id === mainTargetId)));
-      if (collides) throw new Error("该任务在目标日期已有工作记录。");
-      const current = await this.getWorkLog(taskId, oldDate, id);
-      if (!current) throw new Error("工作记录内容读取失败。");
-      const key = workLogHashKey(taskId, id);
-      const hashes = ensureContentHashes(taskFile);
-      await this.assertTextContentUnchanged(
-        worklogs,
-        workLogFileName(meta),
-        key,
-        hashes.workLogs[id] ?? hashes.workLogs[oldDate],
-        { kind: "worklog", taskId, workDate: oldDate },
-      );
-      const moved: WorkLog = { ...current, workDate: targetDate, id: nextId, updatedAt: now };
-      const serialized = serializeWorkLog(moved);
-      await writeVerifiedText(worklogs, workLogFileName(moved), serialized);
-      await removeIfExists(worklogs, workLogFileName(meta));
-      delete hashes.workLogs[id];
-      if (isMain) delete hashes.workLogs[oldDate];
-      hashes.workLogs[nextId] = await hashText(serialized);
-      this.expectedContentHashes.delete(key);
-      this.expectedContentHashes.set(workLogHashKey(taskId, nextId), hashes.workLogs[nextId]!);
-      taskFile.workLogs = [...taskFile.workLogs.filter((item) => item.id !== meta.id), workLogMeta(moved)];
-      await this.writeTaskFile(taskDirectory, taskFile);
+      const taskFile = await readRequiredJson<TaskFile>(located.taskDirectory, TASK_FILE);
+      await this.upgradeWorkLogs(located.taskDirectory, taskFile, now);
+      const meta = taskFile.workLogs.find((item) => item.id === id);
+      if (!meta || meta.deletedAt) throw new Error("找不到该工作记录。");
+      if (meta.fixed || taskFile.workLogs.some((item) => item.parentId === id)) throw new Error("固定记录不能修改日期，请先解固定。");
+      const current = await this.readWorkLogForWrite(located.taskDirectory, taskFile, meta);
+      if (current.workDate === date) return current;
+      const moved = { ...current, workDate: date, updatedAt: now };
+      await this.writeWorkLog(located.taskDirectory, taskFile, moved);
+      await this.writeTaskFile(located.taskDirectory, taskFile);
+      const worklogs = await located.taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
+      if (workLogFileName(current) !== workLogFileName(moved)) await removeIfExists(worklogs, workLogFileName(current));
       return moved;
     });
   }
@@ -494,7 +512,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   async listAttachments(taskId: string): Promise<AttachmentMeta[]> {
     const taskDirectory = await this.getTaskDirectory(taskId);
     const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
-    return [...taskFile.attachments].sort((a, b) => b.createdAt - a.createdAt || a.name.localeCompare(b.name));
+    return taskFile.attachments.filter((meta) => !meta.historical).sort((a, b) => b.createdAt - a.createdAt || a.name.localeCompare(b.name));
   }
 
   async putAttachment(taskId: string, file: File, now = Date.now()): Promise<AttachmentMeta> {
@@ -539,7 +557,8 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     try {
       const attachmentDir = await attachmentDirectory(attachments, located.meta.folder);
       const blob = await (await attachmentDir.getFileHandle(attachmentFileName(located.meta))).getFile();
-      this.expectedContentHashes.set(attachmentHashKey(id), await hashBlob(blob));
+      const key = attachmentHashKey(id);
+      if (!this.expectedContentHashes.has(key)) this.expectedContentHashes.set(key, await hashBlob(blob));
       return blob;
     } catch (error) {
       if (isNotFound(error)) return null;
@@ -551,6 +570,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     if (content.size > MAX_ATTACHMENT_BYTES) throw new Error("单个附件不能超过 20 MB。");
     const located = await this.findAttachment(id);
     if (!located) throw new Error("找不到要保存的附件。");
+    if (located.meta.historical) throw new Error("历史版本附件不能修改。");
     await this.enqueueWrite(async () => {
       this.assertTaskRevision(located.taskFile);
       const attachments = await located.taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
@@ -571,6 +591,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     if (!normalized) throw new Error("附件名称不能为空。");
     const located = await this.findAttachment(id);
     if (!located) throw new Error("找不到要重命名的附件。");
+    if (located.meta.historical) throw new Error("历史版本附件不能重命名。");
     await this.enqueueWrite(async () => {
       const attachments = await located.taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
       const attachmentDir = await attachmentDirectory(attachments, located.meta.folder);
@@ -589,6 +610,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   async deleteAttachment(id: string): Promise<void> {
     const located = await this.findAttachment(id);
     if (!located) return;
+    if (located.meta.historical) throw new Error("历史版本附件仍被记录引用，不能删除。");
     await this.enqueueWrite(async () => {
       const attachments = await located.taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
       this.assertTaskRevision(located.taskFile);
@@ -701,6 +723,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     const target = assertAttachmentFolderPath(targetFolder);
     const located = await this.findAttachment(id);
     if (!located) throw new Error("找不到要移动的附件。");
+    if (located.meta.historical) throw new Error("历史版本附件不能移动。");
     if ((located.meta.folder ?? "") === target) return;
     await this.enqueueWrite(async () => {
       const attachments = await located.taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
@@ -745,11 +768,13 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     return this.enqueueWrite(async () => {
       const taskDirectory = await this.getTaskDirectory(taskId);
       const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+      await this.upgradeWorkLogs(taskDirectory, taskFile);
       this.assertTaskRevision(taskFile);
       const folders = listAttachmentFolderPaths(taskFile.attachmentFolders, taskFile.attachments);
       if (!folders.includes(target)) throw new Error(`文件夹“${target}”不存在。`);
       const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
       const doomed = taskFile.attachments.filter((meta) => isAttachmentFolderAncestor(target, meta.folder));
+      if (doomed.some((meta) => meta.historical)) throw new Error("文件夹包含仍被记录引用的历史附件，不能删除。");
       for (const meta of doomed) await this.assertAttachmentUnchanged(attachments, meta, taskFile);
       await removeAttachmentDirectoryPath(attachments, target).catch((error: unknown) => {
         if (!isNotFound(error)) throw error;
@@ -826,8 +851,11 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   async exportSnapshot(): Promise<WorkspaceSnapshot> {
     const state = (await this.loadWorkspace()).state;
     const index = await readJsonIfExists<WorkspaceIndexFile>(this.root, WORKSPACE_FILE);
-    const workLogs = (await Promise.all(state.tasks.map((task) => this.listWorkLogs(task.id)))).flat();
-    const attachments = (await Promise.all(state.tasks.map((task) => this.listAttachments(task.id)))).flat();
+    const workLogs = (await Promise.all(state.tasks.map((task) => this.listWorkLogs(task.id, true)))).flat();
+    const attachments = (await Promise.all(state.tasks.map(async (task) => {
+      const directory = await this.getTaskDirectory(task.id);
+      return (await readRequiredJson<TaskFile>(directory, TASK_FILE)).attachments;
+    }))).flat();
     const attachmentBlobs = new Map<string, Blob>();
     for (const meta of attachments) {
       const blob = await this.readAttachment(meta.id);
@@ -851,6 +879,8 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   }
 
   async importSnapshot(snapshot: WorkspaceSnapshot): Promise<void> {
+    const now = Date.now();
+    snapshot = { ...snapshot, workLogs: snapshot.workLogs.map((record) => normalizeWorkLog(record, now)) };
     validateSnapshot(snapshot);
     let previous: WorkspaceSnapshot | null = null;
     const existing = await readJsonIfExists<WorkspaceIndexFile>(this.root, WORKSPACE_FILE);
@@ -918,7 +948,12 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       await this.restoreAttachmentFolders(snapshot.attachmentFolders);
       for (const record of snapshot.workLogs) {
         stage = `恢复工作记录 ${record.id}`;
-        await this.restoreWorkLog(record);
+        const taskDirectory = await this.getTaskDirectory(record.taskId);
+        await this.enqueueWrite(async () => {
+          const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+          await this.writeWorkLog(taskDirectory, taskFile, record);
+          await this.writeTaskFile(taskDirectory, taskFile);
+        });
       }
       for (const meta of snapshot.attachments) {
         stage = `恢复附件 ${meta.id}`;
@@ -961,11 +996,155 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     }
   }
 
+  private async ensureWorkLogsUpgraded(taskDirectory: FileSystemDirectoryHandle): Promise<TaskFile> {
+    let changed = false;
+    return this.enqueueWrite(async () => {
+      const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
+      changed = await this.upgradeWorkLogs(taskDirectory, taskFile);
+      return taskFile;
+    }, { notify: () => changed });
+  }
+
+  /** Upgrade metadata only. Existing Markdown is not rewritten, so the original text remains intact. */
+  private async upgradeWorkLogs(taskDirectory: FileSystemDirectoryHandle, taskFile: TaskFile, now = Date.now()): Promise<boolean> {
+    this.assertTaskRevision(taskFile);
+    const before = JSON.stringify(taskFile);
+    const oldSchema = taskFile.schemaVersion;
+    const oldMetadata = new Map(taskFile.workLogs.map((meta) => [meta.id, meta]));
+    taskFile.workLogs = taskFile.workLogs.map((meta) => workLogMeta(normalizeWorkLog({ ...meta, contentMarkdown: "" }, now)));
+    const records = taskFile.workLogs.map((meta) => ({ ...meta, contentMarkdown: "" }));
+    validateWorkLogGraph(records);
+    for (const meta of taskFile.workLogs) {
+      if (hasWorkLogChildren(meta.id, records)) meta.fixed = true;
+      if (!meta.fixed) continue;
+      const prior = oldMetadata.get(meta.id);
+      if (prior?.fixed && prior.attachmentRefs !== undefined
+        && Object.values(prior.attachmentRefs).every((id) => taskFile.attachments.some((attachment) => attachment.id === id && attachment.historical))) continue;
+      const record = await this.readWorkLog(taskDirectory, meta);
+      await this.captureWorkLogAttachments(taskDirectory, taskFile, record);
+      meta.attachmentRefs = { ...record.attachmentRefs };
+    }
+    await this.validateHistoricalAttachmentFiles(taskDirectory, taskFile);
+    taskFile.schemaVersion = 4;
+    if (before === JSON.stringify(taskFile)) return false;
+    if (oldSchema < 4) {
+      const backupName = "task.json.before-record-versions-v4.json";
+      if (await readTextIfExists(taskDirectory, backupName) === null) {
+        const original = await readTextIfExists(taskDirectory, TASK_FILE);
+        if (original === null) throw new Error("升级记录前无法读取原 task.json。");
+        await writeVerifiedText(taskDirectory, backupName, original);
+      }
+    }
+    await this.writeTaskFile(taskDirectory, taskFile);
+    return true;
+  }
+
+  private async validateHistoricalAttachmentFiles(taskDirectory: FileSystemDirectoryHandle, taskFile: TaskFile): Promise<void> {
+    const referenced = new Map<string, string>();
+    for (const record of taskFile.workLogs) {
+      for (const id of Object.values(record.attachmentRefs ?? {})) referenced.set(id, record.id);
+    }
+    if (!referenced.size) return;
+    let attachments: FileSystemDirectoryHandle | null = null;
+    try { attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY); }
+    catch (error) { if (!isNotFound(error)) throw error; }
+    for (const [id, recordId] of referenced) {
+      const meta = taskFile.attachments.find((item) => item.id === id);
+      if (!meta?.historical || meta.taskId !== taskFile.task.id) throw new Error(`tasks/${safeId(taskFile.task.id)}/task.json：记录 ${recordId} 的历史附件 ${id} 元数据缺失或无效。`);
+      const directory = attachments ? await findAttachmentDirectory(attachments, meta.folder) : null;
+      if (!directory || !await readBlobIfExists(directory, attachmentFileName(meta))) {
+        throw new Error(`tasks/${safeId(taskFile.task.id)}/${ATTACHMENTS_DIRECTORY}/${meta.folder ? `${meta.folder}/` : ""}${attachmentFileName(meta)}：记录 ${recordId} 的历史附件 ${id} 内容缺失，请恢复文件后重试。`);
+      }
+    }
+  }
+
+  private async readWorkLog(taskDirectory: FileSystemDirectoryHandle, meta: Omit<WorkLog, "contentMarkdown">): Promise<WorkLog> {
+    const worklogs = await taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
+    const markdown = await readTextIfExists(worklogs, workLogFileName(meta));
+    if (markdown === null) throw new Error(`工作记录 ${meta.workDate}（${meta.id}）的正文文件缺失，请恢复文件后重试。`);
+    const key = workLogHashKey(meta.taskId, meta.id);
+    if (!this.expectedContentHashes.has(key)) this.expectedContentHashes.set(key, await hashText(markdown));
+    return parseWorkLog(markdown, meta);
+  }
+
+  private async readWorkLogForWrite(taskDirectory: FileSystemDirectoryHandle, taskFile: TaskFile, meta: Omit<WorkLog, "contentMarkdown">): Promise<WorkLog> {
+    const directory = await taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
+    await this.assertTextContentUnchanged(directory, workLogFileName(meta), workLogHashKey(meta.taskId, meta.id),
+      taskFile.contentHashes?.workLogs[meta.id] ?? taskFile.contentHashes?.workLogs[meta.workDate],
+      { kind: "worklog", taskId: meta.taskId, workDate: meta.workDate });
+    return this.readWorkLog(taskDirectory, meta);
+  }
+
+  private async writeWorkLog(taskDirectory: FileSystemDirectoryHandle, taskFile: TaskFile, record: WorkLog): Promise<void> {
+    const worklogs = await taskDirectory.getDirectoryHandle(WORKLOGS_DIRECTORY, { create: true });
+    const serialized = serializeWorkLog(record);
+    const name = workLogFileName(record);
+    const existing = taskFile.workLogs.find((meta) => meta.id === record.id);
+    if (existing && workLogFileName(existing) === name) await this.readWorkLogForWrite(taskDirectory, taskFile, existing);
+    if ((!existing || workLogFileName(existing) !== name) && await readTextIfExists(worklogs, name) !== null) throw new Error("工作记录文件已存在，请重新加载后再保存。");
+    await writeVerifiedText(worklogs, name, serialized);
+    const hash = await hashText(serialized);
+    ensureContentHashes(taskFile).workLogs[record.id] = hash;
+    this.expectedContentHashes.set(workLogHashKey(record.taskId, record.id), hash);
+    taskFile.workLogs = [...taskFile.workLogs.filter((meta) => meta.id !== record.id), workLogMeta(record)];
+  }
+
+  private async captureWorkLogAttachments(taskDirectory: FileSystemDirectoryHandle, taskFile: TaskFile, record: WorkLog): Promise<void> {
+    const ids = new Set<string>();
+    // Match actual references outside fenced examples; do not import the DOM-dependent renderer into storage.
+    let fenced = false;
+    let fenceCharacter = "";
+    for (const line of record.contentMarkdown.split("\n")) {
+      const fence = /^\s*(`{3,}|~{3,})/.exec(line);
+      if (fence) {
+        if (!fenced) { fenced = true; fenceCharacter = fence[1]![0]!; }
+        else if (fence[1]![0] === fenceCharacter) fenced = false;
+        continue;
+      }
+      if (fenced) continue;
+      for (const match of line.matchAll(/\]\(attachment:([^\s)]+)\)/g)) {
+        try { ids.add(decodeURIComponent(match[1]!)); } catch { ids.add(match[1]!); }
+      }
+    }
+    const refs = { ...record.attachmentRefs };
+    if (!ids.size) { record.attachmentRefs = {}; return; }
+    const attachments = await taskDirectory.getDirectoryHandle(ATTACHMENTS_DIRECTORY, { create: true });
+    for (const id of ids) {
+      const mapped = refs[id];
+      if (mapped && taskFile.attachments.some((meta) => meta.id === mapped && meta.historical)) continue;
+      const meta = taskFile.attachments.find((item) => item.id === (mapped ?? id));
+      if (!meta) throw new Error(`tasks/${safeId(record.taskId)}/task.json：记录 ${record.workDate} 引用的附件 ${id} 缺失，无法固定完整版本；请恢复附件后重试。`);
+      const directory = await attachmentDirectory(attachments, meta.folder);
+      const blob = await readBlobIfExists(directory, attachmentFileName(meta));
+      if (!blob) throw new Error(`tasks/${safeId(record.taskId)}/${ATTACHMENTS_DIRECTORY}/${meta.folder ? `${meta.folder}/` : ""}${attachmentFileName(meta)}：记录 ${record.workDate} 的附件内容缺失，无法固定完整版本。`);
+      const hash = await hashBlob(blob);
+      const snapshotId = `ha-${shortStableHash(record.taskId)}-${hash}`;
+      let snapshot = taskFile.attachments.find((item) => item.id === snapshotId);
+      if (!snapshot) {
+        snapshot = { ...meta, id: snapshotId, historical: true, contentHash: hash };
+        delete snapshot.folder;
+        await writeVerifiedBlob(attachments, attachmentFileName(snapshot), blob);
+        taskFile.attachments.push(snapshot);
+        ensureContentHashes(taskFile).attachments[snapshot.id] = hash;
+        this.expectedContentHashes.set(attachmentHashKey(snapshot.id), hash);
+      }
+      refs[id] = snapshot.id;
+    }
+    record.attachmentRefs = Object.fromEntries([...ids].map((id) => [id, refs[id]!]));
+  }
+
+  async readWorkLogAttachment(recordId: string, attachmentId: string): Promise<Blob | null> {
+    const located = await this.findWorkLog(recordId);
+    if (!located) return null;
+    return this.readAttachment(located.meta.attachmentRefs?.[attachmentId] ?? attachmentId);
+  }
+
   private async writeTaskRecord(tasksDirectory: FileSystemDirectoryHandle, task: Task): Promise<void> {
     const taskDirectory = await tasksDirectory.getDirectoryHandle(safeId(task.id), { create: true });
     const existing = await readJsonIfExists<TaskFile>(taskDirectory, TASK_FILE);
     const { descriptionMarkdown, ...taskMeta } = task;
     if (existing) {
+      await this.upgradeWorkLogs(taskDirectory, existing);
       this.assertTaskRevision(existing);
       const currentDescription = await readTextIfExists(taskDirectory, DESCRIPTION_FILE) ?? "";
       await this.assertTextContentUnchanged(
@@ -984,7 +1163,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     }
     const taskFile: TaskFile = {
       format: "task-workbench-task",
-      schemaVersion: 3,
+      schemaVersion: 4,
       revision: (existing?.revision ?? 0) + 1,
       updatedAt: Date.now(),
       task: taskMeta,
@@ -1005,7 +1184,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
 
   private async writeTaskFile(taskDirectory: FileSystemDirectoryHandle, taskFile: TaskFile): Promise<void> {
     this.assertTaskRevision(taskFile);
-    taskFile.schemaVersion = 3;
+    taskFile.schemaVersion = 4;
     taskFile.revision += 1;
     taskFile.updatedAt = Date.now();
     await writeVerifiedText(taskDirectory, TASK_FILE, JSON.stringify(taskFile, null, 2));
@@ -1058,7 +1237,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       try {
         const taskDirectory = await tasksDirectory.getDirectoryHandle(safeId(taskId));
         const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
-        const dates = taskFile.workLogs.map((meta) => meta.workDate).filter((date): date is string => Boolean(date)).sort();
+        const dates = taskFile.workLogs.filter((meta) => !meta.deletedAt).map((meta) => meta.workDate).filter((date): date is string => Boolean(date)).sort();
         if (dates.length) result.set(taskId, dates[dates.length - 1]!);
       } catch (error) {
         if (!isNotFound(error)) throw error;
@@ -1074,7 +1253,10 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       const taskDirectory = await tasks.getDirectoryHandle(safeId(taskId));
       const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
       const meta = taskFile.workLogs.find((item) => item.id === id);
-      if (meta) return { meta, taskDirectory };
+      if (meta) {
+        const upgraded = await this.ensureWorkLogsUpgraded(taskDirectory);
+        return { meta: upgraded.workLogs.find((item) => item.id === id)!, taskDirectory };
+      }
     }
     return null;
   }
@@ -1086,7 +1268,10 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       const taskDirectory = await tasks.getDirectoryHandle(safeId(taskId));
       const taskFile = await readRequiredJson<TaskFile>(taskDirectory, TASK_FILE);
       const meta = taskFile.attachments.find((item) => item.id === id);
-      if (meta) return { meta, taskFile, taskDirectory };
+      if (meta) {
+        const upgraded = await this.ensureWorkLogsUpgraded(taskDirectory);
+        return { meta: upgraded.attachments.find((item) => item.id === id)!, taskFile: upgraded, taskDirectory };
+      }
     }
     return null;
   }
@@ -1240,13 +1425,15 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     }
   }
 
-  private enqueueWrite<T>(operation: () => Promise<T>): Promise<T> {
+  private enqueueWrite<T>(operation: () => Promise<T>, options: { signal?: AbortSignal; notify?: boolean | (() => boolean) } = {}): Promise<T> {
     const execute = async () => {
+      options.signal?.throwIfAborted();
       const locks = navigator.locks;
       const value = locks
-        ? await locks.request(`task-workbench:${this.root.name}`, { mode: "exclusive" }, operation)
+        ? await locks.request(`task-workbench:${this.root.name}`, { mode: "exclusive", ...(options.signal ? { signal: options.signal } : {}) }, operation)
         : await operation();
-      this.changes?.postMessage({ type: "workspace-changed", at: Date.now() });
+      const notify = typeof options.notify === "function" ? options.notify() : options.notify !== false;
+      if (notify) this.changes?.postMessage({ type: "workspace-changed", at: Date.now() });
       return value;
     };
     const result = this.writeQueue.then(execute);
@@ -1262,7 +1449,7 @@ function validateWorkspaceIndex(value: WorkspaceIndexFile): void {
 }
 
 function validateTaskFile(value: TaskFile, taskId: string): void {
-  if (value.format !== "task-workbench-task" || ![1, 2, 3].includes(value.schemaVersion) || value.task?.id !== taskId || !Array.isArray(value.workLogs) || !Array.isArray(value.attachments) || (value.attachmentFolders !== undefined && !Array.isArray(value.attachmentFolders))) {
+  if (value.format !== "task-workbench-task" || ![1, 2, 3, 4].includes(value.schemaVersion) || value.task?.id !== taskId || !Array.isArray(value.workLogs) || !Array.isArray(value.attachments) || (value.attachmentFolders !== undefined && !Array.isArray(value.attachmentFolders))) {
     throw new Error(`任务 ${taskId} 的 task.json 无效。`);
   }
 }
@@ -1272,6 +1459,7 @@ function validateSnapshot(snapshot: WorkspaceSnapshot): void {
   const folderIds = new Set(snapshot.state.folders.map((folder) => folder.id));
   const workLogIds = new Set(snapshot.workLogs.map((item) => item.id));
   const attachmentIds = new Set(snapshot.attachments.map((item) => item.id));
+  const attachmentsById = new Map(snapshot.attachments.map((item) => [item.id, item]));
   if (snapshot.state.tasks.length !== taskIds.size) throw new Error("迁移快照包含重复任务标识。");
   if (snapshot.state.folders.length !== folderIds.size) throw new Error("迁移快照包含重复文件夹标识。");
   if (snapshot.workLogs.length !== workLogIds.size) throw new Error("迁移快照包含重复工作记录标识。");
@@ -1281,8 +1469,15 @@ function validateSnapshot(snapshot: WorkspaceSnapshot): void {
     if (!Number.isFinite(getFolderDepth(snapshot.state.folders, folder.id)) || getFolderDepth(snapshot.state.folders, folder.id) > 4) throw new Error(`文件夹 ${folder.name} 的层级结构无效。`);
   }
   for (const task of snapshot.state.tasks) if (task.folderId !== null && !folderIds.has(task.folderId)) throw new Error(`任务 ${task.title} 引用了不存在的文件夹。`);
+  validateWorkLogGraph(snapshot.workLogs);
   for (const record of snapshot.workLogs) {
     if (!taskIds.has(record.taskId)) throw new Error(`工作记录 ${record.id} 引用了不存在的任务。`);
+    for (const id of Object.values(record.attachmentRefs ?? {})) {
+      const attachment = attachmentsById.get(id);
+      if (!attachment) throw new Error(`工作记录 ${record.id} 引用了不存在的历史附件 ${id}。`);
+      if (attachment.taskId !== record.taskId) throw new Error(`工作记录 ${record.id} 引用了其它任务的历史附件 ${id}。`);
+      if (!attachment.historical) throw new Error(`工作记录 ${record.id} 的历史附件 ${id} 不是固定快照。`);
+    }
   }
   for (const attachment of snapshot.attachments) {
     if (!taskIds.has(attachment.taskId)) throw new Error(`附件 ${attachment.name} 引用了不存在的任务。`);
@@ -1333,7 +1528,7 @@ function createTombstone(entityType: "task" | "folder", entityId: string, delete
 
 function snapshotMetadata(index: WorkspaceIndexFile, state: AppState, workLogs: WorkLog[], attachments: AttachmentMeta[]): WorkspaceSnapshotMetadata {
   return {
-    schemaVersion: 6,
+    schemaVersion: 7,
     workspaceId: index.workspaceId ?? `workspace-${index.revision}`,
     snapshotId: index.snapshotId ?? `snapshot-${index.revision}`,
     parentSnapshotId: index.parentSnapshotId ?? null,
@@ -1406,6 +1601,12 @@ function serializeWorkLog(record: WorkLog): string {
     `conflictOrigin: ${record.conflictOrigin ? JSON.stringify(record.conflictOrigin) : "null"}`,
     `createdAt: ${record.createdAt}`,
     `updatedAt: ${record.updatedAt}`,
+    `chainId: ${JSON.stringify(record.chainId ?? record.id)}`,
+    `parentId: ${JSON.stringify(record.parentId ?? null)}`,
+    `fixed: ${record.fixed === true}`,
+    `autoFixedAt: ${record.autoFixedAt ?? "null"}`,
+    `deletedAt: ${record.deletedAt ?? "null"}`,
+    `attachmentRefs: ${JSON.stringify(record.attachmentRefs ?? {})}`,
     "---",
   ].join("\n");
   return `${frontMatter}\n${normalizeMarkdown(record.contentMarkdown)}`;
@@ -1427,6 +1628,7 @@ function parseWorkLog(markdown: string, fallback: Omit<WorkLog, "contentMarkdown
   // 备份解析得到的记录形状不一致，使含工作记录的导入被误判为失败并自动回滚。
   const conflictOrigin = values.get("conflictOrigin") === "imported" ? "imported" : fallback.conflictOrigin;
   return {
+    ...fallback,
     id: typeof values.get("id") === "string" ? String(values.get("id")) : fallback.id,
     taskId: typeof values.get("taskId") === "string" ? String(values.get("taskId")) : fallback.taskId,
     workDate: typeof values.get("workDate") === "string" ? String(values.get("workDate")) : fallback.workDate,
@@ -1443,11 +1645,17 @@ function workLogMeta(record: WorkLog): Omit<WorkLog, "contentMarkdown"> {
   return meta;
 }
 
+function localWorkDate(now: number): string {
+  const date = new Date(now);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 function workLogId(taskId: string, workDate: string): string {
   return `${taskId}::${workDate}`;
 }
 
 function workLogFileName(record: Pick<WorkLog, "id" | "taskId" | "workDate">): string {
+  if (record.id.startsWith("worklog-v4-")) return `${safeId(record.id)}.md`;
   if (record.id === workLogId(record.taskId, record.workDate)) return `${record.workDate}.md`;
   return `${record.workDate}.conflict-${shortStableHash(record.id)}.md`;
 }

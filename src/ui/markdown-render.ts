@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import type { AttachmentMeta } from "../types.js";
+import type { AttachmentMeta, WorkLog } from "../types.js";
 import type { WorkspaceBackend } from "../workspace-backend.js";
 import { transformOutsideCodeFences } from "./markdown-fences.js";
 import { registerMarkdownMath } from "./markdown-math.js";
@@ -34,7 +34,7 @@ export interface MarkdownRenderer {
   release(): void;
 }
 
-export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string | null): MarkdownRenderer {
+export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string | null, record: WorkLog | null = null): MarkdownRenderer {
   const urls = new Map<string, string>();
   // TEST-V08-032：附件类型缓存，视频附件渲染为内嵌播放器。
   let metaCache: AttachmentMeta[] | null = null;
@@ -47,7 +47,9 @@ export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string
   async function resolveAttachment(id: string): Promise<string | null> {
     const cached = urls.get(id);
     if (cached) return cached;
-    const blob = await backend.readAttachment(id);
+    const blob = record && backend.readWorkLogAttachment
+      ? await backend.readWorkLogAttachment(record.id, id)
+      : await backend.readAttachment(record?.attachmentRefs?.[id] ?? id);
     if (!blob) { urls.delete(id); return null; }
     const url = URL.createObjectURL(blob);
     urls.set(id, url);
@@ -55,6 +57,10 @@ export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string
   }
 
   async function resolveKind(id: string): Promise<AttachmentMeta["kind"] | null> {
+    if (record?.attachmentRefs?.[id]) {
+      const blob = await backend.readAttachment(record.attachmentRefs[id]!);
+      if (blob?.type.startsWith("video/")) return "video";
+    }
     return (await listMetas()).find((meta) => meta.id === id)?.kind ?? null;
   }
 

@@ -47,7 +47,7 @@ export function registerWorkspaceBackendContract(name, setupBackend, verifyBacke
         workDate: "2026-08-12",
         contentMarkdown: "完成接口测试",
         progressPercent: 63.6,
-      }, 1_700_000_001_000);
+      }, Date.now());
       stage = "listWorkLogs";
       const listedWorklogs = await backend.listWorkLogs(contractTask.id);
       stage = "deleteWorkLog";

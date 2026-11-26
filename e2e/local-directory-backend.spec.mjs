@@ -39,7 +39,8 @@ registerWorkspaceBackendContract("LocalDirectoryBackend", async (page) => {
 
   expect(layout.names).toEqual(expect.arrayContaining(["file:workspace.json", "directory:tasks", "directory:trash"]));
   expect(layout.taskNames).toEqual(expect.arrayContaining(["file:task.json", "file:description.md", "directory:worklogs", "directory:attachments"]));
-  expect(layout.worklogNames).toContain("2026-08-12.md");
+  expect(layout.worklogNames).toHaveLength(1);
+  expect(layout.worklogNames[0]).toMatch(/^worklog-v4-[a-f0-9-]+\.md$/);
   expect(layout.attachmentNames.some((name) => name.includes("renamed.txt"))).toBe(true);
   expect(layout.format).toBe("task-workbench-workspace");
 });
@@ -427,7 +428,7 @@ test("external description, worklog, and attachment changes are rejected", async
     const state = globalThis.__createDefaultStateForTests();
     const task = { ...state.tasks[0], id: "conflict-task", title: "冲突测试", descriptionMarkdown: "browser description" };
     await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
-    await backend.saveWorkLog({ taskId: task.id, workDate: "2026-08-13", contentMarkdown: "browser log", progressPercent: 10 });
+    const worklog = await backend.saveWorkLog({ taskId: task.id, workDate: "2026-08-13", contentMarkdown: "browser log", progressPercent: 10 });
     const attachment = await backend.putAttachment(task.id, new File(["browser attachment"], "notes.txt", { type: "text/plain" }));
     await backend.loadWorkspace();
     await backend.getWorkLog(task.id, "2026-08-13");
@@ -441,7 +442,12 @@ test("external description, worklog, and attachment changes are rejected", async
     };
     await write(taskDirectory, "description.md", "external description");
     const worklogs = await taskDirectory.getDirectoryHandle("worklogs");
-    await write(worklogs, "2026-08-13.md", "external log");
+    let worklogName = "";
+    for await (const [name, handle] of worklogs.entries()) {
+      if (handle.kind === "file" && (await (await handle.getFile()).text()).includes(`id: ${JSON.stringify(worklog.id)}\n`)) worklogName = name;
+    }
+    if (!worklogName) throw new Error("The saved worklog file could not be found.");
+    await write(worklogs, worklogName, "external log");
     const attachments = await taskDirectory.getDirectoryHandle("attachments");
     const names = [];
     for await (const [name] of attachments.entries()) names.push(name);
@@ -450,7 +456,7 @@ test("external description, worklog, and attachment changes are rejected", async
     const messages = [];
     for (const operation of [
       () => backend.saveDescription(task.id, "next description"),
-      () => backend.saveWorkLog({ taskId: task.id, workDate: "2026-08-13", contentMarkdown: "next log", progressPercent: 20 }),
+      () => backend.saveWorkLog({ id: worklog.id, taskId: task.id, workDate: worklog.workDate, contentMarkdown: "next log", progressPercent: 20 }),
       () => backend.saveAttachment(attachment.id, new Blob(["next attachment"], { type: "text/plain" })),
     ]) {
       try { await operation(); messages.push(""); }
@@ -708,28 +714,35 @@ test("worklog conflicts offer cancel, conflict copy, and external reload (TEST-V
   await expect(page.locator("#workspaceStorageStatus")).toHaveText("本地目录：conflict-ui-workspace");
   await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
-  // TEST-V10-033：长期描述区块（description.md 编辑器）下线，外部修改冲突流程改由每日记录（worklogs/<date>.md）覆盖。
+  // TEST-V10-033：长期描述编辑器下线，外部修改冲突流程由实际选中的工作记录文件覆盖。
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  const worklogName = await page.evaluate(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}.md`;
+  const editor = page.locator("#worklogEditor [contenteditable='true'], #worklogEditor textarea").first();
+
+  // 先保存独立记录，按其实际 ID 找到文件后再模拟外部修改。
+  await editor.fill("browser-draft-zero");
+  await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 10_000 });
+  const worklogName = await page.evaluate(async () => {
+    const record = (await globalThis.__workspaceBackendForTests.listWorkLogs("task-1"))[0];
+    if (!record) throw new Error("The initial UI worklog was not saved.");
+    const root = await navigator.storage.getDirectory();
+    const workspace = await root.getDirectoryHandle("conflict-ui-workspace");
+    const task = await (await workspace.getDirectoryHandle("tasks")).getDirectoryHandle(encodeURIComponent(record.taskId));
+    const worklogs = await task.getDirectoryHandle("worklogs");
+    for await (const [name, handle] of worklogs.entries()) {
+      if (handle.kind === "file" && (await (await handle.getFile()).text()).includes(`id: ${JSON.stringify(record.id)}\n`)) return name;
+    }
+    throw new Error("The saved UI worklog file could not be found.");
   });
   const writeExternalWorklog = (content) => page.evaluate(async ({ name, value }) => {
     const root = await navigator.storage.getDirectory();
     const workspace = await root.getDirectoryHandle("conflict-ui-workspace");
     const task = await (await workspace.getDirectoryHandle("tasks")).getDirectoryHandle(encodeURIComponent("task-1"));
     const worklogs = await task.getDirectoryHandle("worklogs", { create: true });
-    const writable = await (await worklogs.getFileHandle(name, { create: true })).createWritable();
+    const writable = await (await worklogs.getFileHandle(name)).createWritable();
     await writable.write(value);
     await writable.close();
   }, { name: worklogName, value: content });
-  const editor = page.locator("#worklogEditor [contenteditable='true'], #worklogEditor textarea").first();
-
-  // 先落一版本地内容，让 worklogs/<date>.md 真的存在，再制造外部修改。
-  await editor.fill("browser-draft-zero");
-  await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 10_000 });
-
   await writeExternalWorklog("external-one");
   await editor.fill("browser-draft-one");
   await expect(page.locator("#conflictDialog")).toBeVisible({ timeout: 5_000 });
@@ -740,19 +753,20 @@ test("worklog conflicts offer cancel, conflict copy, and external reload (TEST-V
   await page.locator("#worklogRetry").click();
   await expect(page.locator("#conflictDialog")).toBeVisible();
   await page.locator("#conflictCopy").click();
-  await expect(page.locator("#toast")).toContainText(/已保存为 worklogs\/.*conflict-/);
   await expect(page.locator("#worklogEditor textarea")).toHaveValue("external-one", { timeout: 20_000 });
-  const copy = await page.evaluate(async () => {
+  const copy = await page.evaluate(async (originalName) => {
     const root = await navigator.storage.getDirectory();
     const workspace = await root.getDirectoryHandle("conflict-ui-workspace");
     const task = await (await workspace.getDirectoryHandle("tasks")).getDirectoryHandle(encodeURIComponent("task-1"));
     const worklogs = await task.getDirectoryHandle("worklogs");
     for await (const [name, handle] of worklogs.entries()) {
-      if (handle.kind === "file" && name.includes(".conflict-")) return (await handle.getFile()).text();
+      if (handle.kind === "file" && name !== originalName && name.includes(".conflict-")) return { name, content: await (await handle.getFile()).text() };
     }
-    return "";
-  });
-  expect(copy.trimEnd()).toBe("browser-draft-one");
+    return null;
+  }, worklogName);
+  expect(copy).not.toBeNull();
+  expect(copy.content.trimEnd()).toBe("browser-draft-one");
+  await expect(page.locator("#toast")).toContainText(`已保存为 worklogs/${copy.name}`);
 
   await writeExternalWorklog("external-two");
   const refreshedEditor = page.locator("#worklogEditor [contenteditable='true'], #worklogEditor textarea").first();
@@ -888,7 +902,7 @@ test("attachment folders: creation rules, depth limits and empty-folder persiste
   expect(result.errors.duplicate).toContain("已存在");
   expect(result.before).toEqual(["A", "A/B", "A/B/C", "A/B/C/D"]);
   expect(result.after).toEqual(result.before);
-  expect(result.schemaVersion).toBe(3);
+  expect(result.schemaVersion).toBe(4);
   expect(result.attachmentFolders).toEqual(["A", "A/B", "A/B/C", "A/B/C/D"]);
   expect(result.diskEntries).toEqual(["directory:A"]);
 });
@@ -956,7 +970,7 @@ test("uploading a folder stores it as real nested directories (TEST-V10-020)", a
   expect(rootFiles[0].endsWith("--扁平.txt")).toBe(true);
   expect(result.yearEntries.some((name) => name.endsWith("--预算.xlsx"))).toBe(true);
   expect(result.attachmentFolders).toEqual(["报告", "报告/2026"]);
-  expect(result.schemaVersion).toBe(3);
+  expect(result.schemaVersion).toBe(4);
 });
 
 test("moving an attachment keeps content and hash, and rewrites the disk location (TEST-V10-019)", async ({ page }) => {
