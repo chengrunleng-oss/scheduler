@@ -1,7 +1,7 @@
 import { renderPlainMarkdown } from "./markdown-render.js";
 import { icon, type IconName } from "./icons.js";
 import { withShortcut } from "./shortcuts.js";
-import { createMarkdownScrollSync } from "./markdown-scroll-sync.js";
+import { createMarkdownScrollSync, type MarkdownScrollState } from "./markdown-scroll-sync.js";
 
 export interface MarkdownEditorOptions {
   host: HTMLElement;
@@ -24,8 +24,14 @@ export interface MarkdownEditorOptions {
   onSplitRatioChange?: ((ratio: number) => void) | undefined;
 }
 
+export interface MarkdownEditorViewState extends MarkdownScrollState {
+  previewExpanded: boolean;
+}
+
 export interface MarkdownEditorHandle {
   getMarkdown(): string;
+  getViewState(): MarkdownEditorViewState;
+  restoreViewState(state: MarkdownEditorViewState): void;
   focus(): void;
   setReadonly(value: boolean): void;
   // 输入法合成中（拼音未提交为汉字）时为 true；保存方应跳过并稍后重试。
@@ -264,16 +270,29 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
   // TEST-V08-033：外部按钮（如区块放大）放在“收起/展开编译稿”键右侧。
   for (const extra of options.toolbarExtras ?? []) toolbar.append(extra);
 
-  toggle.addEventListener("click", () => {
-    // TEST-V10-034：不再切换源码/预览，而是收起或展开编译稿（专注写源码）。
-    const expanded = split.classList.toggle("preview-mode");
+  function setPreviewExpanded(expanded: boolean): void {
+    split.classList.toggle("preview-mode", expanded);
     toggle.setAttribute("aria-pressed", String(expanded));
     toggle.title = expanded ? `收起${previewLabel}，只看${sourceLabel}` : `展开${previewLabel}`;
     toggle.setAttribute("aria-label", toggle.title);
     toggle.replaceChildren(icon(expanded ? "Eye" : "FilePenLine", 15), document.createTextNode(expanded ? previewLabel : `展开${previewLabel}`));
+  }
+
+  toggle.addEventListener("click", () => {
+    // TEST-V10-034：不再切换源码/预览，而是收起或展开编译稿（专注写源码）。
+    const expanded = !split.classList.contains("preview-mode");
+    scrollSync.preparePreviewToggle();
+    const sourcePosition = scrollSync.getState().source;
+    setPreviewExpanded(expanded);
     if (expanded) void renderPreview();
-    else textarea.focus();
-    scrollSync.refresh();
+    else {
+      // Focusing a textarea can scroll its old caret into view even when the
+      // user was reading a different paragraph in the synchronized preview.
+      textarea.focus({ preventScroll: true });
+      textarea.scrollTop = sourcePosition.top;
+      textarea.scrollLeft = sourcePosition.left;
+    }
+    scrollSync.layoutChanged();
   });
 
   // ---- 事件 ----
@@ -407,6 +426,12 @@ function buildEditor(options: MarkdownEditorOptions): MarkdownEditorHandle {
 
   return {
     getMarkdown: () => textarea.value,
+    getViewState: () => ({ ...scrollSync.getState(), previewExpanded: split.classList.contains("preview-mode") }),
+    restoreViewState(state) {
+      if (destroyed) return;
+      setPreviewExpanded(state.previewExpanded);
+      scrollSync.restore({ ...state, active: state.previewExpanded ? state.active : "source" });
+    },
     focus: () => textarea.focus(),
     isComposing: () => composing,
     setReadonly(value: boolean) {

@@ -20,7 +20,7 @@ import { createElement } from "./dom.js";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { icon } from "./icons.js";
-import { createMarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor.js";
+import { createMarkdownEditor, type MarkdownEditorHandle, type MarkdownEditorViewState } from "./markdown-editor.js";
 import { attachmentImageMarkdown, attachmentLinkMarkdown, createMarkdownRenderer, type MarkdownRenderer } from "./markdown-render.js";
 import { countAttachmentReferences, replaceAttachmentReferenceText } from "./attachment-references.js";
 import { isLightboxOpen } from "./lightbox.js";
@@ -32,6 +32,7 @@ import { openWorkLogComparison } from "./worklog-compare.js";
 
 export interface WorkspaceController {
   activateTask(taskId: string | null, tab: WorkspaceTab): Promise<void>;
+  rememberView(): void;
   forgetTaskView(taskId: string): void;
   clearTaskViews(): void;
   setTab(tab: WorkspaceTab): Promise<void>;
@@ -41,6 +42,20 @@ export interface WorkspaceController {
   exitSectionZoom(): void;
   syncTaskState(): void;
   refreshAttachments(): Promise<void>;
+}
+
+interface ScrollPosition { top: number; left: number; }
+interface TaskViewState {
+  workDate: string;
+  recordId: string | null;
+  showTrash: boolean;
+  overview?: ScrollPosition;
+  worklog?: {
+    panel?: ScrollPosition;
+    history?: ScrollPosition;
+    editor?: { recordId: string | null; workDate: string; state: MarkdownEditorViewState };
+  };
+  attachments?: { folder: string; position: ScrollPosition };
 }
 
 export function createWorkspaceController(
@@ -58,9 +73,12 @@ export function createWorkspaceController(
   let activeWorkLogConflictOrigin: WorkLog["conflictOrigin"];
   let worklogRecords: WorkLog[] = [];
   let showWorklogTrash = false;
-  const taskViews = new Map<string, { workDate: string; recordId: string | null; showTrash: boolean }>();
+  const taskViews = new Map<string, TaskViewState>();
+  const overviewFields = els.detailForm.querySelector<HTMLElement>(".detail-fields")!;
+  const worklogPanel = els.worklogEditor.closest<HTMLElement>("#worklogPanel")!;
   let taskActivationRequest = 0;
   let worklogHistoryGeneration = 0;
+  let worklogHistoryTaskId: string | null = null;
   let worklogEditor: MarkdownEditorHandle | null = null;
   let worklogDirty = false;
   let worklogEditVersion = 0;
@@ -85,6 +103,7 @@ export function createWorkspaceController(
   } | null = null;
   let attachmentLibraryRequest = 0;
   let attachmentRenderGeneration = 0;
+  let attachmentListView: { taskId: string; folder: string } | null = null;
   // 附件文件树的当前目录（"" = 根目录）；切换任务/刷新工作区时回到根目录。
   let attachmentFolderPath = "";
   function invalidateAttachmentCache(): void {
@@ -118,7 +137,39 @@ export function createWorkspaceController(
     // Only open task tabs retain a view. Closing a tab removes its registration,
     // so a final flush cannot accidentally recreate the forgotten view.
     if (!activeTaskId || !taskViews.has(activeTaskId)) return;
-    taskViews.set(activeTaskId, { workDate: activeWorkDate, recordId: activeWorkLogId, showTrash: showWorklogTrash });
+    const view = taskViews.get(activeTaskId)!;
+    view.workDate = activeWorkDate;
+    view.recordId = activeWorkLogId;
+    view.showTrash = showWorklogTrash;
+    // Hidden panels report zero offsets. Only the visible page may update its view.
+    if (activeTab === "overview" && overviewFields.clientHeight) view.overview = scrollPosition(overviewFields);
+    if (activeTab === "worklog" && worklogPanel.clientHeight) {
+      const worklog = view.worklog ??= {};
+      worklog.panel = scrollPosition(worklogPanel);
+      if (worklogHistoryTaskId === activeTaskId && els.worklogHistory.clientHeight) worklog.history = scrollPosition(els.worklogHistory);
+      if (worklogEditor) worklog.editor = { recordId: activeWorkLogId, workDate: activeWorkDate, state: worklogEditor.getViewState() };
+    }
+    if (activeTab === "attachments" && els.attachmentsPanel.clientHeight
+      && attachmentListView?.taskId === activeTaskId && attachmentListView.folder === attachmentFolderPath) {
+      view.attachments = { folder: attachmentFolderPath, position: scrollPosition(els.attachmentsPanel) };
+    }
+  }
+
+  function scrollPosition(element: HTMLElement): ScrollPosition {
+    return { top: element.scrollTop, left: element.scrollLeft };
+  }
+
+  function restoreScroll(element: HTMLElement, position?: ScrollPosition): void {
+    element.scrollTop = position?.top ?? 0;
+    element.scrollLeft = position?.left ?? 0;
+  }
+
+  function restoreWorklogView(): void {
+    const view = activeTaskId ? taskViews.get(activeTaskId)?.worklog : undefined;
+    const editor = view?.editor;
+    if (editor && editor.recordId === activeWorkLogId && editor.workDate === activeWorkDate) worklogEditor?.restoreViewState(editor.state);
+    if (worklogHistoryTaskId === activeTaskId) restoreScroll(els.worklogHistory, view?.history);
+    restoreScroll(worklogPanel, view?.panel);
   }
 
   function replaceWorklogRenderer(renderer: MarkdownRenderer | null): void {
@@ -282,6 +333,7 @@ export function createWorkspaceController(
     }
     adoptWorklogRenderer(rendererSlot);
     worklogEditor = nextEditor;
+    restoreWorklogView();
     setSaveStatus(backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
     await renderWorklogHistory();
   }
@@ -370,12 +422,12 @@ export function createWorkspaceController(
     updateRecordHeading();
     const generation = ++worklogHistoryGeneration;
     const taskId = activeTaskId;
-    els.worklogHistory.replaceChildren();
-    if (!activeTaskId || !backend.available) {
-      els.worklogHistory.append(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无记录" }));
+    if (!taskId || !backend.available) {
+      els.worklogHistory.replaceChildren(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无记录" }));
+      worklogHistoryTaskId = taskId;
       return;
     }
-    const allRecords = await backend.listWorkLogs(activeTaskId, true);
+    const allRecords = await backend.listWorkLogs(taskId, true);
     if (generation !== worklogHistoryGeneration || taskId !== activeTaskId) return;
     worklogRecords = allRecords;
     const records = allRecords.filter((record) => Boolean(record.deletedAt) === showWorklogTrash);
@@ -383,11 +435,15 @@ export function createWorkspaceController(
     els.worklogTrashToggle.textContent = showWorklogTrash ? "返回记录" : `回收站${trashCount ? ` (${trashCount})` : ""}`;
     els.worklogTrashToggle.setAttribute("aria-pressed", String(showWorklogTrash));
     updateVersionControls();
-    if (!records.length) {
-      els.worklogHistory.append(createElement("p", { className: "workspace-empty", text: showWorklogTrash ? "回收站为空" : "暂无记录" }));
-      return;
-    }
-    for (const record of records) els.worklogHistory.append(createHistoryItem(record));
+    // Keep the existing list until the read finishes, including any scrolling
+    // done during autosave. A different task starts at its own saved offset.
+    const position = worklogHistoryTaskId === taskId && els.worklogHistory.clientHeight
+      ? scrollPosition(els.worklogHistory) : taskViews.get(taskId)?.worklog?.history;
+    const items = records.length ? records.map(createHistoryItem)
+      : [createElement("p", { className: "workspace-empty", text: showWorklogTrash ? "回收站为空" : "暂无记录" })];
+    els.worklogHistory.replaceChildren(...items);
+    worklogHistoryTaskId = taskId;
+    restoreScroll(els.worklogHistory, position);
   }
 
   function worklogFixedBlockedReason(
@@ -670,7 +726,6 @@ export function createWorkspaceController(
     const generation = ++attachmentRenderGeneration;
     const activation = taskActivationRequest;
     const folderPath = attachmentFolderPath;
-    els.attachmentList.replaceChildren();
     clearAttachmentPreview();
     const task = currentTask();
     const editable = Boolean(task && task.status === "active" && backend.available);
@@ -679,16 +734,26 @@ export function createWorkspaceController(
     els.importWorklog.disabled = !editable;
     if (!task || !backend.available) {
       attachmentFolderPath = "";
+      attachmentListView = null;
       renderAttachmentBreadcrumb();
-      els.attachmentList.append(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无附件" }));
+      els.attachmentList.replaceChildren(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无附件" }));
       wireAttachmentDragAndDrop();
       return;
+    }
+    if (attachmentListView?.taskId !== task.id || attachmentListView.folder !== folderPath) {
+      attachmentListView = null;
+      els.attachmentList.replaceChildren();
     }
     const { items, folders, estimate } = await loadAttachmentLibrary(task.id);
     if (generation !== attachmentRenderGeneration || activation !== taskActivationRequest
       || task.id !== activeTaskId || folderPath !== attachmentFolderPath) return;
     // 当前目录可能已被改名或删除：退回根目录，避免停留在不存在的路径上。
     if (attachmentFolderPath && !folders.includes(attachmentFolderPath)) attachmentFolderPath = "";
+    const saved = taskViews.get(task.id)?.attachments;
+    const position = attachmentListView?.taskId === task.id && attachmentListView.folder === attachmentFolderPath && els.attachmentsPanel.clientHeight
+      ? scrollPosition(els.attachmentsPanel) : saved?.folder === attachmentFolderPath ? saved.position : undefined;
+    els.attachmentList.replaceChildren();
+    attachmentListView = { taskId: task.id, folder: attachmentFolderPath };
     const currentIds = new Set(items.map((item) => item.id));
     for (const id of [...selectedAttachmentIds]) if (!currentIds.has(id)) selectedAttachmentIds.delete(id);
     const taskUsage = items.reduce((total, item) => total + item.size, 0);
@@ -705,11 +770,13 @@ export function createWorkspaceController(
         text: attachmentFolderPath ? "这个文件夹是空的。" : "暂无附件",
       }));
       wireAttachmentDragAndDrop();
+      restoreScroll(els.attachmentsPanel, position);
       return;
     }
     for (const path of childFolders) els.attachmentList.append(createAttachmentFolderRow(path, folders, items, editable));
     for (const meta of childFiles) els.attachmentList.append(createAttachmentRow(meta, editable));
     wireAttachmentDragAndDrop();
+    restoreScroll(els.attachmentsPanel, position);
   }
 
   // TEST-V10-020：面包屑（根目录 → … → 当前目录）；每一段都是导航按钮与拖拽落点。
@@ -1088,6 +1155,7 @@ export function createWorkspaceController(
     [els.collapseHistory, "记录列表"],
   ]);
   function setSectionCollapsed(section: HTMLElement, button: HTMLButtonElement, collapsed: boolean): void {
+    rememberTaskView();
     const label = collapseLabels.get(button) ?? "区块";
     section.classList.toggle("section-collapsed", collapsed);
     button.setAttribute("aria-pressed", String(collapsed));
@@ -1992,8 +2060,11 @@ export function createWorkspaceController(
     async activateTask(taskId, tab) {
       const request = ++taskActivationRequest;
       if (activeTaskId === taskId) {
+        const changedTab = activeTab !== tab;
         if (taskId && !taskViews.has(taskId)) taskViews.set(taskId, { workDate: activeWorkDate, recordId: activeWorkLogId, showTrash: showWorklogTrash });
         activeTab = tab;
+        if (changedTab && tab === "overview") restoreScroll(overviewFields, taskId ? taskViews.get(taskId)?.overview : undefined);
+        if (changedTab && tab === "worklog" && worklogEditor) restoreWorklogView();
         if (tab === "worklog") await mountEditors();
         if (tab === "attachments") await renderAttachments();
         return;
@@ -2009,15 +2080,21 @@ export function createWorkspaceController(
       activeWorkLogConflictOrigin = undefined;
       worklogRecords = [];
       showWorklogTrash = view?.showTrash ?? false;
-      if (taskId) taskViews.set(taskId, { workDate: activeWorkDate, recordId: activeWorkLogId, showTrash: showWorklogTrash });
+      if (taskId && !view) taskViews.set(taskId, { workDate: activeWorkDate, recordId: activeWorkLogId, showTrash: showWorklogTrash });
       els.worklogDate.value = activeWorkDate;
+      worklogHistoryTaskId = null;
+      els.worklogHistory.replaceChildren();
       clearAttachmentPreview();
+      attachmentListView = null;
+      els.attachmentList.replaceChildren();
       // TEST-V10-020：换任务时附件文件树回到根目录，避免带着上一个任务的路径。
       attachmentFolderPath = "";
       selectedAttachmentIds.clear();
+      if (taskId && tab === "overview") restoreScroll(overviewFields, view?.overview);
       if (taskId && tab === "worklog") await mountEditors();
       if (taskId && tab === "attachments") await renderAttachments();
     },
+    rememberView: rememberTaskView,
     forgetTaskView(taskId) { taskViews.delete(taskId); },
     clearTaskViews() { taskViews.clear(); },
     async setTab(tab) {

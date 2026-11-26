@@ -205,6 +205,7 @@ export function bindEvents(
   }
 
   async function activateSelection(taskId: string | null, tab: WorkspaceTab): Promise<void> {
+    workspace.rememberView();
     const changedTask = selectedTaskId !== taskId;
     selectedTaskId = taskId;
     workspaceTab = tab;
