@@ -43,6 +43,13 @@ const IMPORT_REPORT_FILE = "latest-report.json";
 
 type PermissionMode = "read" | "readwrite";
 
+export class MissingWorkspaceIndexError extends Error {
+  constructor() {
+    super("本地工作区缺少 workspace.json，已阻止写入；请恢复索引或改选正确目录。");
+    this.name = "MissingWorkspaceIndexError";
+  }
+}
+
 export interface WorkspaceDirectoryHandle extends FileSystemDirectoryHandle {
   queryPermission?(descriptor?: { mode?: PermissionMode }): Promise<PermissionState>;
   requestPermission?(descriptor?: { mode?: PermissionMode }): Promise<PermissionState>;
@@ -175,7 +182,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     const index = await read(WORKSPACE_FILE, () => readJsonIfExists<WorkspaceIndexFile>(root, WORKSPACE_FILE));
     if (!index) {
       if (await read("目录内容", () => directoryHasEntries(root))) {
-        throw new Error("本地工作区缺少 workspace.json，已阻止写入；请恢复索引或改选正确目录。");
+        throw new MissingWorkspaceIndexError();
       }
       this.lastRevision = null;
       this.currentWorkspaceId = undefined;
@@ -272,7 +279,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     return this.enqueueWrite(async () => {
       const current = await readJsonIfExists<WorkspaceIndexFile>(this.root, WORKSPACE_FILE);
       if (!current && await directoryHasEntries(this.root)) {
-        throw new Error("本地工作区缺少 workspace.json，已阻止写入；请恢复索引或改选正确目录。");
+        throw new MissingWorkspaceIndexError();
       }
       this.assertRevision(current?.revision ?? null);
       const tasksDirectory = await this.root.getDirectoryHandle(TASKS_DIRECTORY, { create: true });

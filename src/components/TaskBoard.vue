@@ -45,7 +45,7 @@
           <button id="createWorkspaceDirectory" class="button primary" type="button"><i data-lucide="folder-plus"></i><span>创建工作区</span></button>
           <button id="openWorkspaceDirectory" class="button secondary" type="button"><i data-lucide="folder-open"></i><span>打开已有工作区</span></button>
         </div>
-        <small>创建时选择一个空文件夹；已有工作区请选择包含 workspace.json 的文件夹。</small>
+        <small>首次使用请新建独立的空文件夹（如 SchedulerData），不要选择下载代码的项目目录。已有工作区请选择直接包含 workspace.json 的文件夹。</small>
       </section>
       <div class="board-toolbar">
         <div class="board-search-row">

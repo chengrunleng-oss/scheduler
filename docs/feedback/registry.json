@@ -1,7 +1,7 @@
 {
   "document_type": "scheduler_findings_registry",
   "format_version": 1,
-  "updated": "2026-10-01",
+  "updated": "2026-11-27",
   "release_gate": {
     "target_release": "v0.8-merge-import",
     "status": "blocked",
@@ -2780,6 +2780,26 @@
       "history": [
         { "date": "2026-11-03", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈扁平化风格下看不出父子文件夹归属，要求所有风格都有缩进等层级提示。" },
         { "date": "2026-11-03", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ea8e91d：统一层级缩进 + 每档引导线笔触 + 窄屏收窄，新增八档几何 e2e 与 ui 契约。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-048",
+      "severity": "P2",
+      "category": "workspace-onboarding",
+      "kind": "defect",
+      "title": "首次创建与打开已有工作区缺少意图区分，误选目录时提示容易被理解为代码缺文件",
+      "status": "open",
+      "fix_commit": null,
+      "verified_by": [],
+      "evidence": [
+        "用户提供新用户从 GitHub 拉取代码并按说明运行后的截图，页面停留在工作区欢迎页，提示“本地工作区缺少 workspace.json，已阻止写入；请恢复索引或改选正确目录。”截图无法确认实际选择的目录。",
+        "原实现中“创建工作区”和“打开已有工作区”共用 switchWorkspaceDirectory(false)，都先读取所选目录；非空且不含 workspace.json 的目录统一触发缺少索引提示。因此新用户误选代码目录或其他非空普通目录时，也会收到类似已有数据损坏的提示。",
+        "README 的启动步骤没有紧接说明首次创建独立空数据目录，界面仅在按钮下的小字中说明空目录要求。"
+      ],
+      "required_action": "区分创建与打开的用户意图：创建时明确要求独立空目录并由应用生成 workspace.json，打开时说明应选择含该文件的已有工作区；对非空普通目录、代码目录和疑似索引丢失分别提供可执行提示，保持已有文件和损坏工作区的写入保护，补充首次使用说明与回归验证。",
+      "resolution": null,
+      "history": [
+        { "date": "2026-11-27", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "新用户截图反馈缺少 workspace.json；只读核对确认创建与打开共用流程，需区分意图并完善首次使用指引。" }
       ]
     }
   ]
