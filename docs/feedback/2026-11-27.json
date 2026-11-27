@@ -1,0 +1,170 @@
+{
+  "document_type": "scheduler_test_feedback",
+  "format_version": 17,
+  "test_date": "2026-11-27",
+  "target_branch": "deepseek/test-feedback-fixes",
+  "source_revision": "0ac04508ace7c6a5e0336f19da243f09145f9761",
+  "target_release": "v0.8-merge-import",
+  "document_policy": "本文件整体替换上一轮反馈，仅记录本轮 TEST-V10-048/049、相关旧断言适配和实际验证结果；问题生命周期与发布门槛以 docs/feedback/registry.json 为唯一权威。",
+  "format_history": [
+    {
+      "version": 16,
+      "changes": "引入 verified_progress、open_findings 与 release_gate 精简结构，问题编号收敛为 TEST-V08-xxx。"
+    },
+    {
+      "version": 17,
+      "changes": "source_revision 强制为纯提交哈希（可复现性规则）；新增 pending_verification 与 resolved_findings 分区、exit_criteria 带状态、format_history 与 registry 引用；发布门槛权威归属 docs/feedback/registry.json。"
+    }
+  ],
+  "overall_result": {
+    "status": "passed_with_manual_verification_pending",
+    "release_gate": "blocked",
+    "summary": "本轮修复首次工作区创建与打开的提示混淆（TEST-V10-048），以及导入或回滚后复用旧附件缓存（TEST-V10-049）。最终已提交修订的 5 项定点浏览器回归、217 项 Node 测试与 235 项 Playwright 测试全部通过；历史 Windows 真实目录人工验收 TEST-V08-007 仍未完成，发布门槛继续阻塞。"
+  },
+  "test_execution": {
+    "post_fix_verification": {
+      "command": "npm run verify",
+      "result": "passed",
+      "stages": [
+        {
+          "name": "测试反馈文档校验（validate:feedback）",
+          "result": "passed"
+        },
+        {
+          "name": "Vue TypeScript typecheck",
+          "result": "passed"
+        },
+        {
+          "name": "Vite production build",
+          "result": "passed"
+        },
+        {
+          "name": "Node unit and structural tests",
+          "result": "passed",
+          "passed": 217,
+          "failed": 0
+        },
+        {
+          "name": "dist consistency check",
+          "result": "passed"
+        },
+        {
+          "name": "Playwright browser tests",
+          "result": "passed",
+          "passed": 235,
+          "failed": 0
+        }
+      ],
+      "onboarding_coverage": {
+        "file": "e2e/workspace-onboarding.spec.mjs",
+        "passed": 7,
+        "included_in_browser_total": true
+      }
+    },
+    "targeted_regression": {
+      "source_revision": "0ac04508ace7c6a5e0336f19da243f09145f9761",
+      "result": "passed",
+      "passed": 5,
+      "failed": 0,
+      "scope": "浏览器存储纯度、工作区两层标签栏与视口布局、快捷键帮助、附件导入回滚、宽度持久化及手机全屏。"
+    },
+    "legacy_assertion_updates": [
+      "浏览器允许保存偏好与按工作区隔离的阅读位置，继续断言任务正文、工作记录和附件内容不进入浏览器存储。",
+      "刷新后使用已恢复的任务工作区，校验任务标签栏和页面标签栏依次相邻；适配 390px 手机全屏、725px 布局及桌面宽度恢复。",
+      "快捷键帮助校验具体操作含义，覆盖立即保存、任务标签首尾跳转及关闭标签，替代固定行数假设。"
+    ],
+    "limitations": [
+      "本轮自动化未完成 TEST-V08-007 所要求的真实 Windows Chrome/Edge 目录权限、磁盘故障及恢复人工验收。",
+      "本轮未重新采集视觉基线，不将旧轮次的视觉检查结果记作本轮验证。"
+    ]
+  },
+  "verified_progress": [
+    "TEST-V10-048：首次使用说明和创建/打开意图区分已落实，误选目录保持原文件不变。",
+    "TEST-V10-049：导入与回滚清理附件缓存及旧请求，不再将缓存空列表当成导入后的结果。"
+  ],
+  "open_findings": [],
+  "pending_verification": [
+    {
+      "id": "TEST-V08-007",
+      "severity": "P1",
+      "category": "manual-windows-acceptance",
+      "title": "真实 Windows 本地目录验收尚未完成",
+      "evidence": [
+        "现有 Playwright 自动化使用 Chromium OPFS 和代理目录句柄，不能完整代表 Windows NTFS 权限撤销、杀毒软件占用、同步软件竞争、真实文件选择器和磁盘故障。"
+      ],
+      "required_action": "在 Chrome 或 Edge 中选择真实 Windows 测试目录，完成 v5/v6 导入、工作记录与附件冲突、重复导入、持久化恢复记录、权限撤销、写入中断、失败回滚和重新打开后的内容核验。"
+    }
+  ],
+  "resolved_findings": [
+    {
+      "id": "TEST-V10-048",
+      "severity": "P2",
+      "category": "workspace-onboarding",
+      "title": "首次创建与打开已有工作区缺少意图区分，误选目录时提示容易被理解为代码缺文件",
+      "evidence": [
+        "e2e/workspace-onboarding.spec.mjs：7 个场景覆盖误选代码目录、打开未初始化非空目录、打开空目录、创建空工作区、对已有工作区误点创建、打开已有工作区、目录读取超时；最终全部包含在 235 项通过的浏览器验证中。",
+        "创建与打开分别提供符合操作意图的提示，拒绝误选目录时比较完整目录快照以确认原文件不变；创建空工作区时验证自动生成有效 workspace.json 并可加载。",
+        "0ac04508ace7c6a5e0336f19da243f09145f9761：npm run verify 全部通过，包括 217 项 Node 测试、235 项 Playwright 测试、反馈校验、类型检查、正式构建和构建产物一致性检查。"
+      ],
+      "required_action": "区分创建与打开的用户意图：创建时明确要求独立空目录并由应用生成 workspace.json，打开时说明应选择含该文件的已有工作区；对非空普通目录、代码目录和疑似索引丢失分别提供可执行提示，保持已有文件和损坏工作区的写入保护，补充首次使用说明与回归验证。",
+      "resolution": {
+        "fix_commit": "baa22b9b983e7206b7f038765f07f7133b19aefe",
+        "verified_by": [
+          "e2e/workspace-onboarding.spec.mjs：7 个场景覆盖误选代码目录、打开未初始化非空目录、打开空目录、创建空工作区、对已有工作区误点创建、打开已有工作区、目录读取超时；最终全部包含在 235 项通过的浏览器验证中。",
+          "创建与打开分别提供符合操作意图的提示，拒绝误选目录时比较完整目录快照以确认原文件不变；创建空工作区时验证自动生成有效 workspace.json 并可加载。",
+          "0ac04508ace7c6a5e0336f19da243f09145f9761：npm run verify 全部通过，包括 217 项 Node 测试、235 项 Playwright 测试、反馈校验、类型检查、正式构建和构建产物一致性检查。"
+        ]
+      }
+    },
+    {
+      "id": "TEST-V10-049",
+      "severity": "P2",
+      "category": "attachment-cache-invalidation",
+      "title": "导入或回滚未清理附件缓存，重新打开同一任务仍显示旧附件列表",
+      "evidence": [
+        "e2e/workbench.spec.mjs 的附件持久化、导入和回滚场景固定 Date 而保留计时器运行，预先缓存空列表，验证缓存不能靠 4 秒 TTL 过期掩盖问题：二次导入后显示 2 行附件，即时及持久恢复点回滚后恢复空列表。",
+        "src/ui/workspace.ts：clearTaskViews 同步失效附件缓存与列表视图，递增请求编号和渲染代次；现有请求编号与渲染代次检查阻止旧读取回写缓存或覆盖新界面。",
+        "0ac04508ace7c6a5e0336f19da243f09145f9761：5 项定点浏览器回归全部通过，随后 npm run verify 的 217 项 Node 和 235 项 Playwright 测试全部通过。"
+      ],
+      "required_action": "工作区导入或回滚清理任务视图时，同时失效附件缓存和附件列表视图，递增缓存请求与渲染代次，使等待中的旧读取不能重新写回缓存或覆盖新界面；验证导入后及时显示新附件、回滚后清除旧附件，并覆盖有效期内与旧请求延迟完成的场景。",
+      "resolution": {
+        "fix_commit": "0ac04508ace7c6a5e0336f19da243f09145f9761",
+        "verified_by": [
+          "e2e/workbench.spec.mjs 的附件持久化、导入和回滚场景固定 Date 而保留计时器运行，预先缓存空列表，验证缓存不能靠 4 秒 TTL 过期掩盖问题：二次导入后显示 2 行附件，即时及持久恢复点回滚后恢复空列表。",
+          "src/ui/workspace.ts：clearTaskViews 同步失效附件缓存与列表视图，递增请求编号和渲染代次；现有请求编号与渲染代次检查阻止旧读取回写缓存或覆盖新界面。",
+          "0ac04508ace7c6a5e0336f19da243f09145f9761：5 项定点浏览器回归全部通过，随后 npm run verify 的 217 项 Node 和 235 项 Playwright 测试全部通过。"
+        ]
+      }
+    }
+  ],
+  "release_gate": {
+    "status": "blocked",
+    "exit_criteria": [
+      {
+        "description": "本轮 TEST-V10-048/049 修复通过自动化验证。",
+        "status": "met",
+        "finding_ids": [
+          "TEST-V10-048",
+          "TEST-V10-049"
+        ],
+        "evidence": "实际被测修订 0ac04508ace7c6a5e0336f19da243f09145f9761：5 项定点回归、217 项 Node 测试与 235 项 Playwright 测试全部通过。"
+      },
+      {
+        "description": "完成真实 Windows Chrome/Edge 本地目录导入合并与故障恢复人工验收。",
+        "status": "pending",
+        "finding_ids": [
+          "TEST-V08-007"
+        ]
+      }
+    ]
+  },
+  "registry": "docs/feedback/registry.json",
+  "repository_state": {
+    "branch": "deepseek/test-feedback-fixes",
+    "head": "0ac04508ace7c6a5e0336f19da243f09145f9761",
+    "feature_changes_committed": true,
+    "clean_when_tested": true,
+    "merge_performed": false,
+    "note": "本轮结果描述合并前已提交修订的验证状态；反馈归档随后单独提交。"
+  }
+}

@@ -48,7 +48,7 @@ export interface Dialogs {
   // TEST-V10-008：快捷键帮助（只读展示，关闭由 data-close-dialog 统一处理）。
   showShortcuts(): void;
   resolveConflict(message: string): Promise<"reload" | "copy" | "cancel">;
-  toast(message: string): void;
+  toast(message: string, durationMs?: number): void;
 }
 
 export function createDialogs(els: Elements): Dialogs {
@@ -335,13 +335,13 @@ export function createDialogs(els: Elements): Dialogs {
       });
     },
 
-    toast(message) {
+    toast(message, durationMs = 2800) {
       window.clearTimeout(toastTimer);
       els.toast.textContent = message;
       els.toast.hidden = false;
       toastTimer = window.setTimeout(() => {
         els.toast.hidden = true;
-      }, 2800);
+      }, durationMs);
     },
   };
 }

@@ -4,10 +4,10 @@ import { loadDirectoryWorkspace } from "./workspace-loader.js";
 import App from "./App.vue";
 import "./styles/index.css";
 import { createDefaultState, createEmptyState, hydrateState } from "./domain.js";
-import { LocalDirectoryBackend, type WorkspaceDirectoryHandle } from "./local-directory-backend.js";
+import { LocalDirectoryBackend, MissingWorkspaceIndexError, type WorkspaceDirectoryHandle } from "./local-directory-backend.js";
 import { createStore } from "./store.js";
 import type { AppState } from "./types.js";
-import type { WorkspaceBackend } from "./workspace-backend.js";
+import type { WorkspaceBackend, WorkspaceLoadResult } from "./workspace-backend.js";
 import { LegacyBrowserImportReader } from "./workspace-db.js";
 import { hasLegacyStateInStorage, loadPreferencesFromStorage, savePreferencesToStorage } from "./storage.js";
 import { UnavailableWorkspaceBackend } from "./unavailable-workspace-backend.js";
@@ -169,8 +169,8 @@ window.addEventListener("pagehide", () => { void currentSave.finally(() => backe
 els.chooseWorkspaceDirectory.addEventListener("click", () => {
   void switchWorkspaceDirectory(false);
 });
-els.createWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false); });
-els.openWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false); });
+els.createWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false, "create"); });
+els.openWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false, "open"); });
 
 els.reauthorizeWorkspaceDirectory.addEventListener("click", () => {
   void switchWorkspaceDirectory(true);
@@ -185,7 +185,7 @@ els.emptyStateAction.addEventListener("click", () => {
 
 els.reselectWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false); });
 
-async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
+async function switchWorkspaceDirectory(reauthorize: boolean, intent: "select" | "create" | "open" = "select"): Promise<void> {
   if (els.chooseWorkspaceDirectory.disabled) return;
   if (!(await flushBeforeBackendSwitch())) return;
   if (!LocalDirectoryBackend.supported()) {
@@ -209,6 +209,19 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
       }).showDirectoryPicker;
       handle = await picker.call(window, { id: "task-workbench-workspace", mode: "readwrite" }) as WorkspaceDirectoryHandle;
     }
+    if (intent === "create") {
+      let hasIndex = false;
+      try {
+        await withTimeout(handle.getFileHandle("workspace.json"), 30_000, "目录读取没有响应，请重试或选择另一个本地目录。");
+        hasIndex = true;
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
+      }
+      if (hasIndex) {
+        dialogs.toast(`“${handle.name}”已包含 workspace.json。请点击“打开已有工作区”继续使用其中的数据。`, 10_000);
+        return;
+      }
+    }
     const directoryBackend = new LocalDirectoryBackend(handle);
     switchingBackend = directoryBackend;
     if (reauthorize && !(await withTimeout(directoryBackend.ensurePermission(true), 30_000, "目录授权尚未完成，请取消浏览器中的授权提示后重试，或重新选择原目录。"))) {
@@ -216,10 +229,26 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
       return;
     }
 
-    const existing = await loadDirectoryWorkspace(directoryBackend, (message) => {
-      els.workspaceStorageStatus.textContent = message;
-      if (!backend.available) els.emptyStateText.textContent = message;
-    });
+    const openDirectoryHint = `“${handle.name}”中未找到 workspace.json。已有工作区请选择直接包含该文件的目录；若原目录索引丢失，请从备份恢复。首次使用请点击“创建工作区”并选择独立的空文件夹。当前目录未改动。`;
+    let existing: WorkspaceLoadResult;
+    try {
+      existing = await loadDirectoryWorkspace(directoryBackend, (message) => {
+        els.workspaceStorageStatus.textContent = message;
+        if (!backend.available) els.emptyStateText.textContent = message;
+      });
+    } catch (error) {
+      if (!reauthorize && error instanceof MissingWorkspaceIndexError) {
+        dialogs.toast(intent === "create"
+          ? `“${handle.name}”不是空文件夹。请新建并选择一个独立的空文件夹（如 SchedulerData），不要选择下载代码的项目目录。当前目录未改动。`
+          : openDirectoryHint, 10_000);
+        return;
+      }
+      throw error;
+    }
+    if (intent === "open" && !existing.recovered) {
+      dialogs.toast(openDirectoryHint, 10_000);
+      return;
+    }
     if (existing.recovered) {
       if (!(await dialogs.confirm("打开本地工作区", `切换到“${handle.name}”并重新加载其中的任务吗？`))) return;
     } else {

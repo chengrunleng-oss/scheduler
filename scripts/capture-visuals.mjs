@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const output = fileURLToPath(new URL("../output/playwright/", import.meta.url));
+const output = fileURLToPath(new URL("../docs/visual-baselines/", import.meta.url));
 const host = "127.0.0.1";
 const port = 4180;
 const primaryTask = "确定今天最重要的一件事";

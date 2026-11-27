@@ -1258,17 +1258,26 @@ test("attachment folders can be created, moved, renamed and recursively deleted 
 });
 
 test("task workspace panel is flush with the viewport top in every layout (TEST-V10-024)", async ({ page }) => {
-  for (const [width, expectedPosition] of [[1440, "relative"], [1280, "relative"], [1024, "static"], [725, "fixed"]]) {
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await expect(page.locator("#taskDetail.is-open")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => {
+    const key = `task-workbench-view-v1:${encodeURIComponent(globalThis.__workspaceBackendForTests.workspaceId)}`;
+    return JSON.parse(localStorage.getItem(key) ?? "null")?.selectedTaskId;
+  })).toBe("task-1");
+  for (const [width, expectedPosition, expectedTop] of [[1440, "relative", 0], [1280, "relative", 0], [1024, "static", 0], [725, "fixed", 64], [390, "fixed", 0]]) {
     await page.setViewportSize({ width, height: 900 });
     await page.reload();
-    await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
-    await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+    await page.waitForFunction(() => document.documentElement.dataset.appReady === "true" && Boolean(globalThis.__workspaceBackendForTests?.available));
+    await expect(page.locator("#taskDetail.is-open")).toBeVisible();
     await expect(page.locator("#appShell")).toHaveClass(/workspace-open/);
+    await expect(page.locator("#openTaskTabs")).toBeVisible();
+    await expect(page.locator("#workspaceTabs")).toBeVisible();
     await page.waitForTimeout(320);
     const geometry = await page.evaluate(() => {
       const panel = document.querySelector("#taskDetail");
       const box = panel.getBoundingClientRect();
       const header = panel.querySelector(".detail-header").getBoundingClientRect();
+      const taskTabs = panel.querySelector("#openTaskTabs").getBoundingClientRect();
       const tabs = panel.querySelector(".workspace-tabs").getBoundingClientRect();
       const content = panel.querySelector(".workspace-content").getBoundingClientRect();
       const visible = [...panel.querySelectorAll(".workspace-panel")].find((item) => !item.hasAttribute("hidden"));
@@ -1281,16 +1290,27 @@ test("task workspace panel is flush with the viewport top in every layout (TEST-
         bottom: Math.round(box.bottom),
         viewportHeight: window.innerHeight,
         headerOffset: Math.round(header.top - box.top),
-        tabsOffset: Math.round(tabs.top - box.top),
+        headerHeight: header.height,
+        taskTabsHeight: taskTabs.height,
+        tabsHeight: tabs.height,
+        headerToTaskTabsGap: taskTabs.top - header.bottom,
+        taskTabsToPageTabsGap: tabs.top - taskTabs.bottom,
+        pageTabsToContentGap: content.top - tabs.bottom,
         contentTop: Math.round(content.top),
         firstChildTop: firstChild ? Math.round(firstChild.getBoundingClientRect().top) : null,
       };
     });
     // TEST-V10-024：三轨/双轨布局里面板是 grid 项，必须贴着视口顶部；残留的 fixed top:64px 会让整块下移。
     expect(geometry.position, `${width}px position`).toBe(expectedPosition);
-    expect(geometry.top, `${width}px 面板顶部`).toBe(expectedPosition === "fixed" ? 64 : 0);
+    expect(geometry.top, `${width}px 面板顶部`).toBe(expectedTop);
     expect(geometry.headerOffset, `${width}px 标题相对面板`).toBe(geometry.borderTop);
-    expect(geometry.tabsOffset, `${width}px 标签相对面板`).toBe(geometry.borderTop + 72);
+    expect(geometry.headerHeight, `${width}px 标题有可见高度`).toBeGreaterThan(0);
+    expect(geometry.taskTabsHeight, `${width}px 任务标签栏有可见高度`).toBeGreaterThan(0);
+    expect(geometry.tabsHeight, `${width}px 页面标签栏有可见高度`).toBeGreaterThan(0);
+    // 两层标签栏依次紧贴标题与内容，不用固定高度掩盖空白带或重叠。
+    expect(Math.abs(geometry.headerToTaskTabsGap), `${width}px 标题与任务标签栏相邻`).toBeLessThanOrEqual(1);
+    expect(Math.abs(geometry.taskTabsToPageTabsGap), `${width}px 两层标签栏相邻`).toBeLessThanOrEqual(1);
+    expect(Math.abs(geometry.pageTabsToContentGap), `${width}px 页面标签栏与内容相邻`).toBeLessThanOrEqual(1);
     expect(geometry.bottom, `${width}px 面板底部`).toBeLessThanOrEqual(geometry.viewportHeight);
     // 面板内首个区块紧贴内容区顶部，不能凭空多出空白带。
     expect(geometry.firstChildTop, `${width}px 首块位置`).toBe(geometry.contentTop);
@@ -2856,13 +2876,15 @@ test("Escape closes layers one at a time: help dialog then task workspace (TEST-
   await expect(page.locator("#shortcutList table")).toHaveCount(3);
   await expect(page.locator("#shortcutList li")).toHaveCount(4);
   const helpRows = await page.evaluate(() => [...document.querySelectorAll("#shortcutList tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent).join(" ")));
-  expect(helpRows).toHaveLength(15);
   expect(helpRows.some((row) => row.startsWith("? / Ctrl+?") && row.includes("快捷键帮助"))).toBe(true);
   expect(helpRows.some((row) => row.startsWith("/ / Ctrl+F") && row.includes("聚焦搜索框"))).toBe(true);
   expect(helpRows.some((row) => row.startsWith("Ctrl+Shift+Enter") && row.includes("全屏显示"))).toBe(true);
   expect(helpRows.some((row) => row.startsWith("Ctrl+N ") && row.includes("新建任务"))).toBe(true);
   expect(helpRows.some((row) => row.startsWith("Ctrl+B") && row.includes("加粗"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("Ctrl+S") && row.includes("立即保存当前记录"))).toBe(true);
   expect(helpRows.some((row) => row.startsWith("↑ / ↓"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("Home / End") && row.includes("已打开的任务标签") && row.includes("第一个 / 最后一个任务"))).toBe(true);
+  expect(helpRows.some((row) => row.startsWith("Delete") && row.includes("关闭该标签") && row.includes("保留任务本身"))).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.locator("#shortcutDialog")).not.toBeVisible();
   // 第一下只关帮助弹窗，工作区仍然打开。
@@ -3051,6 +3073,13 @@ test("attachments persist blobs, preview text, and insert image references into 
   });
   await page.reload();
   await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
+  // 固定 Date，定时器仍正常运行：导入期间缓存不能靠四秒 TTL 自行过期来掩盖失效遗漏。
+  await page.clock.setFixedTime(new Date());
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#overviewTab").click();
+  await page.locator("#attachmentsTab").click();
+  await expect(page.locator("#attachmentList .workspace-empty")).toHaveText("暂无附件");
+  await expect(page.locator("#attachmentList .attachment-row")).toHaveCount(0);
   await page.locator("#importFile").setInputFiles(downloadPath);
   await expect(page.locator("#importCenterDialog")).toBeVisible();
   await expect(page.locator("#importSourceMeta")).toContainText("v7");
@@ -3066,6 +3095,10 @@ test("attachments persist blobs, preview text, and insert image references into 
   await page.locator("#importRollback").click();
   await expect(page.locator("#importResultDialog")).not.toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(0);
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#attachmentsTab").click();
+  await expect(page.locator("#attachmentList .workspace-empty")).toHaveText("暂无附件");
+  await expect(page.locator("#attachmentList .attachment-row")).toHaveCount(0);
 
   await page.locator("#importFile").setInputFiles(downloadPath);
   await expect(page.locator("#importCenterDialog")).toBeVisible();
@@ -3081,7 +3114,15 @@ test("attachments persist blobs, preview text, and insert image references into 
   await page.locator("#attachmentsTab").evaluate((button) => button.click());
   await expect(page.locator(".attachment-row")).toHaveCount(2, { timeout: 20_000 });
 
+  await expect.poll(() => page.evaluate(() => {
+    const key = `task-workbench-view-v1:${encodeURIComponent(globalThis.__workspaceBackendForTests.workspaceId)}`;
+    const view = JSON.parse(localStorage.getItem(key) ?? "null");
+    return { taskId: view?.selectedTaskId, tab: view?.workspaceTab };
+  })).toEqual({ taskId: "task-1", tab: "attachments" });
   await page.reload();
+  // 先恢复包含两条附件的页面，再回滚，确保回滚同样清除已填充的附件缓存。
+  await expect(page.locator("#taskDetail.is-open")).toBeVisible();
+  await expect(page.locator("#attachmentList .attachment-row")).toHaveCount(2);
   await page.locator("#dataMenu summary").click();
 
   await page.locator("#importHistory").click();
@@ -3093,6 +3134,10 @@ test("attachments persist blobs, preview text, and insert image references into 
   await page.locator("#confirmOk").click();
   await expect(page.locator("#importResultDialog")).not.toBeVisible({ timeout: 20_000 });
   await expect.poll(() => page.evaluate(async () => (await globalThis.__workspaceBackendForTests.listAttachments("task-1")).length), { timeout: 20_000 }).toBe(0);
+  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
+  await page.locator("#attachmentsTab").click();
+  await expect(page.locator("#attachmentList .workspace-empty")).toHaveText("暂无附件");
+  await expect(page.locator("#attachmentList .attachment-row")).toHaveCount(0);
   await page.locator("#dataMenu summary").click();
 
   await page.locator("#importHistory").click();
@@ -3320,13 +3365,17 @@ test("workspace width persists on wide desktop and becomes full-screen on mobile
   await page.reload();
   await page.waitForFunction(() => Boolean(globalThis.__workspaceBackendForTests?.available));
   expect(await page.evaluate(async () => (await globalThis.__workspaceBackendForTests.loadWorkspace()).state.preferences.workspaceWidth)).toBe(636);
+  // 工作区现在会恢复上次选中的任务，刷新后无需再从列表打开。
+  await expect(page.locator("#taskDetail.is-open")).toBeVisible();
+  await expect(page.locator("#taskDetail")).toHaveCSS("width", "636px");
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("listitem", { name: new RegExp(primaryTask) }).locator(".task-main").click();
-  const box = await page.locator("#taskDetail").boundingBox();
-  expect(Math.round(box.x)).toBe(0);
-  expect(Math.round(box.width)).toBe(390);
-  expect(Math.round(box.height)).toBe(844);
+  await expect.poll(async () => {
+    const box = await page.locator("#taskDetail").boundingBox();
+    return box && { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
+  }).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await expect(page.locator("#taskDetail")).toHaveCSS("width", "636px");
 });
 
 test("sidebar drawer width drags, clamps, resets and persists (TEST-V10-027)", async ({ page }) => {

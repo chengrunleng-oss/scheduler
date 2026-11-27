@@ -13,6 +13,20 @@ npm run dev
 
 然后访问 `http://127.0.0.1:5173/`。界面使用 Vue 3 单文件组件，Vite 会处理 Vue、TypeScript、HTML 和 CSS 的热更新，不需要手动修改资源版本号。开发端口保持固定，以便后续本地工作区目录权限始终绑定到同一个浏览器来源；如果端口被占用，请先关闭占用进程。
 
+### 首次使用与已有工作区
+
+第一次使用时，需要为任务数据准备一个独立的空文件夹：
+
+1. 在电脑上新建一个空文件夹，例如桌面的 `SchedulerData`。
+2. 在页面点击“创建工作区”，选择刚建好的空文件夹，并允许浏览器访问。
+3. 在初始化窗口中选择“创建空工作区”。应用会自动生成 `workspace.json` 等所需文件，然后即可添加任务。
+
+已有工作区时，点击“打开已有工作区”，选择直接包含 `workspace.json` 的文件夹，即可继续使用原来的任务、工作记录和附件。
+
+从 GitHub 拉取的代码目录用于运行程序；上述工作区目录用于保存你自己的数据。请为数据单独准备空文件夹，避免把含有代码或其他文件的目录选作新工作区。如果提示目录缺少 `workspace.json`，先确认是否选对目录，无需手动新建这个文件。
+
+### 其他启动方式
+
 也可以明确指定端口：
 
 ```bash
@@ -56,13 +70,14 @@ npm run preview
 
 ## 文档目录
 
-- `README.md`：使用方式、当前功能和工程入口。
+- `README.md`：使用方式、[首次使用与已有工作区](#首次使用与已有工作区)、当前功能和工程入口。
 - `ENGINEERING_REVIEW.json`：本轮升级采用的最新改进反馈、产品决策和验收标准。
 - `TEST_FEEDBACK.json`：最新浏览器验收结果、已知问题和后续建议（format 17，source_revision 必须是纯提交哈希）。
 - `ITERATION_LOG.md`：各版本实现与验证记录。
 - `docs/feedback/`：每轮不可变快照、问题登记表（`registry.json`，发布门槛唯一权威）与格式契约，规则见 `docs/feedback/README.md`；`npm run verify` 会执行 `validate:feedback` 校验。
 - `LOCAL_WORKSPACE_ACCEPTANCE.md`：Chrome/Edge 真实操作系统目录的权限、迁移、冲突和故障恢复验收清单。
 - [工作记录版本说明](docs/WORKLOG_VERSIONS.md)：固定与续写规则、比较、附件快照、旧数据升级和手动升级工具。
+- [视觉基线图片](docs/visual-baselines/README.md)：保留的界面验收截图与重新采集方式。
 - `BRANCHING.md`：分支和提交约定。
 - `dist/`：由 Vite 生成并带内容哈希的正式浏览器构建产物。
 
@@ -106,4 +121,4 @@ npm run verify
 npm run visual:baseline
 ```
 
-基线图片保存在 `output/playwright/`，覆盖 1440×900、1024×768、768×1024 和 390×844，并单独覆盖组合排序、工作区全屏及导入中心的桌面与手机布局。也可以分步运行 `npm run typecheck`、`npm test`、`npm run check:dist` 和 `npm run test:e2e`。持续集成会安装 Chromium 并执行同一套 `verify` 验证。
+基线图片保存在 [docs/visual-baselines/](docs/visual-baselines/README.md)，覆盖 1440×900、1024×768、768×1024 和 390×844，并单独覆盖组合排序、工作区全屏及导入中心的桌面与手机布局。`output/` 仅用于临时调试，可以整目录删除。也可以分步运行 `npm run typecheck`、`npm test`、`npm run check:dist` 和 `npm run test:e2e`。持续集成会安装 Chromium 并执行同一套 `verify` 验证。

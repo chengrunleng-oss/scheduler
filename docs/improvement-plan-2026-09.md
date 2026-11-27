@@ -43,7 +43,7 @@
 
 ## 4. 分阶段实施 + 验收标准
 
-> 共用验收门槛：`npm run verify` 全绿（validate:feedback → typecheck → test → check:dist → test:e2e），视觉基线 `output/playwright/` 重新采集。所有改动遵守 `docs/feedback/registry.json` 为发布权威，建议逐轮登记并写清验收。
+> 共用验收门槛：`npm run verify` 全绿（validate:feedback → typecheck → test → check:dist → test:e2e），视觉基线 `docs/visual-baselines/` 重新采集。所有改动遵守 `docs/feedback/registry.json` 为发布权威，建议逐轮登记并写清验收。
 
 ### 第 1 阶段（低风险，渲染/前端层）
 1. **#1 行内创建草稿**：`InlineCreateState` 加 `draftTitle/draftPriority/draftDueDate`；`createInlineForm` 回填；行内 `input/change` 监听写回草稿；停用外部点击清空 `inlineCreate`；Escape/取消仍丢弃。
@@ -78,7 +78,7 @@
 ## 5. 流程与门槛
 - **发布权威**：`docs/feedback/registry.json`（本计划文件不放入 `docs/feedback/`，避免污染不可变区）。
 - **每轮**：先登记反馈项 → 写验收标准 → `npm run verify` 全绿 → 更新 `TEST_FEEDBACK.json`/`ENGINEERING_REVIEW.json` 与视觉基线 → 提交分支（遵循 `BRANCHING.md`）。
-- **改动面**：`typecheck`、`test`、`check:dist`、`test:e2e`、视觉基线 `output/playwright/` 均可能受影响，需逐项确认。
+- **改动面**：`typecheck`、`test`、`check:dist`、`test:e2e`、视觉基线 `docs/visual-baselines/` 均可能受影响，需逐项确认。
 
 ## 6. 未决 / 待补充
 - **#7**：需先跑扫描探针确定真实断点与列，才能写死修复用例（本计划已给出探针范围）。
