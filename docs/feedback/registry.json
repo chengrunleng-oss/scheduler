@@ -474,7 +474,7 @@
       "note": "TEST-V08-044/045 登记并修复：md 文档显示区域按主题定制表面（浅色暖纸白/深色提亮冷灰）、历史放大视图日期目录高亮改为滚动跟随；TEST-V08-007 继续等待真实 Windows 人工验收。"
     },
     {
-      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "snapshot": "docs/feedback/2026-08-17.json",
       "test_date": "2026-08-17",
       "format_version": 17,
       "target_branch": "deepseek/test-feedback-fixes",
@@ -642,6 +642,16 @@
       "target_release": "v0.9-optimization",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V10-034 登记并修复（三阶段改造的第 3 阶段）：工作记录重排为「记录列表 ｜ 当前记录（源码/编译稿）」两栏工作台——左栏记录列表（新建记录 + 补记日期搬到此处、记录行＝紧凑日期 + 进度 + 首行摘要、选中行才显示 改日期/导出/删除），右栏当前记录（日期头 + 进度 + 保存态 + 导出 PDF 图标按钮 + 放大，下面是编辑器的源码与编译稿两块）。源码/编译稿常驻，按编辑器宽度用容器查询决定上下分栏（< 900px）还是左右分栏（≥ 900px），沿用 markdownSplitRatio 持久化比例；工具栏按钮语义改为「收起/展开编译稿」。记录行的就地展开与「全部展开/收起」整体下线，面板不再整页滚动（两列各自内滚），窄面板（< 520px）改上下两段 + 横向日期条。顺带修掉「折叠后标题条被拉成整列高」的布局缺陷。测试同步：ui/ux 契约改写、e2e 20 个受影响用例改写或重写（全量 118 项通过）、npm test 122 项、validate:feedback/typecheck/check:dist 全绿；视觉基线逐像素比对无实质变化（日期/导出时间戳噪声，均回退）。至此三阶段改造全部落地。"
+    },
+    {
+      "snapshot": "docs/feedback/2026-11-27.json",
+      "test_date": "2026-11-27",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "0ac04508ace7c6a5e0336f19da243f09145f9761",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-048/049 已验证：首次创建/打开工作区提示与导入回滚附件缓存修复；5 项定点回归、217 项 Node 与 235 项 Playwright 测试全部通过。旧断言适配阅读位置恢复、两层标签栏、浏览器存储纯度与新增快捷键。TEST-V08-007 人工验收仍待完成，发布门槛保持 blocked。"
     }
   ],
   "findings": [
@@ -2788,18 +2798,23 @@
       "category": "workspace-onboarding",
       "kind": "defect",
       "title": "首次创建与打开已有工作区缺少意图区分，误选目录时提示容易被理解为代码缺文件",
-      "status": "open",
-      "fix_commit": null,
-      "verified_by": [],
+      "status": "verified",
+      "fix_commit": "baa22b9b983e7206b7f038765f07f7133b19aefe",
+      "verified_by": [
+        "e2e/workspace-onboarding.spec.mjs：7 项创建/打开场景包含于最终 235 项浏览器验证，覆盖误选代码目录、未初始化目录、空目录、已有工作区及读取超时；拒绝操作比较目录快照确认原文件不变，创建空工作区验证自动生成有效 workspace.json。",
+        "实际被测修订 0ac04508ace7c6a5e0336f19da243f09145f9761：npm run verify 全部通过，包含反馈校验、类型检查、正式构建、217 项 Node、构建产物一致性和 235 项 Playwright 测试。"
+      ],
       "evidence": [
         "用户提供新用户从 GitHub 拉取代码并按说明运行后的截图，页面停留在工作区欢迎页，提示“本地工作区缺少 workspace.json，已阻止写入；请恢复索引或改选正确目录。”截图无法确认实际选择的目录。",
         "原实现中“创建工作区”和“打开已有工作区”共用 switchWorkspaceDirectory(false)，都先读取所选目录；非空且不含 workspace.json 的目录统一触发缺少索引提示。因此新用户误选代码目录或其他非空普通目录时，也会收到类似已有数据损坏的提示。",
         "README 的启动步骤没有紧接说明首次创建独立空数据目录，界面仅在按钮下的小字中说明空目录要求。"
       ],
       "required_action": "区分创建与打开的用户意图：创建时明确要求独立空目录并由应用生成 workspace.json，打开时说明应选择含该文件的已有工作区；对非空普通目录、代码目录和疑似索引丢失分别提供可执行提示，保持已有文件和损坏工作区的写入保护，补充首次使用说明与回归验证。",
-      "resolution": null,
+      "resolution": "创建与打开使用不同操作意图，误选代码或非空目录时提供包含目录名和下一步操作的提示，空目录引导创建；已有索引和疑似损坏工作区继续保持保护。README 补充独立数据目录、自动生成 workspace.json 和打开已有目录的步骤。",
       "history": [
-        { "date": "2026-11-27", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "新用户截图反馈缺少 workspace.json；只读核对确认创建与打开共用流程，需区分意图并完善首次使用指引。" }
+        { "date": "2026-11-27", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "新用户截图反馈缺少 workspace.json；只读核对确认创建与打开共用流程，需区分意图并完善首次使用指引。" },
+        { "date": "2026-11-27", "event": "fixed", "round": "docs/feedback/2026-11-27.json", "evidence": "fix_commit baa22b9b983e7206b7f038765f07f7133b19aefe：区分创建/打开工作区意图，补充首次使用说明与 7 个浏览器场景。" },
+        { "date": "2026-11-27", "event": "verified", "round": "docs/feedback/2026-11-27.json", "evidence": "在 0ac04508ace7c6a5e0336f19da243f09145f9761 上完整 npm run verify 通过：217 项 Node、235 项 Playwright，其中包含 7 项首次使用回归；TEST-V08-007 人工验收未改变。" }
       ]
     },
     {
@@ -2808,18 +2823,24 @@
       "category": "attachment-cache-invalidation",
       "kind": "defect",
       "title": "导入或回滚未清理附件缓存，重新打开同一任务仍显示旧附件列表",
-      "status": "open",
-      "fix_commit": null,
-      "verified_by": [],
+      "status": "verified",
+      "fix_commit": "0ac04508ace7c6a5e0336f19da243f09145f9761",
+      "verified_by": [
+        "e2e/workbench.spec.mjs 附件导入与回滚回归固定 Date 而保持计时器运行，预热空缓存，验证第二次导入显示 2 行、即时及持久恢复点回滚后显示 0 行，不能依赖 4 秒 TTL 过期使测试通过。",
+        "src/ui/workspace.ts：clearTaskViews 同步失效缓存、列表视图与旧渲染代次；递增请求编号后，原有编号条件阻止等待中的旧请求重新填充缓存。",
+        "实际被测修订 0ac04508ace7c6a5e0336f19da243f09145f9761：5 项定点浏览器回归全部通过，随后 npm run verify 的 217 项 Node 和 235 项 Playwright 测试全部通过。"
+      ],
       "evidence": [
         "对修订 baa22b9b983e7206b7f038765f07f7133b19aefe 执行包含 235 项场景的全量浏览器验证时，e2e/workbench.spec.mjs 的 attachments persist blobs, preview text, and insert image references into Markdown 在第二次导入完成后失败：后端 listAttachments(task-1) 已返回 2 个附件，打开同任务的附件页却持续 20 秒显示 0 行。",
         "失败快照中附件标签页已选中、位于根目录，空间显示 0 B 且内容为“暂无附件”。trace 显示删除附件后刷新页面到第二次导入后打开附件页约隔 1.2 秒，仍处于附件缓存的 4 秒有效期内。",
         "src/ui/workspace.ts 的 clearTaskViews 原先只清理阅读视图，导入与回滚调用的 clearTaskTabs 未同步清理 attachmentCache。空列表因此可在工作区整体替换后继续复用；缓存过期不触发重绘，同任务和同页重复点击又会直接返回，旧列表不会自行恢复。"
       ],
       "required_action": "工作区导入或回滚清理任务视图时，同时失效附件缓存和附件列表视图，递增缓存请求与渲染代次，使等待中的旧读取不能重新写回缓存或覆盖新界面；验证导入后及时显示新附件、回滚后清除旧附件，并覆盖有效期内与旧请求延迟完成的场景。",
-      "resolution": null,
+      "resolution": "导入和回滚清理任务视图时同步清空附件缓存与列表视图，并递增缓存请求编号和渲染代次；旧读取不能回写缓存或渲染旧列表，重新打开同任务立即读取替换后的内容。",
       "history": [
-        { "date": "2026-11-27", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "baa22b9 全量验证中的附件导入回归失败；失败快照与 trace 核对确认是工作区整体替换后复用旧附件缓存。" }
+        { "date": "2026-11-27", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "baa22b9 全量验证中的附件导入回归失败；失败快照与 trace 核对确认是工作区整体替换后复用旧附件缓存。" },
+        { "date": "2026-11-27", "event": "fixed", "round": "docs/feedback/2026-11-27.json", "evidence": "fix_commit 0ac04508ace7c6a5e0336f19da243f09145f9761：整体替换工作区时失效附件缓存和旧请求，补强缓存有效期内的导入与回滚断言。" },
+        { "date": "2026-11-27", "event": "verified", "round": "docs/feedback/2026-11-27.json", "evidence": "同修订 5 项定点回归通过，完整 npm run verify 通过 217 项 Node、235 项 Playwright 及全部其他阶段；本轮未执行视觉重采或 Windows 人工验收。" }
       ]
     }
   ]
