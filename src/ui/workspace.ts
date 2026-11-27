@@ -2118,7 +2118,13 @@ export function createWorkspaceController(
     },
     rememberView: rememberTaskView,
     forgetTaskView(taskId) { taskViews.delete(taskId); },
-    clearTaskViews() { taskViews.clear(); },
+    clearTaskViews() {
+      taskViews.clear();
+      // Imports and rollbacks replace the attachment contents as well as task views.
+      invalidateAttachmentCache();
+      attachmentRenderGeneration += 1;
+      attachmentListView = null;
+    },
     exportTaskViews() {
       rememberTaskView();
       return structuredClone([...taskViews.entries()]);

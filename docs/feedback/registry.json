@@ -2801,6 +2801,26 @@
       "history": [
         { "date": "2026-11-27", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "新用户截图反馈缺少 workspace.json；只读核对确认创建与打开共用流程，需区分意图并完善首次使用指引。" }
       ]
+    },
+    {
+      "id": "TEST-V10-049",
+      "severity": "P2",
+      "category": "attachment-cache-invalidation",
+      "kind": "defect",
+      "title": "导入或回滚未清理附件缓存，重新打开同一任务仍显示旧附件列表",
+      "status": "open",
+      "fix_commit": null,
+      "verified_by": [],
+      "evidence": [
+        "对修订 baa22b9b983e7206b7f038765f07f7133b19aefe 执行包含 235 项场景的全量浏览器验证时，e2e/workbench.spec.mjs 的 attachments persist blobs, preview text, and insert image references into Markdown 在第二次导入完成后失败：后端 listAttachments(task-1) 已返回 2 个附件，打开同任务的附件页却持续 20 秒显示 0 行。",
+        "失败快照中附件标签页已选中、位于根目录，空间显示 0 B 且内容为“暂无附件”。trace 显示删除附件后刷新页面到第二次导入后打开附件页约隔 1.2 秒，仍处于附件缓存的 4 秒有效期内。",
+        "src/ui/workspace.ts 的 clearTaskViews 原先只清理阅读视图，导入与回滚调用的 clearTaskTabs 未同步清理 attachmentCache。空列表因此可在工作区整体替换后继续复用；缓存过期不触发重绘，同任务和同页重复点击又会直接返回，旧列表不会自行恢复。"
+      ],
+      "required_action": "工作区导入或回滚清理任务视图时，同时失效附件缓存和附件列表视图，递增缓存请求与渲染代次，使等待中的旧读取不能重新写回缓存或覆盖新界面；验证导入后及时显示新附件、回滚后清除旧附件，并覆盖有效期内与旧请求延迟完成的场景。",
+      "resolution": null,
+      "history": [
+        { "date": "2026-11-27", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "baa22b9 全量验证中的附件导入回归失败；失败快照与 trace 核对确认是工作区整体替换后复用旧附件缓存。" }
+      ]
     }
   ]
 }

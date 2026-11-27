@@ -227,11 +227,31 @@ test("local workspace writes keep browser storage free of business data", async 
   await page.locator("#attachmentFile").setInputFiles({ name: "purity.txt", mimeType: "text/plain", buffer: Buffer.from("本地目录附件") });
   await expect(page.locator(".attachment-row")).toHaveCount(1, { timeout: 20_000 });
 
-  const storage = await page.evaluate(async () => ({
-    localStorageKeys: Object.keys(localStorage),
-    databases: typeof indexedDB.databases === "function" ? (await indexedDB.databases()).map((database) => database.name).filter(Boolean).sort() : [],
+  const current = await page.evaluate(() => ({
+    workspaceId: globalThis.__workspaceBackendForTests.workspaceId,
+    taskId: document.querySelector(".task-item")?.dataset.id,
   }));
-  expect(storage.localStorageKeys).toEqual(["task-workbench-preferences-v1"]);
+  expect(current.workspaceId).toEqual(expect.any(String));
+  expect(current.taskId).toEqual(expect.any(String));
+  const viewKey = `task-workbench-view-v1:${encodeURIComponent(current.workspaceId)}`;
+  await expect.poll(() => page.evaluate((key) => {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const view = JSON.parse(raw);
+    return { selectedTaskId: view.selectedTaskId, workspaceTab: view.workspaceTab };
+  }, viewKey)).toEqual({ selectedTaskId: current.taskId, workspaceTab: "attachments" });
+
+  const storage = await page.evaluate(async (key) => ({
+    localStorageKeys: Object.keys(localStorage).sort(),
+    localStorageValues: Object.keys(localStorage).map((name) => localStorage.getItem(name)).join("\n"),
+    viewVersion: JSON.parse(localStorage.getItem(key)).version,
+    databases: typeof indexedDB.databases === "function" ? (await indexedDB.databases()).map((database) => database.name).filter(Boolean).sort() : [],
+  }), viewKey);
+  expect(storage.localStorageKeys).toEqual(["task-workbench-preferences-v1", viewKey].sort());
+  expect(storage.viewVersion).toBe(1);
+  for (const businessContent of ["本地目录纯度验证", "本地目录工作记录", "purity.txt", "本地目录附件"]) {
+    expect(storage.localStorageValues).not.toContain(businessContent);
+  }
   expect(storage.databases).toEqual(["task-workbench-workspace-handles-v1"]);
 });
 
