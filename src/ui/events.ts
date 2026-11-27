@@ -201,18 +201,18 @@ export function bindEvents(
     taskSelectionRequest += 1;
     openTaskIds = [];
     taskPages.clear();
+    setWorkspaceFullscreen(false);
     workspace.clearTaskViews();
   }
 
   async function activateSelection(taskId: string | null, tab: WorkspaceTab): Promise<void> {
     workspace.rememberView();
-    const changedTask = selectedTaskId !== taskId;
     selectedTaskId = taskId;
     workspaceTab = tab;
     detailPanelOpen = Boolean(taskId);
     detailDirty = false;
     setOverviewSaveState("saved");
-    if (changedTask || !taskId) setWorkspaceFullscreen(false);
+    if (!taskId) setWorkspaceFullscreen(false);
     requestRender();
     await workspace.activateTask(taskId, tab);
   }
@@ -914,7 +914,7 @@ export function bindEvents(
   });
 
   // TEST-V10-032：任务工作区全屏（会话内状态，不写入偏好）：面板铺满视口，侧栏与任务区让位。
-  // Esc 只吃掉一层（先退出全屏，再关闭工作区）；关闭工作区或切换任务时复位。
+  // Esc 只吃掉一层；切换任务沿用当前显示模式，关闭工作区时退出全屏。
   function isWorkspaceFullscreen(): boolean {
     return els.appShell.classList.contains("workspace-full");
   }
@@ -1204,7 +1204,7 @@ export function bindEvents(
         detailPanelOpen = Boolean(selectedTaskId); detailDirty = false;
         workspaceTab = selectedTaskId ? taskPages.get(selectedTaskId) ?? workspaceTab : workspaceTab;
         setOverviewSaveState("saved");
-        setWorkspaceFullscreen(false);
+        if (!selectedTaskId) setWorkspaceFullscreen(false);
         void workspace.activateTask(selectedTaskId, workspaceTab);
       }
     },

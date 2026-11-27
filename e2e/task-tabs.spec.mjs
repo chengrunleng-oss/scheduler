@@ -28,6 +28,13 @@ async function deleteTaskThroughMenu(page, id) {
   await expect(page.locator(`.task-item[data-id="${id}"]`)).toHaveCount(0);
 }
 
+async function expectWorkspaceFullscreen(page, fullscreen) {
+  if (fullscreen) await expect(page.locator("#appShell")).toHaveClass(/workspace-full/);
+  else await expect(page.locator("#appShell")).not.toHaveClass(/workspace-full/);
+  await expect(page.locator("#detailFullscreen")).toHaveAttribute("aria-pressed", String(fullscreen));
+  await expect(page.locator("#detailFullscreen")).toHaveAccessibleName(fullscreen ? "退出全屏" : "全屏显示任务工作区");
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.showDirectoryPicker = async () => {
@@ -70,6 +77,119 @@ test("task tabs deduplicate visits and remember each task's workspace page", asy
   await expect(page.locator("#worklogPanel")).toBeVisible();
   await expect(page.locator("#openTaskTabs .open-task-tab")).toHaveCount(2);
   await expect(taskTab(page, "task-2")).toHaveAttribute("aria-selected", "false");
+});
+
+test("task tabs follow the current fullscreen mode across pages and keyboard changes", async ({ page }) => {
+  await openTaskRow(page, "task-2", secondaryTitle);
+  await taskTab(page, "task-1").click();
+  await expect(taskTab(page, "task-1")).toHaveAttribute("aria-selected", "true");
+  await page.locator("#detailFullscreen").click();
+  await expectWorkspaceFullscreen(page, true);
+  await page.locator("#worklogTab").click();
+  await expect(page.locator("#worklogEditor .markdown-source")).toBeVisible();
+  await expectWorkspaceFullscreen(page, true);
+  await page.locator("#attachmentsTab").click();
+  await expect(page.locator("#attachmentsPanel")).toBeVisible();
+  await expectWorkspaceFullscreen(page, true);
+
+  await taskTab(page, "task-2").click();
+  await expect(taskTab(page, "task-2")).toHaveAttribute("aria-selected", "true");
+  await expectWorkspaceFullscreen(page, true);
+  await expect(page.locator("#overviewPanel")).toBeVisible();
+  await taskTab(page, "task-1").click();
+  await expect(taskTab(page, "task-1")).toHaveAttribute("aria-selected", "true");
+  await expectWorkspaceFullscreen(page, true);
+  await expect(page.locator("#attachmentsPanel")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expectWorkspaceFullscreen(page, false);
+  await expect(page.locator("#taskDetail")).toHaveClass(/is-open/);
+  await taskTab(page, "task-2").click();
+  await expect(taskTab(page, "task-2")).toHaveAttribute("aria-selected", "true");
+  await expectWorkspaceFullscreen(page, false);
+  await taskTab(page, "task-1").click();
+  await expect(taskTab(page, "task-1")).toHaveAttribute("aria-selected", "true");
+  await expectWorkspaceFullscreen(page, false);
+
+  await page.keyboard.press("Control+Shift+Enter");
+  await expectWorkspaceFullscreen(page, true);
+  await taskTab(page, "task-2").click();
+  await expect(taskTab(page, "task-2")).toHaveAttribute("aria-selected", "true");
+  await expectWorkspaceFullscreen(page, true);
+  await taskTab(page, "task-1").click();
+  await expect(taskTab(page, "task-1")).toHaveAttribute("aria-selected", "true");
+  await expectWorkspaceFullscreen(page, true);
+});
+
+test("closing the workspace or its last task tab resets fullscreen mode", async ({ page }) => {
+  await page.locator("#detailFullscreen").click();
+  await expectWorkspaceFullscreen(page, true);
+  await page.locator("#detailClose").click();
+  await expect(page.locator("#taskDetail")).not.toHaveClass(/is-open/);
+  await expectWorkspaceFullscreen(page, false);
+
+  await openTaskRow(page, "task-1", primaryTitle);
+  await expectWorkspaceFullscreen(page, false);
+  await page.locator("#detailFullscreen").click();
+  await expectWorkspaceFullscreen(page, true);
+  await closeTaskTab(page, "task-1").click();
+  await expect(page.locator("#openTaskTabs .open-task-tab")).toHaveCount(0);
+  await expect(page.locator("#taskDetail")).not.toHaveClass(/is-open/);
+  await expectWorkspaceFullscreen(page, false);
+
+  await openTaskRow(page, "task-1", primaryTitle);
+  await expectWorkspaceFullscreen(page, false);
+});
+
+test("closing the current task tab keeps fullscreen while selecting its neighbor", async ({ page }) => {
+  await openTaskRow(page, "task-2", secondaryTitle);
+  await taskTab(page, "task-1").click();
+  await expect(taskTab(page, "task-1")).toHaveAttribute("aria-selected", "true");
+  await page.locator("#detailFullscreen").click();
+  await expectWorkspaceFullscreen(page, true);
+  await taskTab(page, "task-2").click();
+  await expect(taskTab(page, "task-2")).toHaveAttribute("aria-selected", "true");
+  await expectWorkspaceFullscreen(page, true);
+
+  await closeTaskTab(page, "task-2").click();
+  await expect(taskTab(page, "task-2")).toHaveCount(0);
+  await expect(taskTab(page, "task-1")).toHaveAttribute("aria-selected", "true");
+  await expectWorkspaceFullscreen(page, true);
+  await closeTaskTab(page, "task-1").click();
+  await expect(page.locator("#openTaskTabs .open-task-tab")).toHaveCount(0);
+  await expectWorkspaceFullscreen(page, false);
+  await expect(page.locator('.task-item[data-id="task-1"]')).toBeVisible();
+  await expect(page.locator('.task-item[data-id="task-2"]')).toBeVisible();
+});
+
+test("deleting the current task keeps the current fullscreen mode for its neighbor", async ({ page }) => {
+  await openTaskRow(page, "task-2", secondaryTitle);
+  await page.evaluate(() => {
+    const backend = globalThis.__workspaceBackendForTests;
+    const remove = backend.deleteTask.bind(backend);
+    backend.deleteTask = async (id) => {
+      if (id === "task-2") {
+        globalThis.__fullscreenDeletionStarted = true;
+        await new Promise((resolve) => { globalThis.__releaseFullscreenDeletion = resolve; });
+      }
+      return remove(id);
+    };
+  });
+  await page.locator('.task-item[data-id="task-2"]').getByRole("button", { name: "更多任务操作" }).click();
+  await page.locator("#moveDelete").click();
+  await expect(page.locator("#confirmDialog")).toBeVisible();
+  await page.locator("#confirmOk").click();
+  await page.waitForFunction(() => globalThis.__fullscreenDeletionStarted);
+  await expect(page.locator("#confirmDialog")).not.toBeVisible();
+  // A slow disk operation can finish after the user has changed display mode.
+  await page.locator("#detailFullscreen").click();
+  await expectWorkspaceFullscreen(page, true);
+  await expect(taskTab(page, "task-2")).toHaveAttribute("aria-selected", "true");
+  await page.evaluate(() => globalThis.__releaseFullscreenDeletion());
+  await expect(taskTab(page, "task-2")).toHaveCount(0);
+  await expect(taskTab(page, "task-1")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#detailTitle")).toHaveValue(primaryTitle);
+  await expectWorkspaceFullscreen(page, true);
 });
 
 test("renaming updates the task tab and filters preserve opened tasks", async ({ page }) => {

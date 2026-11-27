@@ -169,6 +169,39 @@ test("each task keeps its overview scroll position when switching tabs", async (
   await expect.poll(async () => Math.abs(await fields.evaluate((element) => element.scrollTop) - second)).toBeLessThanOrEqual(3);
 });
 
+test("task tabs keep the current fullscreen mode and their independent reading positions", async ({ page }) => {
+  const records = await seedRecords(page, { histories: true });
+  const shell = page.locator("#appShell");
+  const fullscreen = page.locator("#detailFullscreen");
+  await page.locator("#worklogTab").click();
+  await waitForRecord(page, records["task-1"]);
+  await openTask(page, "task-2");
+  await waitForRecord(page, records["task-2"]);
+  await openTask(page, "task-1");
+  await waitForRecord(page, records["task-1"]);
+  await fullscreen.click();
+  await expect(shell).toHaveClass(/workspace-full/);
+  await nextFrames(page);
+  const first = await setReadingPosition(page, 0.62, 0.53);
+  await openTask(page, "task-2");
+  await expect(shell).toHaveClass(/workspace-full/);
+  await waitForRecord(page, records["task-2"]);
+  const second = await setReadingPosition(page, 0.37, 0.26);
+
+  for (let round = 0; round < 2; round += 1) {
+    await openTask(page, "task-1");
+    await expect(shell).toHaveClass(/workspace-full/);
+    await expect(fullscreen).toHaveAttribute("aria-pressed", "true");
+    await waitForRecord(page, records["task-1"]);
+    await expectReadingPosition(page, first);
+    await openTask(page, "task-2");
+    await expect(shell).toHaveClass(/workspace-full/);
+    await expect(fullscreen).toHaveAttribute("aria-pressed", "true");
+    await waitForRecord(page, records["task-2"]);
+    await expectReadingPosition(page, second);
+  }
+});
+
 test("switching workspace pages preserves the current record and history scroll", async ({ page }) => {
   const records = await seedRecords(page, { histories: true });
   await page.locator("#worklogTab").click();
