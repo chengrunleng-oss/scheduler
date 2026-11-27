@@ -63,6 +63,7 @@ npm run preview
 - `docs/feedback/`：每轮不可变快照、问题登记表（`registry.json`，发布门槛唯一权威）与格式契约，规则见 `docs/feedback/README.md`；`npm run verify` 会执行 `validate:feedback` 校验。
 - `LOCAL_WORKSPACE_ACCEPTANCE.md`：Chrome/Edge 真实操作系统目录的权限、迁移、冲突和故障恢复验收清单。
 - [工作记录版本说明](docs/WORKLOG_VERSIONS.md)：固定与续写规则、比较、附件快照、旧数据升级和手动升级工具。
+- [视觉基线图片](docs/visual-baselines/README.md)：保留的界面验收截图与重新采集方式。
 - `BRANCHING.md`：分支和提交约定。
 - `dist/`：由 Vite 生成并带内容哈希的正式浏览器构建产物。
 
@@ -106,4 +107,4 @@ npm run verify
 npm run visual:baseline
 ```
 
-基线图片保存在 `output/playwright/`，覆盖 1440×900、1024×768、768×1024 和 390×844，并单独覆盖组合排序、工作区全屏及导入中心的桌面与手机布局。也可以分步运行 `npm run typecheck`、`npm test`、`npm run check:dist` 和 `npm run test:e2e`。持续集成会安装 Chromium 并执行同一套 `verify` 验证。
+基线图片保存在 [docs/visual-baselines/](docs/visual-baselines/README.md)，覆盖 1440×900、1024×768、768×1024 和 390×844，并单独覆盖组合排序、工作区全屏及导入中心的桌面与手机布局。`output/` 仅用于临时调试，可以整目录删除。也可以分步运行 `npm run typecheck`、`npm test`、`npm run check:dist` 和 `npm run test:e2e`。持续集成会安装 Chromium 并执行同一套 `verify` 验证。

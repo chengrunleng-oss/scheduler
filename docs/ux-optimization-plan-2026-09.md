@@ -1,7 +1,7 @@
 # GUI / 体验优化方案（2026-09）
 
 > 状态：第 1 轮（1.1 / 1.2 / 1.3 / 2.1 / 2.2）已实施并提交，TEST-V10-005..009 状态 `fixed`（见 `docs/feedback/registry.json`）；P2 三项仍待排期。
-> 评审依据：`src/components/`、`src/ui/`、`src/styles/` 源码走查；`output/playwright/` 七张视觉基线与 `scripts/capture-visuals.mjs` 的溢出/尺寸断言；`docs/feedback/registry.json` 中仍未关闭的 UX 相关 finding。
+> 评审依据：`src/components/`、`src/ui/`、`src/styles/` 源码走查；`docs/visual-baselines/` 七张视觉基线与 `scripts/capture-visuals.mjs` 的溢出/尺寸断言；`docs/feedback/registry.json` 中仍未关闭的 UX 相关 finding。
 > 分支：`deepseek/test-feedback-fixes`（AI 助手改动在 `feature/ai-assistant-deepseek`，未合并；若合并，侧栏会再多一个「AI 助手」区块，密度问题会更明显）。
 
 ---
@@ -84,7 +84,7 @@
 
 ## 6. 验收方式
 
-沿用现有流程：每项先登记 finding 与验收标准 → 实现 → `npm run verify` 五道门全绿 → 视觉基线按新 UI 重采。视觉相关的改动必须同步更新 `output/playwright/`，否则 `check:dist` 与视觉基线会失真。
+沿用现有流程：每项先登记 finding 与验收标准 → 实现 → `npm run verify` 五道门全绿 → 视觉基线按新 UI 重采。视觉相关的改动必须同步更新 `docs/visual-baselines/`，否则 `check:dist` 与视觉基线会失真。
 
 ## 7. 登记项与验收标准
 
