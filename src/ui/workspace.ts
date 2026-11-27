@@ -20,7 +20,7 @@ import { createElement } from "./dom.js";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { icon } from "./icons.js";
-import { createMarkdownEditor, type MarkdownEditorHandle, type MarkdownEditorViewState } from "./markdown-editor.js";
+import { createMarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor.js";
 import { attachmentImageMarkdown, attachmentLinkMarkdown, createMarkdownRenderer, type MarkdownRenderer } from "./markdown-render.js";
 import { countAttachmentReferences, replaceAttachmentReferenceText } from "./attachment-references.js";
 import { isLightboxOpen } from "./lightbox.js";
@@ -29,12 +29,15 @@ import { exportHtmlAsPdf } from "./pdf-export.js";
 import type { Elements } from "./selectors.js";
 import { hasWorkLogChildren, isWorkLogFixed } from "../worklog-versions.js";
 import { openWorkLogComparison } from "./worklog-compare.js";
+import type { ScrollPosition, TaskViewState } from "../workspace-view-storage.js";
 
 export interface WorkspaceController {
   activateTask(taskId: string | null, tab: WorkspaceTab): Promise<void>;
   rememberView(): void;
   forgetTaskView(taskId: string): void;
   clearTaskViews(): void;
+  exportTaskViews(): Array<[string, TaskViewState]>;
+  restoreTaskViews(views: Array<[string, TaskViewState]>): void;
   setTab(tab: WorkspaceTab): Promise<void>;
   openWorklogDate(workDate: string, recordId?: string): Promise<void>;
   beforeTaskChange(): Promise<boolean>;
@@ -44,21 +47,6 @@ export interface WorkspaceController {
   refreshAttachments(): Promise<void>;
 }
 
-interface ScrollPosition { top: number; left: number; }
-interface TaskViewState {
-  workDate: string;
-  recordId: string | null;
-  worklogSelectionInitialized: boolean;
-  showTrash: boolean;
-  overview?: ScrollPosition;
-  worklog?: {
-    panel?: ScrollPosition;
-    history?: ScrollPosition;
-    editor?: { recordId: string | null; workDate: string; state: MarkdownEditorViewState };
-  };
-  attachments?: { folder: string; position: ScrollPosition };
-}
-
 export function createWorkspaceController(
   els: Elements,
   store: AppStore,
@@ -66,6 +54,7 @@ export function createWorkspaceController(
   dialogs: Dialogs,
   persistState: () => Promise<boolean>,
   onActivityChanged?: () => void,
+  onViewChanged?: () => void,
 ): WorkspaceController {
   let activeTaskId: string | null = null;
   let activeTab: WorkspaceTab = "overview";
@@ -106,7 +95,7 @@ export function createWorkspaceController(
   let attachmentLibraryRequest = 0;
   let attachmentRenderGeneration = 0;
   let attachmentListView: { taskId: string; folder: string } | null = null;
-  // 附件文件树的当前目录（"" = 根目录）；切换任务/刷新工作区时回到根目录。
+  // 附件文件树的当前目录（"" = 根目录）；每个任务恢复自己的目录。
   let attachmentFolderPath = "";
   function invalidateAttachmentCache(): void {
     attachmentCache = null;
@@ -300,16 +289,28 @@ export function createWorkspaceController(
     const task = currentTask();
     if (!task || activeTab !== "worklog" || worklogEditor) return;
     const generation = ++editorGeneration;
+    const recordId = activeWorkLogId;
+    const showTrash = showWorklogTrash;
+    const isCurrent = (): boolean => generation === editorGeneration && task.id === activeTaskId && activeTab === "worklog";
     let log: WorkLog | null = null;
+    let resetTrash = false;
     if (backend.available) {
       // First visits follow the visible history order. Explicit date/record
       // selections, including empty dates, keep their saved view on return.
       log = worklogSelectionInitialized || activeWorkLogId
         ? await backend.getWorkLog(task.id, activeWorkDate, activeWorkLogId ?? undefined)
         : (await backend.listWorkLogs(task.id)).find((record) => !record.deletedAt) ?? null;
+      if (!isCurrent()) return;
+      // A remembered record may have been removed while this browser was closed.
+      // Keep an intentional empty date and valid selections in the recycle bin.
+      if (recordId && (!log || (log.deletedAt && !showTrash))) {
+        log = (await backend.listWorkLogs(task.id)).find((record) => !record.deletedAt) ?? null;
+        resetTrash = true;
+      }
     }
     const readOnly = task.status !== "active" || !backend.available || Boolean(log?.deletedAt);
-    if (generation !== editorGeneration || task.id !== activeTaskId || activeTab !== "worklog") return;
+    if (!isCurrent()) return;
+    if (resetTrash) showWorklogTrash = false;
     worklogSelectionInitialized = true;
     activeWorkDate = log?.workDate ?? activeWorkDate;
     els.worklogDate.value = activeWorkDate;
@@ -338,7 +339,7 @@ export function createWorkspaceController(
       splitRatio: store.getState().preferences.markdownSplitRatio,
       onSplitRatioChange: (ratio) => { store.dispatch({ type: "set-markdown-split-ratio", ratio }); },
     });
-    if (generation !== editorGeneration || task.id !== activeTaskId || activeTab !== "worklog") {
+    if (!isCurrent()) {
       await nextEditor.destroy();
       nextRenderer.release();
       rendererSlot.current = null;
@@ -349,6 +350,7 @@ export function createWorkspaceController(
     restoreWorklogView();
     setSaveStatus(backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
     await renderWorklogHistory();
+    if (isCurrent()) onViewChanged?.();
   }
 
   async function changeWorkDate(date: string, forceReload = false, recordId?: string): Promise<void> {
@@ -418,6 +420,7 @@ export function createWorkspaceController(
       worklogEditor = nextEditor;
       setSaveStatus(backend.available ? "saved" : "error", backend.available ? undefined : backend.errorMessage);
       await renderWorklogHistory();
+      if (isCurrent()) onViewChanged?.();
     } catch (error) {
       if (isCurrent()) {
         els.worklogDate.value = activeWorkDate;
@@ -439,6 +442,7 @@ export function createWorkspaceController(
     if (!taskId || !backend.available) {
       els.worklogHistory.replaceChildren(createElement("p", { className: "workspace-empty", text: backend.errorMessage || "暂无记录" }));
       worklogHistoryTaskId = taskId;
+      if (taskId) onViewChanged?.();
       return;
     }
     const allRecords = await backend.listWorkLogs(taskId, true);
@@ -458,6 +462,7 @@ export function createWorkspaceController(
     els.worklogHistory.replaceChildren(...items);
     worklogHistoryTaskId = taskId;
     restoreScroll(els.worklogHistory, position);
+    onViewChanged?.();
   }
 
   function worklogFixedBlockedReason(
@@ -760,7 +765,7 @@ export function createWorkspaceController(
     }
     const { items, folders, estimate } = await loadAttachmentLibrary(task.id);
     if (generation !== attachmentRenderGeneration || activation !== taskActivationRequest
-      || task.id !== activeTaskId || folderPath !== attachmentFolderPath) return;
+      || task.id !== activeTaskId || activeTab !== "attachments" || folderPath !== attachmentFolderPath) return;
     // 当前目录可能已被改名或删除：退回根目录，避免停留在不存在的路径上。
     if (attachmentFolderPath && !folders.includes(attachmentFolderPath)) attachmentFolderPath = "";
     const saved = taskViews.get(task.id)?.attachments;
@@ -785,12 +790,14 @@ export function createWorkspaceController(
       }));
       wireAttachmentDragAndDrop();
       restoreScroll(els.attachmentsPanel, position);
+      onViewChanged?.();
       return;
     }
     for (const path of childFolders) els.attachmentList.append(createAttachmentFolderRow(path, folders, items, editable));
     for (const meta of childFiles) els.attachmentList.append(createAttachmentRow(meta, editable));
     wireAttachmentDragAndDrop();
     restoreScroll(els.attachmentsPanel, position);
+    onViewChanged?.();
   }
 
   // TEST-V10-020：面包屑（根目录 → … → 当前目录）；每一段都是导航按钮与拖拽落点。
@@ -2102,8 +2109,8 @@ export function createWorkspaceController(
       clearAttachmentPreview();
       attachmentListView = null;
       els.attachmentList.replaceChildren();
-      // TEST-V10-020：换任务时附件文件树回到根目录，避免带着上一个任务的路径。
-      attachmentFolderPath = "";
+      // Restore this task's own folder; missing folders fall back during rendering.
+      attachmentFolderPath = view?.attachments?.folder ?? "";
       selectedAttachmentIds.clear();
       if (taskId && tab === "overview") restoreScroll(overviewFields, view?.overview);
       if (taskId && tab === "worklog") await mountEditors();
@@ -2112,6 +2119,17 @@ export function createWorkspaceController(
     rememberView: rememberTaskView,
     forgetTaskView(taskId) { taskViews.delete(taskId); },
     clearTaskViews() { taskViews.clear(); },
+    exportTaskViews() {
+      rememberTaskView();
+      return structuredClone([...taskViews.entries()]);
+    },
+    restoreTaskViews(views) {
+      const taskIds = new Set(store.getState().tasks.map((task) => task.id));
+      taskViews.clear();
+      for (const [taskId, view] of views) {
+        if (taskIds.has(taskId)) taskViews.set(taskId, structuredClone(view));
+      }
+    },
     async setTab(tab) {
       activeTab = tab;
       if (tab === "worklog") await mountEditors();

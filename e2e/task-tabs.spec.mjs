@@ -350,6 +350,10 @@ test("many long task tabs scroll within a narrow workspace without widening the 
   });
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.appReady === "true");
+  // Reload restores the open task; reveal the board before exercising phone navigation.
+  await expect(taskTab(page, "task-1")).toHaveAttribute("aria-selected", "true");
+  await page.locator("#detailClose").click();
+  await expect(page.locator("#taskDetail")).not.toHaveClass(/is-open/);
   await page.setViewportSize({ width: 390, height: 844 });
   await openTaskRow(page, "task-1", primaryTitle);
   for (const task of tasks) {

@@ -7,6 +7,7 @@ export interface WorkspaceLoadResult {
   state: AppState;
   recovered: boolean;
   message: string;
+  workspaceId?: string;
 }
 
 export interface WorkspaceSnapshot {
@@ -85,6 +86,7 @@ export class WorkspaceConflictError extends Error {
 export interface WorkspaceBackend {
   readonly available: boolean;
   readonly errorMessage: string;
+  readonly workspaceId?: string | undefined;
 
   loadWorkspace(): Promise<WorkspaceLoadResult>;
   saveWorkspaceIndex(state: AppState): Promise<void>;

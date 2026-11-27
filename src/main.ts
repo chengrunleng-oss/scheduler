@@ -127,8 +127,11 @@ async function drainWorkspaceSaves(): Promise<boolean> {
   return latestSucceeded;
 }
 
-const workspace = createWorkspaceController(els, store, backend, dialogs, persistState, refreshActivity);
-const bindings = bindEvents(els, store, dialogs, workspace, backend, persistState, render, refreshActivity);
+const workspace = createWorkspaceController(
+  els, store, backend, dialogs, persistState, refreshActivity,
+  () => bindings.scheduleWorkspaceViewSave(),
+);
+const bindings = bindEvents(els, store, dialogs, workspace, backend, persistState, render, refreshActivity, loaded.workspaceId);
 createDailySummaryController(els, store, backend, () => bindings.flushWorkspace(), (taskId, workDate, recordId) => bindings.openTask(taskId, "worklog", workDate, recordId));
 installImageLightbox();
 const dragAndDrop = createDragAndDrop(els.taskList, store, (message) => {
@@ -154,6 +157,7 @@ function refreshActivity(): void {
 
 bindings.reconcileResolutionTimers();
 render();
+await bindings.restoreWorkspaceView();
 void refreshActivity();
 document.documentElement.dataset.appReady = "true";
 

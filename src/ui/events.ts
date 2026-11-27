@@ -28,10 +28,14 @@ import type { Elements } from "./selectors.js";
 import { renderShortcutHelp, withShortcut } from "./shortcuts.js";
 import type { WorkspaceController } from "./workspace.js";
 import { FOLDER_OVERLAY_MAX_VIEWPORT, SIDEBAR_WIDTH_DEFAULT, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth, folderPanelReservation } from "../workspace-size.js";
+import { loadWorkspaceView, saveWorkspaceView, type WorkspaceViewState } from "../workspace-view-storage.js";
 
 export interface EventBindings {
   getViewState(): ViewState;
   flushWorkspace(): Promise<boolean>;
+  restoreWorkspaceView(): Promise<void>;
+  scheduleWorkspaceViewSave(): void;
+  persistWorkspaceView(): void;
   openTask(taskId: string, tab?: WorkspaceTab, workDate?: string, recordId?: string): Promise<void>;
   reconcileSelection(): void;
   reconcileResolutionTimers(): void;
@@ -46,6 +50,7 @@ export function bindEvents(
   persistState: () => Promise<boolean>,
   requestRender: () => void,
   onActivityChanged?: () => void,
+  workspaceId?: string,
 ): EventBindings {
   let selectedTaskId: string | null = null;
   let taskSelectionRequest = 0;
@@ -72,6 +77,99 @@ export function bindEvents(
   let importGuardActive = false;
   let historyOperationActive = false;
   const resolutionTimers = new Map<string, number>();
+  let workspaceViewReady = false;
+  let workspaceViewTimer = 0;
+  let lastSavedWorkspaceView = "";
+
+  function persistWorkspaceView(): void {
+    window.clearTimeout(workspaceViewTimer);
+    const currentWorkspaceId = backend.workspaceId ?? workspaceId;
+    if (!workspaceViewReady || !currentWorkspaceId || !backend.available || importGuardActive) return;
+    const pages = new Map(taskPages);
+    if (selectedTaskId) pages.set(selectedTaskId, workspaceTab);
+    const state: WorkspaceViewState = {
+      version: 1,
+      openTaskIds: [...openTaskIds],
+      selectedTaskId: detailPanelOpen ? selectedTaskId : null,
+      workspaceTab,
+      taskPages: [...pages],
+      taskViews: workspace.exportTaskViews(),
+      query: els.searchInput.value,
+      quickFilter,
+      tagFilter,
+      board: { top: els.taskList.scrollTop, left: els.taskList.scrollLeft },
+      taskTabScroll: { top: els.openTaskTabs.scrollTop, left: els.openTaskTabs.scrollLeft },
+    };
+    const serialized = JSON.stringify([currentWorkspaceId, state]);
+    if (serialized !== lastSavedWorkspaceView && saveWorkspaceView(currentWorkspaceId, state)) lastSavedWorkspaceView = serialized;
+  }
+
+  function scheduleWorkspaceViewSave(): void {
+    if (!workspaceViewReady) return;
+    window.clearTimeout(workspaceViewTimer);
+    workspaceViewTimer = window.setTimeout(persistWorkspaceView, 150);
+  }
+
+  async function restoreWorkspaceView(): Promise<void> {
+    if (workspaceViewReady) return;
+    const currentWorkspaceId = backend.workspaceId ?? workspaceId;
+    const saved = currentWorkspaceId && backend.available ? loadWorkspaceView(currentWorkspaceId) : null;
+    const previousTransition = els.appShell.style.transition;
+    try {
+      if (!saved) return;
+      // Restore into the final panel width. An opening grid transition changes
+      // text wrapping after the editor has already restored its scroll offsets.
+      els.appShell.style.transition = "none";
+      const taskIds = new Set(store.getState().tasks.map((task) => task.id));
+      openTaskIds = saved.openTaskIds.filter((id) => taskIds.has(id));
+      for (const [id, tab] of saved.taskPages) if (openTaskIds.includes(id)) taskPages.set(id, tab);
+      workspace.restoreTaskViews(saved.taskViews);
+      els.searchInput.value = saved.query;
+      quickFilter = saved.quickFilter;
+      tagFilter = saved.tagFilter;
+      const selected = saved.selectedTaskId === null ? null
+        : openTaskIds.includes(saved.selectedTaskId) ? saved.selectedTaskId : openTaskIds[0] ?? null;
+      const tab = selected ? taskPages.get(selected) ?? saved.workspaceTab : saved.workspaceTab;
+      const request = ++taskSelectionRequest;
+      await activateSelection(selected, tab);
+      if (request !== taskSelectionRequest) return;
+      // Render the saved filters and allow the tab strip's own layout to finish.
+      await new Promise<void>((resolve) => {
+        let complete = false;
+        const finish = (): void => {
+          if (complete) return;
+          complete = true;
+          window.clearTimeout(timer);
+          if (request === taskSelectionRequest) {
+            els.taskList.scrollTop = saved.board.top;
+            els.taskList.scrollLeft = saved.board.left;
+            els.openTaskTabs.scrollTop = saved.taskTabScroll.top;
+            els.openTaskTabs.scrollLeft = saved.taskTabScroll.left;
+          }
+          resolve();
+        };
+        // Background tabs can suspend animation frames; they must still open.
+        const timer = window.setTimeout(finish, 150);
+        requestAnimationFrame(() => requestAnimationFrame(finish));
+      });
+    } catch {
+      // A stale reading position must never stop the workspace itself opening.
+      requestRender();
+      dialogs.toast("上次的阅读位置暂时无法恢复，可以重新选择任务或记录。");
+    } finally {
+      // Commit the restored layout before enabling later opening animations.
+      if (saved) void els.appShell.offsetWidth;
+      els.appShell.style.transition = previousTransition;
+      workspaceViewReady = true;
+      persistWorkspaceView();
+    }
+  }
+
+  // Capture view changes separately from content saves. Closing a browser must
+  // finish the small synchronous position write without waiting for disk I/O.
+  document.addEventListener("scroll", scheduleWorkspaceViewSave, { capture: true, passive: true });
+  for (const name of ["click", "input", "change", "keydown"] as const) document.addEventListener(name, scheduleWorkspaceViewSave, true);
+  window.addEventListener("pagehide", persistWorkspaceView);
 
   function requireWritable(): boolean {
     if (backend.available) return true;
@@ -215,6 +313,7 @@ export function bindEvents(
     if (!taskId) setWorkspaceFullscreen(false);
     requestRender();
     await workspace.activateTask(taskId, tab);
+    scheduleWorkspaceViewSave();
   }
 
   async function selectTask(taskId: string, tab?: WorkspaceTab, workDate?: string, recordId?: string): Promise<boolean> {
@@ -1169,10 +1268,12 @@ export function bindEvents(
 
 
   document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") persistWorkspaceView();
     if (document.visibilityState === "visible") store.dispatch({ type: "finalize-expired-resolutions" });
     else if (!importGuardActive) void flushWorkspace();
   });
   window.addEventListener("beforeunload", (event) => {
+    persistWorkspaceView();
     const diskState = document.documentElement.dataset.workspaceSaveState;
     const inlineDirty = Boolean(inlineCreate?.draftTitle?.trim());
     if (!importGuardActive && !detailDirty && !overviewSaveLoop && !workspace.hasUnsavedChanges() && !inlineDirty && diskState !== "saving" && diskState !== "error") return;
@@ -1184,6 +1285,9 @@ export function bindEvents(
   return {
     getViewState: () => ({ query: els.searchInput.value, selectedTaskId, openTaskIds, detailPanelOpen, detailDirty, overviewSaveState, workspaceTab, inlineCreate, flashTaskId, quickFilter, tagFilter }),
     flushWorkspace,
+    restoreWorkspaceView,
+    scheduleWorkspaceViewSave,
+    persistWorkspaceView,
     async openTask(taskId, tab = "overview", workDate, recordId) {
       await selectTask(taskId, tab, workDate, recordId);
     },

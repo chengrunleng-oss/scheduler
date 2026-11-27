@@ -107,6 +107,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
   readonly available = true;
   readonly errorMessage = "";
   private lastRevision: number | null = null;
+  private currentWorkspaceId: string | undefined;
   private readonly taskRevisions = new Map<string, number>();
   private readonly expectedContentHashes = new Map<string, string>();
   private writeQueue = Promise.resolve();
@@ -125,6 +126,10 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
 
   get workspaceName(): string {
     return this.root.name;
+  }
+
+  get workspaceId(): string | undefined {
+    return this.currentWorkspaceId;
   }
 
   async ensurePermission(request = false): Promise<boolean> {
@@ -173,6 +178,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
         throw new Error("本地工作区缺少 workspace.json，已阻止写入；请恢复索引或改选正确目录。");
       }
       this.lastRevision = null;
+      this.currentWorkspaceId = undefined;
       this.taskRevisions.clear();
       this.expectedContentHashes.clear();
       return { state: createEmptyState(), recovered: false, message: "当前目录尚未初始化为任务工作区。" };
@@ -249,7 +255,17 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       tasks,
     });
     this.lastRevision = index.revision;
-    return { state, recovered: true, message: `已打开本地工作区“${this.root.name}”。` };
+    let workspaceId = index.workspaceId;
+    if (!workspaceId) {
+      // Older directories need one stable identity for their browser view state.
+      // Add metadata only, after checking that loading did not race another writer.
+      const current = await read(WORKSPACE_FILE, () => readRequiredJson<WorkspaceIndexFile>(root, WORKSPACE_FILE));
+      this.assertRevision(current.revision);
+      workspaceId = current.workspaceId ?? crypto.randomUUID();
+      if (!current.workspaceId) await read(WORKSPACE_FILE, () => writeVerifiedText(root, WORKSPACE_FILE, JSON.stringify({ ...current, workspaceId }, null, 2)));
+    }
+    this.currentWorkspaceId = workspaceId;
+    return { state, recovered: true, workspaceId, message: `已打开本地工作区“${this.root.name}”。` };
   }
 
   async saveWorkspaceIndex(state: AppState): Promise<void> {
@@ -296,6 +312,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       };
       await writeVerifiedText(this.root, WORKSPACE_FILE, JSON.stringify(index, null, 2));
       this.lastRevision = revision;
+      this.currentWorkspaceId = index.workspaceId;
     });
   }
 
@@ -991,6 +1008,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
       };
       await writeVerifiedText(this.root, WORKSPACE_FILE, JSON.stringify(index, null, 2));
       this.lastRevision = index.revision;
+      this.currentWorkspaceId = index.workspaceId;
     } catch (error) {
       throw new Error(`${stage}失败：${errorMessage(error)}`);
     }
@@ -1307,6 +1325,7 @@ export class LocalDirectoryBackend implements WorkspaceBackend {
     await removeIfExists(this.root, TRASH_DIRECTORY, true);
     await removeIfExists(this.root, WORKSPACE_FILE);
     this.lastRevision = null;
+    this.currentWorkspaceId = undefined;
     this.taskRevisions.clear();
     this.expectedContentHashes.clear();
   }

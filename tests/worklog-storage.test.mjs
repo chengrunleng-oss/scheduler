@@ -48,6 +48,62 @@ async function withChangeMessages(operation) {
   finally { globalThis.BroadcastChannel = previous; }
 }
 
+test('loading a missing workspace identity persists one stable UUID without changing revisions or task content', async () => {
+  const writes = [];
+  const { backend, directory, handle, taskFile } = await fixture({ beforeWrite(target) { writes.push(target); } });
+  await backend.saveDescription('version-task', '# Preserved task description\n\nOriginal content.');
+  const record = await backend.saveWorkLog(input('# Preserved worklog\n\nOriginal progress and version chain.'));
+  const indexFile = path.join(directory, 'workspace.json');
+  const existingBytes = await fs.readFile(indexFile, 'utf8');
+  const existing = JSON.parse(existingBytes);
+  writes.length = 0;
+  const alreadyIdentified = await backend.loadWorkspace();
+  assert.equal(alreadyIdentified.workspaceId, existing.workspaceId);
+  assert.equal(await fs.readFile(indexFile, 'utf8'), existingBytes, 'An existing identity must not rewrite the index');
+  assert.deepEqual(writes, []);
+
+  const legacy = { ...existing };
+  delete legacy.workspaceId;
+  await fs.writeFile(indexFile, JSON.stringify(legacy));
+  const contentFiles = [taskFile, path.join(directory, 'tasks', 'version-task', 'description.md'), path.join(directory, 'tasks', 'version-task', 'worklogs', `${record.id}.md`)];
+  const originalContent = await Promise.all(contentFiles.map((file) => fs.readFile(file, 'utf8')));
+  writes.length = 0;
+  const loaded = await backend.loadWorkspace();
+  assert.match(loaded.workspaceId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  const upgradedBytes = await fs.readFile(indexFile, 'utf8');
+  const upgraded = JSON.parse(upgradedBytes);
+  assert.deepEqual(upgraded, { ...legacy, workspaceId: loaded.workspaceId }, 'Identity migration must preserve every existing index field, including revisions and snapshot ancestry');
+  assert.deepEqual(loaded.state, alreadyIdentified.state);
+  assert.deepEqual(await Promise.all(contentFiles.map((file) => fs.readFile(file, 'utf8'))), originalContent);
+  assert.ok(writes.every((file) => path.dirname(file) === directory && (file === indexFile || /^tmp-[0-9a-f-]+-workspace\.json$/i.test(path.basename(file)))), 'Identity migration may only write the index and its verification temporary file');
+  assert.equal(writes.filter((file) => file === indexFile).length, 1, 'Only one index update should persist the missing identity');
+
+  const reopened = new LocalDirectoryBackend(handle);
+  channels.push(reopened);
+  writes.length = 0;
+  assert.equal((await reopened.loadWorkspace()).workspaceId, loaded.workspaceId, 'A new backend instance must reuse the persisted UUID');
+  assert.equal(await fs.readFile(indexFile, 'utf8'), upgradedBytes);
+  assert.deepEqual(writes, [], 'A later load must not perform the identity migration again');
+});
+
+test('the current workspace identity follows an imported snapshot and restoration of the original snapshot', async () => {
+  const { backend, directory } = await fixture();
+  const record = await backend.saveWorkLog(input('Record retained while replacing workspace identity'));
+  const original = await backend.exportSnapshot();
+  const originalId = original.metadata.workspaceId;
+  assert.equal(backend.workspaceId, originalId);
+  const importedId = crypto.randomUUID();
+  const imported = { ...original, metadata: { ...original.metadata, workspaceId: importedId } };
+
+  await backend.importSnapshot(imported);
+  assert.equal(backend.workspaceId, importedId, 'Consumers must see the imported identity immediately, without a separate load');
+  assert.equal(JSON.parse(await fs.readFile(path.join(directory, 'workspace.json'), 'utf8')).workspaceId, importedId);
+  await backend.importSnapshot(original);
+  assert.equal(backend.workspaceId, originalId, 'Restoring a previous snapshot must also restore its current identity');
+  assert.equal(JSON.parse(await fs.readFile(path.join(directory, 'workspace.json'), 'utf8')).workspaceId, originalId);
+  assert.equal((await backend.getWorkLog(record.taskId, record.workDate, record.id)).contentMarkdown, record.contentMarkdown);
+});
+
 test('unchanged record and attachment reads do not broadcast workspace changes', async () => withChangeMessages(async (messages) => {
   const { backend } = await fixture();
   const attachment = await backend.putAttachment('version-task', new File(['report bytes'], 'report.txt', { type: 'text/plain' }));
