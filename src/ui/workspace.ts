@@ -48,6 +48,7 @@ interface ScrollPosition { top: number; left: number; }
 interface TaskViewState {
   workDate: string;
   recordId: string | null;
+  worklogSelectionInitialized: boolean;
   showTrash: boolean;
   overview?: ScrollPosition;
   worklog?: {
@@ -70,6 +71,7 @@ export function createWorkspaceController(
   let activeTab: WorkspaceTab = "overview";
   let activeWorkDate = toISODate();
   let activeWorkLogId: string | null = null;
+  let worklogSelectionInitialized = false;
   let activeWorkLogConflictOrigin: WorkLog["conflictOrigin"];
   let worklogRecords: WorkLog[] = [];
   let showWorklogTrash = false;
@@ -140,6 +142,7 @@ export function createWorkspaceController(
     const view = taskViews.get(activeTaskId)!;
     view.workDate = activeWorkDate;
     view.recordId = activeWorkLogId;
+    view.worklogSelectionInitialized = worklogSelectionInitialized;
     view.showTrash = showWorklogTrash;
     // Hidden panels report zero offsets. Only the visible page may update its view.
     if (activeTab === "overview" && overviewFields.clientHeight) view.overview = scrollPosition(overviewFields);
@@ -297,9 +300,19 @@ export function createWorkspaceController(
     const task = currentTask();
     if (!task || activeTab !== "worklog" || worklogEditor) return;
     const generation = ++editorGeneration;
-    const log = backend.available ? await backend.getWorkLog(task.id, activeWorkDate, activeWorkLogId ?? undefined) : null;
+    let log: WorkLog | null = null;
+    if (backend.available) {
+      // First visits follow the visible history order. Explicit date/record
+      // selections, including empty dates, keep their saved view on return.
+      log = worklogSelectionInitialized || activeWorkLogId
+        ? await backend.getWorkLog(task.id, activeWorkDate, activeWorkLogId ?? undefined)
+        : (await backend.listWorkLogs(task.id)).find((record) => !record.deletedAt) ?? null;
+    }
     const readOnly = task.status !== "active" || !backend.available || Boolean(log?.deletedAt);
     if (generation !== editorGeneration || task.id !== activeTaskId || activeTab !== "worklog") return;
+    worklogSelectionInitialized = true;
+    activeWorkDate = log?.workDate ?? activeWorkDate;
+    els.worklogDate.value = activeWorkDate;
     els.worklogProgress.value = log?.progressPercent === null || log?.progressPercent === undefined ? "" : String(log.progressPercent);
     worklogDirty = false;
     savedWorklogMarkdown = log?.contentMarkdown ?? "";
@@ -370,6 +383,7 @@ export function createWorkspaceController(
       if (!isCurrent()) return;
       activeWorkDate = log?.workDate ?? date;
       activeWorkLogId = log?.id ?? null;
+      worklogSelectionInitialized = true;
       els.worklogDate.value = activeWorkDate;
       els.worklogProgress.value = log?.progressPercent === null || log?.progressPercent === undefined ? "" : String(log.progressPercent);
       worklogDirty = false;
@@ -2061,7 +2075,7 @@ export function createWorkspaceController(
       const request = ++taskActivationRequest;
       if (activeTaskId === taskId) {
         const changedTab = activeTab !== tab;
-        if (taskId && !taskViews.has(taskId)) taskViews.set(taskId, { workDate: activeWorkDate, recordId: activeWorkLogId, showTrash: showWorklogTrash });
+        if (taskId && !taskViews.has(taskId)) taskViews.set(taskId, { workDate: activeWorkDate, recordId: activeWorkLogId, worklogSelectionInitialized, showTrash: showWorklogTrash });
         activeTab = tab;
         if (changedTab && tab === "overview") restoreScroll(overviewFields, taskId ? taskViews.get(taskId)?.overview : undefined);
         if (changedTab && tab === "worklog" && worklogEditor) restoreWorklogView();
@@ -2077,10 +2091,11 @@ export function createWorkspaceController(
       const view = taskId ? taskViews.get(taskId) : undefined;
       activeWorkDate = view?.workDate ?? toISODate();
       activeWorkLogId = view?.recordId ?? null;
+      worklogSelectionInitialized = view?.worklogSelectionInitialized ?? false;
       activeWorkLogConflictOrigin = undefined;
       worklogRecords = [];
       showWorklogTrash = view?.showTrash ?? false;
-      if (taskId && !view) taskViews.set(taskId, { workDate: activeWorkDate, recordId: activeWorkLogId, showTrash: showWorklogTrash });
+      if (taskId && !view) taskViews.set(taskId, { workDate: activeWorkDate, recordId: activeWorkLogId, worklogSelectionInitialized, showTrash: showWorklogTrash });
       els.worklogDate.value = activeWorkDate;
       worklogHistoryTaskId = null;
       els.worklogHistory.replaceChildren();
