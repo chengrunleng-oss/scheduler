@@ -8,12 +8,21 @@ desktop.ini
 .idea/
 .modlens-install/
 
-# Dependencies and build output
+# Dependencies and build caches (dist/ is versioned release output)
 node_modules/
 build/
+.pnpm-store/
+.cache/
+.vite/
+*.tsbuildinfo
+
+# Local browser sessions and generated verification output
+.playwright-cli/
 playwright-report/
 test-results/
 blob-report/
+coverage/
+/output/
 
 # Logs and local env
 *.log
@@ -23,4 +32,12 @@ blob-report/
 # Runtime exports
 plan-workbench-*.json
 
-output
+# Temporary files and editor backups
+/tmp/
+/temp/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*~
