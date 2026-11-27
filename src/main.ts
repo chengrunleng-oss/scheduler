@@ -1,4 +1,6 @@
 import { createApp, nextTick } from "vue";
+import { withTimeout } from "./async-timeout.js";
+import { loadDirectoryWorkspace } from "./workspace-loader.js";
 import App from "./App.vue";
 import "./styles/index.css";
 import { createDefaultState, createEmptyState, hydrateState } from "./domain.js";
@@ -19,51 +21,47 @@ import { createRenderer } from "./ui/renderer.js";
 import { queryElements } from "./ui/selectors.js";
 import { createWorkspaceController } from "./ui/workspace.js";
 import { refreshRecentActivity } from "./ui/recent-activity.js";
+import { createDailySummaryController } from "./ui/daily-summary.js";
 
 createApp(App).mount("#app");
 await nextTick();
 
 const els = queryElements();
+refreshStaticIcons(document);
+const storedPreferences = loadPreferencesFromStorage();
 let backend: WorkspaceBackend = new UnavailableWorkspaceBackend();
 let storedDirectoryHandle: WorkspaceDirectoryHandle | null = null;
-let directoryRecovery: "none" | "permission" | "replace" = "none";
+let directoryRecovery: "none" | "permission" | "replace" | "retry" = "none";
 let unavailableDirectoryName = "";
 let loaded = await backend.loadWorkspace();
+let candidate: LocalDirectoryBackend | null = null;
+function startupStep(step: string, message: string): void {
+  document.documentElement.dataset.workspaceStartupStep = step;
+  const loading = els.taskList.querySelector(".board-loading");
+  if (loading) loading.textContent = message;
+}
 try {
+  startupStep("settings", "正在读取工作区目录设置…");
   storedDirectoryHandle = await loadWorkspaceDirectoryHandle();
   if (storedDirectoryHandle) {
-    const candidate = new LocalDirectoryBackend(storedDirectoryHandle);
-    if (await candidate.ensurePermission(false)) {
-      try {
-        loaded = await candidate.loadWorkspace();
-        backend = candidate;
-      } catch (error) {
-        candidate.close();
-        unavailableDirectoryName = candidate.workspaceName;
-        directoryRecovery = isDirectoryPermissionError(error) ? "permission" : "replace";
-        if (directoryRecovery === "replace") {
-          storedDirectoryHandle = null;
-          await clearWorkspaceDirectoryHandle();
-        }
-        backend = new UnavailableWorkspaceBackend(
-          isDirectoryPermissionError(error) ? `需要重新授权本地目录：${candidate.workspaceName}` : `本地工作区不可用：${candidate.workspaceName}`,
-        );
-        loaded = await backend.loadWorkspace();
-      }
-    } else {
-      directoryRecovery = "permission";
-      backend = new UnavailableWorkspaceBackend(`需要重新授权本地目录：${storedDirectoryHandle.name}`);
-      loaded = await backend.loadWorkspace();
-    }
+    candidate = new LocalDirectoryBackend(storedDirectoryHandle);
+    startupStep("files", `正在读取本地工作区：${candidate.workspaceName}…`);
+    // Native file operations enforce permissions themselves. An advisory query can stall in Edge.
+    loaded = await loadDirectoryWorkspace(candidate, (message) => startupStep("files", message));
+    backend = candidate;
   }
-} catch {
-  directoryRecovery = "replace";
-  storedDirectoryHandle = null;
-  await clearWorkspaceDirectoryHandle();
-  backend = new UnavailableWorkspaceBackend("已保存的本地工作区无法恢复，请重新选择目录。");
+} catch (error) {
+  const message = error instanceof Error ? error.message : "已保存的本地工作区暂时无法读取，请重试。";
+  unavailableDirectoryName = storedDirectoryHandle?.name ?? "";
+  directoryRecovery = isDirectoryPermissionError(error) ? "permission" : isUnavailableDirectoryHandleError(error) ? "replace" : "retry";
+  document.documentElement.dataset.workspaceStartupFailure = document.documentElement.dataset.workspaceStartupStep;
+  // A failed read must not retry the same storage to delete the saved handle: that can hang too.
+  backend = new UnavailableWorkspaceBackend(message);
   loaded = await backend.loadWorkspace();
+} finally {
+  if (candidate && backend !== candidate) candidate.close();
 }
-const storedPreferences = loadPreferencesFromStorage();
+startupStep("complete", "");
 if (!backend.available && storedPreferences) loaded.state = { ...createEmptyState(), preferences: storedPreferences };
 if (import.meta.env.DEV) {
   const testGlobals = globalThis as typeof globalThis & {
@@ -78,14 +76,18 @@ if (import.meta.env.DEV) {
 const store = createStore(hydrateState(loaded.state));
 const renderer = createRenderer(els);
 const dialogs = createDialogs(els);
-refreshStaticIcons(document);
 updateWorkspaceStorageStatus();
 let lastStorageFailureMessage = "";
 let lastScheduledState: AppState | null = store.getState();
 let currentSave = Promise.resolve(true);
 let pendingSaveState: AppState | null = null;
 let saveLoop: Promise<boolean> | null = null;
-document.documentElement.dataset.workspaceSaveState = backend.available ? "saved" : "unavailable";
+function publishWorkspaceSaveState(state: "saved" | "saving" | "error" | "unavailable"): void {
+  document.documentElement.dataset.workspaceSaveState = state;
+  document.dispatchEvent(new CustomEvent("workspace-save-state"));
+}
+
+publishWorkspaceSaveState(backend.available ? "saved" : "unavailable");
 
 function persistState(): Promise<boolean> {
   const state = store.getState();
@@ -94,7 +96,7 @@ function persistState(): Promise<boolean> {
   if (state === lastScheduledState) return currentSave;
   lastScheduledState = state;
   pendingSaveState = state;
-  document.documentElement.dataset.workspaceSaveState = "saving";
+  publishWorkspaceSaveState("saving");
   if (!saveLoop) {
     saveLoop = drainWorkspaceSaves().finally(() => { saveLoop = null; });
     currentSave = saveLoop;
@@ -121,16 +123,20 @@ async function drainWorkspaceSaves(): Promise<boolean> {
       }
     }
   }
-  document.documentElement.dataset.workspaceSaveState = latestSucceeded ? "saved" : "error";
+  publishWorkspaceSaveState(latestSucceeded ? "saved" : "error");
   return latestSucceeded;
 }
 
-const workspace = createWorkspaceController(els, store, backend, dialogs, persistState, refreshActivity);
-const bindings = bindEvents(els, store, dialogs, workspace, backend, persistState, render, refreshActivity);
+const workspace = createWorkspaceController(
+  els, store, backend, dialogs, persistState, refreshActivity,
+  () => bindings.scheduleWorkspaceViewSave(),
+);
+const bindings = bindEvents(els, store, dialogs, workspace, backend, persistState, render, refreshActivity, loaded.workspaceId);
+createDailySummaryController(els, store, backend, () => bindings.flushWorkspace(), (taskId, workDate, recordId) => bindings.openTask(taskId, "worklog", workDate, recordId));
 installImageLightbox();
-const dragAndDrop = createDragAndDrop(els.taskList, store, bindings.getViewState, (message) => {
+const dragAndDrop = createDragAndDrop(els.taskList, store, (message) => {
   els.liveRegion.textContent = message;
-});
+}, els.folderTree);
 store.subscribe((state) => {
   void persistState();
   bindings.reconcileResolutionTimers();
@@ -151,6 +157,7 @@ function refreshActivity(): void {
 
 bindings.reconcileResolutionTimers();
 render();
+await bindings.restoreWorkspaceView();
 void refreshActivity();
 document.documentElement.dataset.appReady = "true";
 
@@ -162,19 +169,36 @@ window.addEventListener("pagehide", () => { void currentSave.finally(() => backe
 els.chooseWorkspaceDirectory.addEventListener("click", () => {
   void switchWorkspaceDirectory(false);
 });
+els.createWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false); });
+els.openWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false); });
 
 els.reauthorizeWorkspaceDirectory.addEventListener("click", () => {
   void switchWorkspaceDirectory(true);
 });
 
+// TEST-V10-007：任务区常驻提示上的操作按钮复用侧栏的同一套入口。
+els.emptyStateAction.addEventListener("click", () => {
+  if ((directoryRecovery === "permission" || directoryRecovery === "retry") && storedDirectoryHandle) els.reauthorizeWorkspaceDirectory.click();
+  else if (directoryRecovery === "retry") window.location.reload();
+  else els.chooseWorkspaceDirectory.click();
+});
+
+els.reselectWorkspaceDirectory.addEventListener("click", () => { void switchWorkspaceDirectory(false); });
+
 async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
+  if (els.chooseWorkspaceDirectory.disabled) return;
   if (!(await flushBeforeBackendSwitch())) return;
   if (!LocalDirectoryBackend.supported()) {
     dialogs.toast("当前浏览器不支持本地目录工作区，请使用最新版 Chrome 或 Edge。");
     return;
   }
   els.chooseWorkspaceDirectory.disabled = true;
+  els.createWorkspaceDirectory.disabled = true;
+  els.openWorkspaceDirectory.disabled = true;
   els.reauthorizeWorkspaceDirectory.disabled = true;
+  els.emptyStateAction.disabled = true;
+  els.reselectWorkspaceDirectory.disabled = true;
+  let switchingBackend: LocalDirectoryBackend | null = null;
   try {
     let handle: WorkspaceDirectoryHandle;
     if (reauthorize && storedDirectoryHandle) {
@@ -186,12 +210,16 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
       handle = await picker.call(window, { id: "task-workbench-workspace", mode: "readwrite" }) as WorkspaceDirectoryHandle;
     }
     const directoryBackend = new LocalDirectoryBackend(handle);
-    if (!(await directoryBackend.ensurePermission(true))) {
+    switchingBackend = directoryBackend;
+    if (reauthorize && !(await withTimeout(directoryBackend.ensurePermission(true), 30_000, "目录授权尚未完成，请取消浏览器中的授权提示后重试，或重新选择原目录。"))) {
       dialogs.toast("未获得目录读写权限，请重新授权原目录或改选本地目录。");
       return;
     }
 
-    const existing = await directoryBackend.loadWorkspace();
+    const existing = await loadDirectoryWorkspace(directoryBackend, (message) => {
+      els.workspaceStorageStatus.textContent = message;
+      if (!backend.available) els.emptyStateText.textContent = message;
+    });
     if (existing.recovered) {
       if (!(await dialogs.confirm("打开本地工作区", `切换到“${handle.name}”并重新加载其中的任务吗？`))) return;
     } else {
@@ -237,21 +265,43 @@ async function switchWorkspaceDirectory(reauthorize: boolean): Promise<void> {
     }
     dialogs.toast(error instanceof Error ? error.message : "本地工作区切换失败，当前数据未更改。");
   } finally {
+    switchingBackend?.close();
     els.chooseWorkspaceDirectory.disabled = false;
+    els.createWorkspaceDirectory.disabled = false;
+    els.openWorkspaceDirectory.disabled = false;
     els.reauthorizeWorkspaceDirectory.disabled = false;
+    els.emptyStateAction.disabled = false;
+    els.reselectWorkspaceDirectory.disabled = false;
+    updateWorkspaceStorageStatus();
   }
 }
 
 function updateWorkspaceStorageStatus(): void {
   const localBackend = backend instanceof LocalDirectoryBackend ? backend : null;
   const local = Boolean(localBackend);
-  els.workspaceStorageStatus.textContent = local
+  const firstVisit = !local && directoryRecovery === "none";
+  els.workspaceWelcome.hidden = !firstVisit;
+  els.reselectWorkspaceDirectory.hidden = local || !storedDirectoryHandle || !["permission", "retry"].includes(directoryRecovery);
+  const statusText = local
     ? `本地目录：${localBackend!.workspaceName}`
     : directoryRecovery === "permission" && storedDirectoryHandle
       ? `需要重新授权：${storedDirectoryHandle.name}`
       : directoryRecovery === "replace" && unavailableDirectoryName
         ? `原工作区不可用：${unavailableDirectoryName}`
       : backend.errorMessage || "尚未选择本地工作区";
+  els.workspaceStorageStatus.textContent = statusText;
+  // TEST-V10-007：工作区不可用时任务区给出常驻提示与操作入口，而不是只弹一次 toast。
+  if (local) {
+    els.emptyStateTitle.textContent = "没有匹配的任务";
+    els.emptyStateText.textContent = "调整筛选条件，或新建一项任务。";
+    els.emptyStateAction.hidden = true;
+    els.emptyStateAction.textContent = "";
+  } else {
+    els.emptyStateTitle.textContent = firstVisit ? "开始使用任务工作台" : directoryRecovery === "retry" ? "暂时无法读取工作区" : directoryRecovery === "permission" ? "需要重新授权本地目录" : "本地工作区不可用";
+    els.emptyStateText.textContent = statusText;
+    els.emptyStateAction.hidden = false;
+    els.emptyStateAction.textContent = directoryRecovery === "retry" ? (storedDirectoryHandle ? "重试打开原目录" : "重试读取工作区") : directoryRecovery === "permission" ? "重新授权原目录" : "选择本地目录";
+  }
   els.workspaceStorageIndicator.classList.toggle("local", local);
   els.workspaceStorageIndicator.classList.toggle("attention", directoryRecovery !== "none");
   document.documentElement.dataset.workspaceWritable = String(local);
@@ -259,12 +309,16 @@ function updateWorkspaceStorageStatus(): void {
   els.chooseWorkspaceDirectory.querySelector("span")!.textContent = directoryAction;
   els.chooseWorkspaceDirectory.title = directoryAction;
   els.chooseWorkspaceDirectory.setAttribute("aria-label", directoryAction);
-  els.reauthorizeWorkspaceDirectory.hidden = directoryRecovery !== "permission" || !storedDirectoryHandle;
-  for (const control of [els.exportData, els.importData, els.importHistory, els.resetDemo, els.undoAction, els.redoAction]) {
+  els.reauthorizeWorkspaceDirectory.hidden = !["permission", "retry"].includes(directoryRecovery) || !storedDirectoryHandle;
+  const recoverDirectoryAction = directoryRecovery === "retry" ? "重试打开原目录" : "重新授权原目录";
+  els.reauthorizeWorkspaceDirectory.querySelector("span")!.textContent = recoverDirectoryAction;
+  els.reauthorizeWorkspaceDirectory.title = recoverDirectoryAction;
+  els.reauthorizeWorkspaceDirectory.setAttribute("aria-label", recoverDirectoryAction);
+  for (const control of [els.exportData, els.importData, els.importHistory, els.undoAction, els.redoAction, els.newTaskAction, els.dailySummaryAction]) {
     control.disabled = !local;
     control.setAttribute("aria-disabled", String(!local));
   }
-  [els.globalNewTask, els.newFolder, ...document.querySelectorAll<HTMLButtonElement>(".create-task-action, .create-folder-action")]
+  [...document.querySelectorAll<HTMLButtonElement>(".create-task-action, .create-folder-action")]
     .forEach((control) => updateWorkspaceRequiredControl(control, local));
 }
 

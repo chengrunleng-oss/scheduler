@@ -1,7 +1,7 @@
 {
   "document_type": "scheduler_findings_registry",
   "format_version": 1,
-  "updated": "2026-08-16",
+  "updated": "2026-10-01",
   "release_gate": {
     "target_release": "v0.8-merge-import",
     "status": "blocked",
@@ -144,6 +144,111 @@
         "description": "长期描述与每日记录可折叠；历史记录放大视图提供左侧日期目录并可丝滑跳转；折叠条目间无残留空白。",
         "status": "met",
         "evidence": "e2e 026：描述/每日折叠开关与 aria-pressed、放大目录 3 条目且首条高亮、点击末条滚动跳转、折叠项 wrap 高度 0 且条目高度小于 60px；契约测试覆盖折叠开关、目录入口、smooth scroll 与折叠样式。"
+      },
+      {
+        "id": "gate-21",
+        "finding_ids": ["TEST-V08-027"],
+        "description": "每日记录、历史记录与长期描述可导出为 PDF（浏览器原生打印），Markdown 中的附件图片在导出文档中正常显示。",
+        "status": "met",
+        "evidence": "e2e：stub window.print 断言三个入口各自生成打印文档，导出文档标题含“工作记录”，attachment 图片以 blob: 地址加载成功；契约测试覆盖 iframe/A4 打印样式/图片等待与三处入口。"
+      },
+      {
+        "id": "gate-22",
+        "finding_ids": ["TEST-V08-028"],
+        "description": "放大后的每日记录/长期描述编辑器撑满放大层，源码与编译预览窗格可完整滚动查看页面外的上下内容。",
+        "status": "met",
+        "evidence": "e2e：长记录放大后源码窗格高度超过 600px 且可滚到底、预览窗格同样撑满可滚到底；契约测试覆盖 zoom-overlay 编辑器纵向 flex 与各层 min-height 0 规则。"
+      },
+      {
+        "id": "gate-23",
+        "finding_ids": ["TEST-V08-029"],
+        "description": "Esc 分层退出：第一次只关图片放大遮罩，下一次再关区块放大窗口。",
+        "status": "met",
+        "evidence": "e2e：Esc 后遮罩消失而区块放大保持、第二次 Esc 才关闭；契约测试覆盖 isLightboxOpen 协调与 Esc 守卫。"
+      },
+      {
+        "id": "gate-24",
+        "finding_ids": ["TEST-V08-030"],
+        "description": "长期描述与每日记录的折叠热区覆盖整个表头，表头内按钮/输入/标签不误触。",
+        "status": "met",
+        "evidence": "e2e：点标题文字折叠/展开、点表头内放大按钮不误触折叠；契约测试覆盖热区与交互元素排除。"
+      },
+      {
+        "id": "gate-25",
+        "finding_ids": ["TEST-V08-031"],
+        "description": "新任务截止日期默认值提供 3 天后/7 天后/本周五/下周一选项并正确解析。",
+        "status": "met",
+        "evidence": "领域测试覆盖四个新值的日期解析（含周五/周一当天边界）；e2e 断言行内创建表单预填；契约测试覆盖类型与迁移白名单。"
+      },
+      {
+        "id": "gate-26",
+        "finding_ids": ["TEST-V08-032"],
+        "description": "视频附件（mp4/webm/ogg）可在附件面板预览播放，md 引用渲染为内嵌播放器。",
+        "status": "met",
+        "evidence": "e2e：附件预览 video 元素与 md 内嵌播放器 src 为 blob 地址；契约测试覆盖 video 类型识别、Film 图标与渲染层。"
+      },
+      {
+        "id": "gate-27",
+        "finding_ids": ["TEST-V08-033"],
+        "description": "长期描述与每日记录的放大按钮位于编辑器工具栏“源码/预览”切换键右侧。",
+        "status": "met",
+        "evidence": "e2e：放大按钮父级为 markdown-toolbar 且为切换键的下一个兄弟；契约测试覆盖 toolbarExtras 扩展点。"
+      },
+      {
+        "id": "gate-28",
+        "finding_ids": ["TEST-V08-034"],
+        "description": "放大后源码区自动铺展到窗口底部，禁用手动 resize，退出放大恢复。",
+        "status": "met",
+        "evidence": "e2e：手动 resize 过的源码框放大后高度超过 600px 且 computed resize 为 none；契约测试覆盖样式规则。"
+      },
+      {
+        "id": "gate-29",
+        "finding_ids": ["TEST-V08-035"],
+        "description": "工作区三个区块标题栏滚动吸顶，浏览长文档时标题与操作按钮始终可见。",
+        "status": "met",
+        "evidence": "e2e：滚动面板后历史标题栏距面板顶不超过 2px；契约测试覆盖 sticky 规则。"
+      },
+      {
+        "id": "gate-30",
+        "finding_ids": ["TEST-V08-036"],
+        "description": "长期描述与每日记录的折叠按钮在折叠后切换为展开图标并同步语义。",
+        "status": "met",
+        "evidence": "e2e：折叠后按钮含 expand 图标且 aria-label 变为“展开…”，展开后恢复；契约测试覆盖图标切换与移除旋转样式。"
+      },
+      {
+        "id": "gate-31",
+        "finding_ids": ["TEST-V08-037"],
+        "description": "历史记录展开态日期表头随滚动吸顶（普通视图贴区块标题栏下方，放大视图贴列表顶部）。",
+        "status": "met",
+        "evidence": "e2e：普通视图与放大视图均断言日期表头吸顶位置；契约测试覆盖吸顶规则与偏移变量。"
+      },
+      {
+        "id": "gate-32",
+        "finding_ids": ["TEST-V08-038", "TEST-V08-039", "TEST-V08-040", "TEST-V08-041"],
+        "description": "历史记录新增总折叠开关；三个区块折叠按钮统一靠左对齐；放大视图左侧日期目录不被标题头遮挡；折叠按钮与图标点击判定区回归验证。",
+        "status": "met",
+        "evidence": "e2e（TEST-V08-039/040/041）：历史折叠展开、折叠态放大自动展开且图标/标题/aria 一致、放大视图内折叠再展开、三按钮同 x 且为首元素、列表滚动时目录与标题头无重叠；契约测试覆盖接线、标题头顺序、折叠隐藏规则与 TOC 去除 sticky。"
+      },
+      {
+        "id": "gate-33",
+        "finding_ids": ["TEST-V08-042", "TEST-V08-043"],
+        "description": "每日记录标题头在默认宽度与滚动条出现时保持单行；放大视图折叠全部历史条目后条目不拉伸、无大间隙。",
+        "status": "met",
+        "evidence": "e2e（TEST-V08-042/043）：标题头高度 ≤60px（单行）在折叠/展开历史条目前后保持；折叠全部条目后每条高度 ≤52px、相邻间隙 ≤4px；契约测试覆盖 scrollbar-gutter、标题头间距与控件宽度、align-content: start。"
+      },
+      {
+        "id": "gate-34",
+        "finding_ids": ["TEST-V08-044", "TEST-V08-045"],
+        "description": "md 文档显示区域按主题定制表面并与整体背景明确区分；放大历史记录的日期目录高亮跟随滚动/跳转同步。",
+        "status": "met",
+        "evidence": "e2e：TEST-V08-044 断言浅/深主题下编辑器、源码与历史内容背景为主题定制色且与 --bg/--surface 不同；TEST-V08-045 断言打开高亮首条、滚动高亮跟随、点击即时高亮且滚动后保持；契约测试覆盖令牌、应用规则与 scroll-spy 接线。"
+      },
+      {
+        "id": "gate-35",
+        "finding_ids": ["TEST-V08-046"],
+        "description": "工作记录区便利贴嵌套展示：三个区块为父便利贴、历史记录条目为嵌套子便利贴，浅/深主题与放大视图均保持层次分明。",
+        "status": "met",
+        "evidence": "e2e（TEST-V08-046）：浅/深主题断言区块背景与圆角、条目背景与父便利贴不同、折叠条目高度与放大视图表面；契约测试覆盖 --note-surface 令牌、区块/条目便利贴规则与嵌套表头圆角；既有吸顶、折叠、放大与视觉基线全部通过。"
       }
     ]
   },
@@ -297,9 +402,361 @@
       "target_release": "v0.8-merge-import",
       "status": "passed_with_manual_verification_pending",
       "note": "TEST-V08-026 登记并修复：描述与每日记录折叠、历史放大左侧日期目录与丝滑跳转、折叠空白修复；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-08-16",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "67accb6",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V08-027 登记并修复：Markdown 文档导出 PDF（浏览器原生打印，附件图片内嵌显示）；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-08-16",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "c1c0524",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V08-028 登记并修复：放大层编辑器撑满剩余高度，源码与编译预览窗格可完整滚动；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-08-17",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "8d3c55e",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "SchedulerSaveTest 反馈批次：TEST-V08-029~035 登记并修复（Esc 分层退出、折叠热区、日期选项、视频展示、放大键移位、源码铺展、标题吸顶）；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-08-17",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "3ca92ac",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V08-036/037 登记并修复：折叠按钮折叠后切换为展开图标、历史记录日期表头随滚动吸顶；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-08-17",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "ae5ced1",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V08-038~041 登记并修复：历史记录区新增总折叠开关、三个区块折叠按钮统一靠左对齐、放大视图日期目录防遮挡并加固折叠判定区（038 无法在当前构建复现，指向旧构建，顺带加固并回归验证）；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-08-17",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "a9619e7",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V08-042/043 登记并修复：每日记录标题头不再因滚动条出现而换行（控件压缩 + 滚动条空间常驻）、放大视图折叠全部条目不再拉伸出大间隙（列表 align-content: start）；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-08-17",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "1477e09",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V08-044/045 登记并修复：md 文档显示区域按主题定制表面（浅色暖纸白/深色提亮冷灰）、历史放大视图日期目录高亮改为滚动跟随；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-08-17",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "9df3c37",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V08-046 登记并完成：工作记录区便利贴化——长期描述/每日记录/历史记录为父便利贴，历史记录条目为嵌套其中的子便利贴；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-06",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "d8bb274",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "用户改进建议（SchedulerSaveTest·本软件优化建议栏）阶段1：#1/#4a/#4b/#6②/#8 实现并登记关闭；npm run verify 全绿。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-10",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "a5d1802",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "附件文件树阶段 0+1：收口 TEST-V09-011~018（TEST-V09-015 按 superseded 关闭）并登记 TEST-V10-019~022 及验收标准；阶段 1 后端能力（目录增删改、移动、递归删除、安全写入协议、空目录持久化）完成并关闭 TEST-V10-019，npm run verify 全绿（node 103 项、Playwright 104 项）；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-10",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "c41f6e2",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "附件文件树阶段 2/3：附件区改为可管理的文件树（面包屑导航、空目录可见、拖拽/移动到别的目录、新建/重命名/递归删除、上传落到当前目录、文件夹上传落成真目录并替换 zip 打包），关闭 TEST-V10-020；npm run verify 全绿（node 105 项、Playwright 110 项）；阶段 4（md 引用文字同步）与阶段 5（备份/合并适配）待实施；TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-10",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "7e98a72",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "附件文件树阶段 4/5：重命名附件同步 Markdown 链接文字（围栏代码块内不动、编辑器缓冲不覆盖），备份 ZIP 携带空目录清单、导入时建真实目录，合并把位置/名称纳入附件指纹（移动改名不再被判无变化）；关闭 TEST-V10-021/022，附件文件树六个阶段全部落地。npm run verify 全绿（node 115 项、Playwright 112 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-10",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "b8ca5ad",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-023 登记并修复：历史记录编译后的 Markdown 排版与每日记录预览对齐（去掉 pre-wrap 造成的额外空行、修正无效 font 简写），新增排版一致性 e2e；npm run verify 全绿（node 115 项、Playwright 113 项）。视觉基线未重采：现有 7 张截图都不渲染 Markdown，且 fixture 用 Date.now() 导致 workspace-overview/mobile 与含时间戳的 import-center 每次都变，重采只会带来噪声。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-10",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "5bab24d",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-024 登记并修复：宽屏三轨/双轨布局里工作区面板残留 fixed 的 top:64px 导致整体下移（上方 64px 留白、底部 64px 被裁），补 inset: auto 并加四种布局的几何回归用例；同步重采 workspace-overview 视觉基线。npm run verify 全绿（node 115 项、Playwright 114 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-15",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "2a57b9e",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-025 登记并修复：任务条目右侧三列按内容真实宽度收敛（固定 374px → ≤340px，列内死白最多回收约 110px），列间距改为随条目宽度弹性伸缩的 --task-gap（8–22px），宽条目把留白分摊给间隙、窄条目把留白让给标题（1440 标题 697 → 743.6、1024 463 → 499、900 339 → 380.7、1920 1177 → 1207.7）；工作区打开时表头与任务行共用列模板，表头标签与行内药丸/日期/按钮对齐。新增 e2e 1 项（共 115 项）并在 7 张视觉基线补 taskRow 几何断言；重采 workspace-overview/standard/tablet/empty 四张基线（workspace-mobile 与 import-center(-mobile) 的差异来自 fixture 的 Date.now() 与日期文案，非本次改动，未重采）。npm run verify 全绿（validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 115 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-09-15",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "97422c8",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-026 登记并修复：TEST-V10-025 之后用户贴图反馈「压得很窄还是排版不好」——366px 任务行里标题列只剩约 39px（标题不可见），操作列还按四个按钮预留 175px（常见行只有三个按钮 130px，白留 45px）。修复：操作列下限 175 → 130（逾期行仍会撑到 175）；任务区声明为 inline-size 容器，内容宽度 < 470px 时任务行换成两行排版（第一行标题独占整行，第二行 优先级 + 截止日期 + 操作），620/680 面板仍单行；窄任务区隐藏表头。修复后同一 366px 行标题可用宽度 39 → 341px（标题完整可读），宽行上「截止日期 → 操作按钮」的 45px 空白消除。新增 e2e 1 项（共 116 项），同步更新 TEST-V10-025 用例的操作列断言与 5 张视觉基线（workspace-empty/overview/standard/tablet/mobile）。npm run verify 全绿（validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 116 项）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "f3c1b59",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-027 登记并修复：用户提问「左侧任务工作台的宽度可以通过拖拽边界来更改吗」。此前侧栏宽度写死在断点里（tokens.css 232px；≤1339px 收成 72px 图标栏；≤880px 为抽屉），全应用只有任务工作区的 #detailResizer 可拖拽。修复后 ≥1340px 的桌面侧栏可拖拽右缘（200–360px，上限自动为任务列表 420 与工作区 360 让位），双击复位、←/→ 微调（Shift 64px），宽度存入工作区偏好并随备份迁移（旧备份缺该字段仍有效）；≤1339px 的图标栏与抽屉不受用户宽度影响。来源分支 feature/ai-assistant-deepseek 已含 deepseek/test-feedback-fixes 全量内容（合并提交 32cb38e）。单测 151 → 155 项、e2e 119 → 120 项；validate:feedback、vue-tsc --noEmit、check:dist 全绿，npm run visual:baseline 7 张基线各视口 overflow 均为 0。注：视觉采集脚本自身注入了随机 id 与当次时间（导入源 uuid、导出时间、工作日志时间），基线 PNG 每次重采在这些文字上都会有像素差异，与本次改动无关（已用像素 diff 复核差异区仅为时间文本，渲染尺寸与布局完全一致）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "f07239e",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-028 登记并修复：用户贴出竖屏截图——881–1339px 的 72px 图标栏把「显示」「AI 助手」整块内容挤进 72px（文字折行/溢出），并且该区间 .folder-section 被 display:none、导航按钮又只在 ≤880px 出现，文件夹树完全打不开。按用户决策重构：① 侧栏只承担设置，在所有宽度都是覆盖式抽屉（fixed + translateX(-102%)，#navToggle 常显，打开时覆盖主面板、主面板不重排，Esc 优先收起它）；② 文件夹树与新建根文件夹入口搬进主面板左列 #folderPanel（≥881px 常驻 236px 列，≤880px 从左侧滑出的覆盖层，顶栏 #folderPanelToggle 折叠）；③ 删除 72px 图标栏与 --sidebar-width，app-shell 退回两轨，顺带修掉 .detail-panel 被 grid-column:3 放进隐式 auto 轨（工作区面板只有 449px、任务区 615px）的问题；④ 文件夹列与任务列表同属第一轨，新增 FOLDER_PANEL_WIDTH/folderPanelReservation 一起预留，任务列表仍保有 420px；⑤ 侧栏拖拽改宽改为拖抽屉右缘（fixed 热区挂在抽屉外，避开 transform 包含块），并修掉「拖分隔条被误判为点击外部而收起抽屉」。单测 155 → 157 项、e2e 120 项全绿；视觉基线 7 张重采，新增「抽屉默认关闭」「≥881px 文件夹列可见」断言；capture-visuals 移除图标栏时代的存储文案断言。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "b0fa5fb",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-029 登记并修复：用户指出文件夹面板与主面板任务树的内容重复，选择「面板只做导航」。改动：文件夹行只保留「折叠 + 图标/名称/计数」（renderFolderTree 的 row.append(toggle, name)），行内的 新建任务/新建子文件夹/编辑/删除 四个按钮收回主面板任务树标题（group-action 里本来就有），面板头部的「新建根文件夹」也一并移除（树尾根级「新建文件夹」已覆盖），#newFolder 从 TaskBoard/selectors/main/events 下线；同时清掉 .folder-actions / .folder-row:hover .folder-actions / .folder-action 与 ≤880px 触屏常显规则。单测 157 项、e2e 120 项全绿，7 张基线重采。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "7eefa89",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-030 登记并修复：用户反馈三点。① 设置抽屉仍沿用「任务工作台 / 清楚安排，专注完成」标题，与「只放设置」的定位不符 → 改为「设置」并去掉副标题。② 关闭设置按钮要落在打开设置按钮的位置 → .brand 头部改成 [关闭 40px][任标 38px][设置 1fr]、min-height 64px、padding 12px 20px，与顶栏 #navToggle（左 20 / 上 12、40×40）重合，实测 nav=(20,11.5)、close=(20,12)，尺寸均 40×40；同时删除 ≤880px 的头部覆盖规则。③ Esc 要能折叠文件夹面板 → Esc 分层顺序补最后一档：抽屉 → 文件夹覆盖层 → 弹窗/灯箱/区块放大 → 任务工作区 → 文件夹列（≥881px 常驻模式折叠）。单测 157 项、e2e 120 项全绿，视觉基线无变化（抽屉不在截图范围内）。TEST-V08-007 继续等待真实 Windows 人工验收。"
+    },
+    {
+      "snapshot": "git:feature/ai-assistant-deepseek:TEST_FEEDBACK.json",
+      "test_date": "2026-09-18",
+      "format_version": 17,
+      "target_branch": "feature/ai-assistant-deepseek",
+      "source_revision": "0f75794",
+      "target_release": "v0.8-merge-import",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-031 登记并修复：用户要求去掉设置抽屉头部的「任」方块、把「设置」二字放到抽屉顶部靠右。改动：AppSidebar 头部只保留 [关闭 40px][设置 1fr]，.brand 网格改 40px minmax(0,1fr)，.brand-copy 用 justify-self: end + text-align: right 贴右上角（与右侧 20px 内边距对齐），删除 .brand-mark 样式；关闭按钮与顶栏「打开设置」按钮的位置重合保持不变。单测 157 项、e2e 120 项全绿，视觉基线无变化（抽屉不在截图范围内）。另：用户同时提到的「本软件优化建议栏」并不存在于本应用 UI（代码里没有该文案），只出现在 docs/improvement-plan-2026-09.md 的来源说明与 registry 的历史 evidence 里，推测用户看到的是其工作区数据里的同名任务文件夹，已向用户说明并等待确认处理范围。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-10-01",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "2e8d8b2",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-032 登记并修复（三阶段改造的第 1 阶段）：任务工作区新增全屏开关——表头关闭按钮左侧 #detailFullscreen，状态为 #appShell 上的 .workspace-full（会话内、不写偏好），全屏时面板 fixed/inset 0/100vw×100dvh、侧栏与任务区 visibility:hidden、分隔条隐藏、--workspace-width 原样保留；Esc 分层插入「面板全屏」（放大视图之后、关闭工作区之前，一次只退一层），F 快捷键同步进帮助弹窗；关闭工作区与切换任务复位；≤560px 隐藏按钮。新增 e2e 1 项（118 项，117 通过 + TEST-V10-021 已知 flaky 单独重跑通过）、ui/ux 契约断言、visual 的 workspace-fullscreen 基线与全屏几何断言。npm test（build + node --test 122 项）、validate:feedback、vue-tsc、check:dist 全绿。视觉基线仅 workspace-overview 重采（表头多一个按钮，同名截图另含 fixture 日期变化）。后续阶段：删除长期描述区块、工作记录两栏工作台。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-10-01",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "89f5940",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-033 登记并修复（三阶段改造的第 2 阶段）：删除工作记录下的「长期描述」区块——模板/代码/选择器共删 8 个描述专用元素与全部专用逻辑（编辑器、保存、导入、PDF、放大/折叠项），setSaveStatus/scheduleSave 去掉 kind；数据层按约定保留（Task.descriptionMarkdown、backend.saveDescription、set-task-description、附件引用同步与内嵌图片整理照旧），老工作区与老备份不丢；附件菜单合并为「导入到当前记录」，附件行「插入长期描述」改为「插入到当前记录」（落点 worklogs/<date>.md）。测试同步：ui/ux 契约改为断言区块与状态变量消失、数据路径保留；e2e 9 处描述编辑器用例改用每日记录；外部修改冲突用例改由 worklogs/<date>.md 覆盖。门禁：validate:feedback、vue-tsc、npm test（122 项）、check:dist 全绿，Playwright e2e 118 项全部通过；视觉基线无实质变化。后续阶段：工作记录两栏工作台（记录列表 ｜ 源码 / 编译稿）。"
+    },
+    {
+      "snapshot": "git:deepseek/test-feedback-fixes:TEST_FEEDBACK.json",
+      "test_date": "2026-10-01",
+      "format_version": 17,
+      "target_branch": "deepseek/test-feedback-fixes",
+      "source_revision": "555b9a2",
+      "target_release": "v0.9-optimization",
+      "status": "passed_with_manual_verification_pending",
+      "note": "TEST-V10-034 登记并修复（三阶段改造的第 3 阶段）：工作记录重排为「记录列表 ｜ 当前记录（源码/编译稿）」两栏工作台——左栏记录列表（新建记录 + 补记日期搬到此处、记录行＝紧凑日期 + 进度 + 首行摘要、选中行才显示 改日期/导出/删除），右栏当前记录（日期头 + 进度 + 保存态 + 导出 PDF 图标按钮 + 放大，下面是编辑器的源码与编译稿两块）。源码/编译稿常驻，按编辑器宽度用容器查询决定上下分栏（< 900px）还是左右分栏（≥ 900px），沿用 markdownSplitRatio 持久化比例；工具栏按钮语义改为「收起/展开编译稿」。记录行的就地展开与「全部展开/收起」整体下线，面板不再整页滚动（两列各自内滚），窄面板（< 520px）改上下两段 + 横向日期条。顺带修掉「折叠后标题条被拉成整列高」的布局缺陷。测试同步：ui/ux 契约改写、e2e 20 个受影响用例改写或重写（全量 118 项通过）、npm test 122 项、validate:feedback/typecheck/check:dist 全绿；视觉基线逐像素比对无实质变化（日期/导出时间戳噪声，均回退）。至此三阶段改造全部落地。"
     }
   ],
   "findings": [
+    {
+      "id": "TEST-V09-018",
+      "severity": "P2",
+      "category": "legacy-nested-attachment-cleanup",
+      "kind": "defect",
+      "title": "回退嵌套存储后无法删除旧版写入的带 folder 的附件",
+      "status": "fixed",
+      "fix_commit": "69fe2db",
+      "verified_by": ["e2e/workbench.spec.mjs「can read + delete a legacy (folder) attachment after the revert (TEST-V09-018)」：旧版嵌套目录里的附件读得到、删得掉。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
+      "evidence": ["回退到 zip 方案后，磁盘上仍保留旧版嵌套结构写入的附件(attachments/<folder>/...)，而当前代码按根目录定位，readAttachment/deleteAttachment 在 assertAttachmentUnchanged 读文件时抛 NotFounder(「本地附件已被移动或删除」)，界面删不掉。"],
+      "resolution": "向后兼容：AttachmentMeta 恢复 folder?；readAttachment/saveAttachment/renameAttachment/deleteAttachment/assertAttachmentUnchanged/导入恢复/校验 均按 meta.folder 用 attachmentDirectory 解析嵌套目录。新增上传仍为 zip 扁平(不写 folder)。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈回退后无法删除旧版本上传的附件；实现 folder 向后兼容读取/删除。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 69fe2db（readAttachment/saveAttachment/renameAttachment/deleteAttachment/assertAttachmentUnchanged/导入恢复/校验 按 meta.folder 解析嵌套目录）。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-015",
+      "severity": "P2",
+      "category": "folder-upload-zip",
+      "kind": "enhancement",
+      "title": "上传文件夹应自动打包成 zip 附件（保留结构而非拆散）",
+      "status": "closed",
+      "fix_commit": "28b5b47",
+      "verified_by": ["关闭依据：docs/attachment-tree-plan-2026-09.md（dfad8d3）第 1 节把「文件夹折叠成 zip」改为「真目录 + 保留 id 前缀」，本条与定稿方案直接冲突，不再作为验收目标。","e2e/workbench.spec.mjs:728/:761 两条 zip 打包用例在替换前仍然通过（2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）；阶段 2/3（TEST-V10-020）落地时改写为真目录断言。"],
+      "evidence": ["用户反馈文件夹上传拆散结构；弃用嵌套存储，改为打包。", "makePathFile 以相对路径命名文件；collapseFolderFiles 按顶层文件夹分组用 JSZip 打成 <文件夹名>.zip 单个附件。"],
+      "resolution": "文件夹选择/拖拽(面板与编辑器)经 collapseFolderFiles 自动压缩成一个 zip 附件（内部保留相对层级）；重建 dist。该做法已被 docs/attachment-tree-plan-2026-09.md 取代（文件夹改为真目录树，保留 <id>-- 前缀保证唯一），故本条按 superseded 关闭，不再作为验收目标。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户改选「上传文件夹自动压缩成包」方案；实现 JSZip 打包单附件。" },
+        { "date": "2026-09-10", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "按附件文件树方案标记 superseded（用户改选真目录 + 可管理文件树），代码暂留待阶段 2/3 替换。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-016",
+      "severity": "P2",
+      "category": "attachment-batch-ops",
+      "kind": "enhancement",
+      "title": "附件需要批量操作（勾选后批量删除等）",
+      "status": "fixed",
+      "fix_commit": "28b5b47",
+      "verified_by": ["e2e/workbench.spec.mjs「attachments support batch delete, a scan loading indicator, and a local cache (TEST-V09-016)」：勾选多条后批量删除并清空选择。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
+      "evidence": ["附件面板只有逐条删除；需要批量选择删除。", "renderAttachments 的 createAttachmentRow 增加复选框；点击切换选中集。"],
+      "resolution": "附件行增加 checkbox；工具栏新增「删除选中(N)」按钮，批量 deleteAttachment 后清空选择并刷新。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求批量操作附件；实现勾选+删除选中。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 28b5b47（附件行复选框 + 「删除选中(N)」）。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-017",
+      "severity": "P2",
+      "category": "attachment-scan-cache",
+      "kind": "enhancement",
+      "title": "扫描附件耗时且重复，需本地缓存与加载提示",
+      "status": "fixed",
+      "fix_commit": "28b5b47",
+      "verified_by": ["e2e/workbench.spec.mjs「attachments support batch delete, a scan loading indicator, and a local cache (TEST-V09-016)」同一用例覆盖加载指示器与按任务 + TTL 的本地缓存（写入/删除/重命名/迁移后失效）。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
+      "evidence": ["每次打开/切换附件标签都重新 listAttachments+estimateStorage；无加载提示。", "renderAttachments 每次全量扫描。"],
+      "resolution": "附件面板新增加载指示(attachmentLoading+spinner)；renderAttachments 用按任务+TTL 的本地缓存(attachmentCache)避免重复扫描，写入/删除/重命名/迁移时失效。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求附件扫描本地缓存与加载图标。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 28b5b47（attachmentLoading 加载指示 + attachmentCache 缓存与失效）。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-013",
+      "severity": "P2",
+      "category": "editor-folder-drop",
+      "kind": "enhancement",
+      "title": "整个文件夹拖入编辑器报「文件入库失败：file not found」",
+      "status": "fixed",
+      "fix_commit": "3028150",
+      "verified_by": ["e2e/workbench.spec.mjs「dropping a folder into the markdown editor packages it into a zip attachment (TEST-V09-013)」：整个文件夹拖入编辑器不再报「file not found」，逐文件递归入库。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
+      "evidence": ["编辑器 onDrop 用 dataTransfer.files，文件夹会被当成不可读的目录条目传给 putAttachment，浏览器文件系统访问据此抛 NotFoundError(「A requested file or directory could not be found」)。"],
+      "resolution": "编辑器拖拽改为递归收集目录内全部文件(webkitGetAsEntry)并以相对路径命名，再交 uploadFiles 入库；单文件拖拽仍走 getAsFile。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户确认：整个文件夹拖入编辑器报「文件 hbdds 入库失败：file not found」。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit bcd94fe + 3028150（编辑器拖拽改为 webkitGetAsEntry 递归，不再把目录伪文件当文件入库）。阶段 2/3 同步改写为真目录。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-012",
+      "severity": "P2",
+      "category": "folder-attachment-upload",
+      "kind": "enhancement",
+      "title": "无法把整个文件夹作为附件上传",
+      "status": "fixed",
+      "fix_commit": "4e5f2a5",
+      "verified_by": ["e2e/workbench.spec.mjs「picking a folder packages it into a single zip attachment preserving structure (TEST-V09-012)」：选择文件夹后递归收集并入库，结构保留。","tests/ui.test.mjs 断言 collectDroppedFiles 统一收集入口（拖拽与选择器共用）。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
+      "evidence": ["附件上传只接受单个文件：选择器/拖拽均走 flat File[]（input.files / dataTransfer.files），文件夹会被忽略。", "后端按单文件存储(attachment id + safeName 落盘)，带相对路径的 name 会被 safeName 消毒，安全。"],
+      "resolution": "附件区新增「上传文件夹」(webkitdirectory 输入)并按目录递归收集文件(webkitGetAsEntry)，每个文件以相对路径为附件名入库；拖拽文件/文件夹复用同一收集逻辑(getAsFile 优先、目录递归)。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：没有办法上传文件夹来作为附件吗；实现文件夹选择+拖拽递归。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 4e5f2a5（文件夹选择 + 拖拽递归收集）。阶段 2/3（TEST-V10-020）会把文件夹上传改为真目录树，对应 e2e 用例届时同步改写。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-011",
+      "severity": "P2",
+      "category": "worklog-history-compiled-preview",
+      "kind": "enhancement",
+      "title": "历史记录默认折叠，复盘既往工作记录时看不到编译后的 md",
+      "status": "fixed",
+      "fix_commit": "dd7b198",
+      "verified_by": ["e2e/workbench.spec.mjs「history records provide an expand-all / collapse-all toggle (TEST-V09-011)」：点「全部展开」展开全部条目（含当天记录），再点收起全部收起。","tests/ui.test.mjs 断言 #historyExpandAll 接线与 historyCollapseAll 状态；TEST-V10-016 修掉「折不掉当前编辑记录」后本条一并满足。","2026-09-10 全量 npm run verify 通过（validate:feedback、vue-tsc、node --test、check:dist、Playwright e2e）。"],
+      "evidence": ["历史记录条目默认折叠(grid-template-rows:0fr)，除当天(active)记录外不展开，复盘过去日期记录时看不到编译后的内容。", "渲染管线正确：本地后端复现(标题/表格/加粗/图片/PDF链接)均编译为 HTML；对悬空附件引用以占位兜底、不抛错。"],
+      "resolution": "历史记录区头部新增「全部展开/收起」记录开关(不影响整体区块折叠)，点击立即展开/收起全部条目并同步图标/title/aria；放大视图与单条展开/折叠均同步按钮状态。",
+      "history": [
+        { "date": "2026-09-08", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：历史记录工作区不显示编译后的 md 文档；复现确认是默认折叠所致、并非渲染失败。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit dd7b198（历史记录「全部展开/收起」开关）；本条与 TEST-V10-016 同批验收。" }
+      ]
+    },
     {
       "id": "TEST-V08-001",
       "severity": "P0",
@@ -807,6 +1264,1522 @@
       "history": [
         { "date": "2026-08-16", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
         { "date": "2026-08-16", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 095f39a；72 项 Node 测试与 75 项 Playwright 测试全部通过，视觉基线重采集。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-027",
+      "severity": "P2",
+      "category": "markdown-pdf-export",
+      "kind": "enhancement",
+      "title": "需要能把 md 文档（如每日记录）导出成 PDF，且图片正常显示",
+      "status": "fixed",
+      "fix_commit": "67accb6",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：三个入口各自生成打印文档、导出文档标题含“工作记录”、attachment 图片以 blob: 地址加载成功（TEST-V08-027）",
+        "tests/ui.test.mjs：iframe、@page A4、图片 max-width、break-inside、print 与三处入口的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：需要能够导出 md 文档（如每日记录等）成 PDF，放在 md 文档中的图片等附件在导出后要能够正常显示。"],
+      "resolution": "采用方案 A（浏览器原生打印）：新增 pdf-export 模块在隐藏 iframe 中以 srcdoc 排版（A4、页边距、图片/表格/代码块跨页保护），等待图片全部加载后调用 window.print()，用户在打印对话框选择“另存为 PDF”即可保存本地文件，文档标题作为默认文件名；每日记录编辑器工具栏与每条历史记录、长期描述标题栏新增“导出 PDF”按钮；attachment 图片经渲染层解析为 blob URL 后在导出文档中正常显示。",
+      "history": [
+        { "date": "2026-08-16", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
+        { "date": "2026-08-16", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 67accb6；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-028",
+      "severity": "P2",
+      "category": "zoom-overlay-editor-scroll",
+      "kind": "defect",
+      "title": "放大后编译的 md 文档区无法滚动查看页面外的上下内容",
+      "status": "fixed",
+      "fix_commit": "c1c0524",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：长记录放大后源码窗格高度超过 600px 且可滚到底、预览窗格同样撑满可滚到底（TEST-V08-028）",
+        "tests/ui.test.mjs：zoom-overlay 编辑器纵向 flex、shell 撑满、fallback/source min-height 0 的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：工作区的每日记录等模块放大以后，编译后的 md 文档区没办法滚动查看页面外的上下内容。"],
+      "resolution": "放大层内 markdown-editor 改为纵向 flex 容器、markdown-shell 撑满剩余高度、markdown-fallback 与 markdown-source 取消最小高度限制：源码与编译预览窗格各自获得约全屏高度并独立内滚，长文档可完整滚动查看。",
+      "history": [
+        { "date": "2026-08-16", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
+        { "date": "2026-08-16", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit c1c0524；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-029",
+      "severity": "P2",
+      "category": "esc-layered-exit",
+      "kind": "defect",
+      "title": "按 Esc 一次性关闭放大的图片与放大窗口，希望一步一步退出",
+      "status": "fixed",
+      "fix_commit": "8d3c55e",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：第一次 Esc 只关图片放大遮罩、第二次 Esc 才关区块放大（TEST-V08-029）",
+        "tests/ui.test.mjs：isLightboxOpen 协调与工作区 Esc 守卫的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：按 esc 退出时会一次性关闭放大的图片、放大窗口，希望能一步一步慢慢退出。"],
+      "resolution": "lightbox 暴露 isLightboxOpen 状态，工作区 Esc 处理器在图片放大遮罩打开时让位：第一次 Esc 只关闭遮罩，下一次 Esc 再关闭区块放大窗口。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "SchedulerSaveTest 反馈文件夹条目。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 8d3c55e；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-030",
+      "severity": "P2",
+      "category": "section-heading-collapse-area",
+      "kind": "defect",
+      "title": "长期描述与每日记录的折叠按钮可识别区域太小",
+      "status": "fixed",
+      "fix_commit": "8d3c55e",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：点击表头标题文字折叠/展开、点表头内按钮不误触（TEST-V08-030/035）",
+        "tests/ui.test.mjs：setSectionCollapsed、表头热区与交互元素排除的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：长期描述与每日记录部分的折叠按钮可识别区域拓展到整个表头。"],
+      "resolution": "折叠热区扩展到整个区块表头：点击标题、留白、保存状态等非交互区域即可折叠/展开；按钮、输入、下拉、标签等交互元素保持原有行为；表头显示 pointer 光标与悬停提示。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "SchedulerSaveTest 反馈文件夹条目。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 8d3c55e；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-031",
+      "severity": "P2",
+      "category": "default-due-date-options",
+      "kind": "enhancement",
+      "title": "新任务截止日期默认值的可选项再多一些",
+      "status": "fixed",
+      "fix_commit": "8d3c55e",
+      "verified_by": [
+        "tests/domain.test.mjs：in_3_days/in_7_days/this_friday/next_monday 解析到正确日期",
+        "e2e/workbench.spec.mjs：默认值切换后行内创建表单预填对应日期（TEST-V08-031）",
+        "tests/ui.test.mjs：类型、迁移白名单与侧栏选项的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：新任务截止日期默认值的可选项再多一些。"],
+      "resolution": "截止日期默认值新增 3 天后、7 天后、本周五（已过取下周五）、下周一（当天为周一时取下周一）四个选项；resolveDefaultDueDate 与迁移白名单同步扩展。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "SchedulerSaveTest 反馈文件夹条目。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 8d3c55e；领域与 e2e 测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-032",
+      "severity": "P2",
+      "category": "video-attachment-preview",
+      "kind": "enhancement",
+      "title": "工作区的 md 文档处需要视频展示",
+      "status": "fixed",
+      "fix_commit": "8d3c55e",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：视频附件应用内预览播放器、md 引用渲染为内嵌播放器且 src 为 blob 地址（TEST-V08-032）",
+        "tests/ui.test.mjs：video 附件类型、Film 图标、渲染层与样式的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：能否实现工作区的 md 文档处视频展示。"],
+      "resolution": "新增 video 附件类型（mp4/webm/ogg，按扩展名或 MIME 识别）；附件面板可直接预览播放；Markdown 中的 attachment: 视频引用（图片或链接语法）渲染为带控件的内嵌播放器。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "SchedulerSaveTest 反馈文件夹条目。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 8d3c55e；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-033",
+      "severity": "P2",
+      "category": "zoom-button-toolbar-position",
+      "kind": "defect",
+      "title": "长期描述/每日记录的放大按钮要放在源码键右边",
+      "status": "fixed",
+      "fix_commit": "8d3c55e",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：放大按钮位于编辑器工具栏且是源码切换键的下一个兄弟（TEST-V08-033/034）",
+        "tests/ui.test.mjs：toolbarExtras 扩展点与两处传参的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：长期描述，每日记录的放大按扭键要放置在源码键右边。"],
+      "resolution": "markdown 编辑器增加 toolbarExtras 扩展点，长期描述与每日记录的放大按钮在编辑器挂载时移入工具栏、紧贴“源码/预览”切换键右侧；历史记录放大按钮保持在区块标题栏。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "SchedulerSaveTest 反馈文件夹条目。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 8d3c55e；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-034",
+      "severity": "P2",
+      "category": "zoom-source-pane-autofill",
+      "kind": "defect",
+      "title": "每日记录放大后源码区应自动铺展到窗口底部",
+      "status": "fixed",
+      "fix_commit": "8d3c55e",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：手动 resize 过的源码框放大后高度超过 600px 且 resize 为 none（TEST-V08-033/034）",
+        "tests/ui.test.mjs：放大态源码框 height auto !important 与 resize none 的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：每日记录放大以后应该要让源码区自动铺展到窗口底部，不然每一次还要手动拉宽到底部。"],
+      "resolution": "放大模式下源码框自动铺展到窗口底部（height: auto !important 覆盖用户手动 resize 的内联高度）并禁用手动 resize；退出放大后恢复用户自定义高度。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "SchedulerSaveTest 反馈文件夹条目。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 8d3c55e；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-035",
+      "severity": "P2",
+      "category": "sticky-section-headings",
+      "kind": "enhancement",
+      "title": "工作区表头浮动，浏览文档时操作按钮始终可见",
+      "status": "fixed",
+      "fix_commit": "8d3c55e",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：滚动工作区面板后历史区块标题栏吸顶（距面板顶不超过 2px）（TEST-V08-030/035）",
+        "tests/ui.test.mjs：sticky 规则的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：工作区表头浮动，能让我在浏览当前文档记录时，能看到标题，点击下载，修改，折叠等功能。"],
+      "resolution": "工作区三个区块标题栏（长期描述/每日记录/历史记录）在面板滚动与放大视图中 sticky 吸顶，带背景与底边线，滚动浏览长文档时标题和放大/折叠/导出等操作按钮始终可见。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "SchedulerSaveTest 反馈文件夹条目。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 8d3c55e；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-036",
+      "severity": "P2",
+      "category": "collapse-button-expand-glyph",
+      "kind": "defect",
+      "title": "折叠按钮在折叠后应更改为展开按钮",
+      "status": "fixed",
+      "fix_commit": "3ca92ac",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：折叠后按钮含 data-collapse-glyph=expand 图标且 aria-label 变为“展开…”，展开后恢复（TEST-V08-036）",
+        "tests/ui.test.mjs：图标切换与移除旋转样式的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：长期描述与每日记录的折叠按钮在折叠后应该要更改为展开按钮。"],
+      "resolution": "折叠态按钮图标从旋转的 ChevronDown 改为切换成 ChevronRight（展开语义），并同步 title/aria-label；移除旧旋转样式。顺带修复图标替换后表头热区误触导致的双重折叠（按钮点击 stopPropagation，表头热区改用 composedPath 判定交互元素）。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 3ca92ac；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-037",
+      "severity": "P2",
+      "category": "history-date-header-sticky",
+      "kind": "enhancement",
+      "title": "历史记录的日期表头随滚轮浮动",
+      "status": "fixed",
+      "fix_commit": "3ca92ac",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：普通视图滚动面板后日期表头吸顶在区块标题栏下方、放大视图列表滚动后日期表头吸顶在列表顶部（TEST-V08-037）",
+        "tests/ui.test.mjs：--sticky-heading-height 与吸顶规则的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：工作任务区的历史记录（包括放大后）的日期表头也要能够随滚轮浮动，能让我在浏览当前文档记录时，能看到日期，点击下载，修改，折叠等功能。"],
+      "resolution": "展开态记录的日期表头（日期、进度、编辑/改期/导出/删除与点日期折叠热区）在普通视图贴在区块标题栏下方吸顶、多条记录逐条顶替；放大视图改为历史列表自身滚动，日期表头相对列表顶部吸顶。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 3ca92ac；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-038",
+      "severity": "P2",
+      "category": "collapse-toggle-hit-area",
+      "kind": "defect",
+      "title": "折叠展开符号点击不起作用（疑似未划入判定区）",
+      "status": "fixed",
+      "fix_commit": "ae5ced1",
+      "verified_by": [
+        "探针验证：直接点击按钮、点击图标 svg、放大态下点击均正常切换 aria-pressed 与折叠类，当前构建无法复现",
+        "e2e/workbench.spec.mjs：TEST-V08-036 覆盖按钮点击与图标语义切换；TEST-V08-039/040/041 覆盖历史折叠按钮点击"
+      ],
+      "evidence": [
+        "用户直接体验反馈：任务工作区的折叠展开符号点击怎么不起作用，没有被划定到堆叠展开判定区吗？",
+        "症状与 036 之前旧构建的双重折叠 bug（图标替换移除事件目标，冒泡到表头热区 closest 失效）一致，指向旧构建/旧目录服务未更新。"
+      ],
+      "resolution": "折叠判定区保持「按钮（40×40）+ 表头整条热区（交互元素除外）」两级，并借本轮标题头重构把折叠按钮统一排在最左、判定区一致；e2e 对按钮与图标点击做回归断言。请从 scheduler-ds-dev 目录运行 npm run dev 加载最新构建。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈；探针无法在当前构建复现。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ae5ced1；探针与 e2e 回归通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-039",
+      "severity": "P2",
+      "category": "history-section-collapse",
+      "kind": "enhancement",
+      "title": "历史记录区域需要一个总的折叠展开按钮",
+      "status": "fixed",
+      "fix_commit": "ae5ced1",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：历史折叠展开、折叠态放大自动展开且图标/标题/aria 一致、放大视图内折叠再展开（TEST-V08-039/040/041）",
+        "tests/ui.test.mjs：collapseHistory 接线、折叠隐藏规则与标题头结构的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：历史记录区域也需要一个总的折叠展开按钮。"],
+      "resolution": "历史记录标题头新增 #collapseHistory 折叠/展开按钮并接入统一折叠机制：折叠后隐藏日期目录、撤销条与记录列表，按钮切换展开图标并同步 title/aria-label；表头整条热区同样可折叠；折叠态下放大自动展开且状态一致。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ae5ced1；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-040",
+      "severity": "P2",
+      "category": "section-collapse-button-alignment",
+      "kind": "enhancement",
+      "title": "长期描述/每日记录/历史记录的折叠展开按钮排列不对齐，应靠左",
+      "status": "fixed",
+      "fix_commit": "ae5ced1",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：三个折叠按钮均为各自标题头首元素且 x 坐标一致（TEST-V08-039/040/041）",
+        "tests/ui.test.mjs：三个标题头折叠按钮先于 h3、h3 右侧弹性留白规则的契约断言"
+      ],
+      "evidence": ["用户直接体验反馈：长期描述、每日记录、历史记录这几个折叠展开按钮排列要对齐，我推荐靠左放。"],
+      "resolution": "三个区块标题头统一为「折叠按钮 → 标题 → 其余操作」结构，标题右侧弹性留白（margin-right: auto）把放大、导出、新建、日期等操作推到最右；三个折叠按钮同为标题头首元素、x 坐标完全一致。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ae5ced1；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-041",
+      "severity": "P2",
+      "category": "zoom-history-toc-overlap",
+      "kind": "defect",
+      "title": "历史记录放大后左侧日期条目被最顶上的标题头遮挡",
+      "status": "fixed",
+      "fix_commit": "ae5ced1",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：列表滚动后日期目录顶部不低于标题头底部、目录不超出视口（TEST-V08-039/040/041）",
+        "tests/ui.test.mjs：放大视图 TOC 规则不含 position: sticky 的契约断言"
+      ],
+      "evidence": [
+        "用户直接体验反馈：历史记录区放大之后，左边一列的日期条目排列在浮动过程中会被最顶上的历史记录标题头遮挡。",
+        "放大视图日期目录残留旧布局的 position: sticky; top: 0，滚动时条目会滑进吸顶标题头（z-index 3）下面。"
+      ],
+      "resolution": "放大视图日期目录不再吸顶（移除 sticky/top），独占标题头下方的网格列并自带背景，条目过多时目录自身内部滚动；配合 037 的列表自滚动布局，任何滚动状态下日期条目都不会滑进吸顶标题头下面。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ae5ced1；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-042",
+      "severity": "P2",
+      "category": "daily-heading-wrap-scrollbar",
+      "kind": "defect",
+      "title": "展开历史单条目后，折叠的每日记录标题栏排版变成两行",
+      "status": "fixed",
+      "fix_commit": "a9619e7",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：折叠每日记录后及展开/折叠历史条目后，标题头高度始终不超过 60px（单行）（TEST-V08-042/043）",
+        "tests/ui.test.mjs：scrollbar-gutter、daily-heading 间距与控件宽度的契约断言"
+      ],
+      "evidence": [
+        "用户直接体验反馈：在历史纪录中展开单一条目时，折叠后的每日记录排版会变成两行，不知道怎么回事，有点影响美观。",
+        "探针定位：.daily-heading 允许换行，单行所需约 584px 与默认面板标题头宽 587px 仅差 3px；真实 Chrome 经典滚动条（约 17px）在展开历史条目、面板变高后出现，内容宽度跌破阈值，进度控件独自换到第二行。"
+      ],
+      "resolution": "每日标题头日期/进度控件宽度压缩（148→124、66→56）并收紧间距（gap 8→6），单行阈值降至约 496px；工作区/附件面板滚动条空间常驻（scrollbar-gutter: stable），滚动条出现/消失不再引起内容宽度跳变。默认宽度下标题头始终单行，窄面板仍可优雅换行。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈；探针复现阈值边界。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit a9619e7；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-043",
+      "severity": "P2",
+      "category": "zoom-history-collapsed-row-stretch",
+      "kind": "defect",
+      "title": "放大历史记录并折叠全部条目后，条目之间出现大间隙",
+      "status": "fixed",
+      "fix_commit": "a9619e7",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：放大视图折叠全部条目后每条高度不超过 52px、相邻条目间隙不超过 4px（TEST-V08-042/043）",
+        "tests/ui.test.mjs：放大视图列表 align-content: start 的契约断言"
+      ],
+      "evidence": [
+        "用户直接体验反馈：放大历史记录之后，折叠所有的条目会导致条目之间有很大的间隙，要改一下。",
+        "探针定位：历史列表为 display: grid，放大视图列表被拉伸到固定高度后，align-content 默认 stretch 把剩余空间均分给每条折叠条目（实测每条 96px，多出约 48px 空白）。"
+      ],
+      "resolution": "放大视图历史列表增加 align-content: start，条目行按内容高度排列、自由空间留在列表底部；折叠全部条目后每条只占一行头部（约 49px），不再出现拉伸间隙。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈；探针复现行拉伸。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit a9619e7；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-044",
+      "severity": "P2",
+      "category": "markdown-doc-surface-theme",
+      "kind": "enhancement",
+      "title": "md 文档显示区域背景与整体背景太过相似，建议各主题单独定制",
+      "status": "fixed",
+      "fix_commit": "1477e09",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：浅色/深色主题下编辑器、源码、历史渲染内容的背景均为主题定制色且与 --bg/--surface 不同（TEST-V08-044）",
+        "tests/ui.test.mjs：--doc-surface/--doc-line 令牌与四处应用规则的契约断言"
+      ],
+      "evidence": [
+        "用户直接体验反馈：md 文档显示区域的背景色与整体背景色太过相似，不容易区分，建议针对所有颜色主题单独定制。",
+        "浅色主题 --bg #edf1f2、--surface #ffffff 与编辑器 --surface-raised #fafcfc 三者几乎同色，文档区缺乏边界感。"
+      ],
+      "resolution": "新增 --doc-surface/--doc-line 令牌按主题单独定制：浅色主题为暖纸白 #fdfcf4（配暖色描边 #ded8c9），深色主题为提亮的冷灰 #242a2f（配 #39424a）；应用到 markdown 编辑器壳、源码框、渲染预览与历史记录渲染内容区，文档区边框改用 --doc-line，与整体背景和面板表面明确区分。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 1477e09；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-045",
+      "severity": "P2",
+      "category": "history-zoom-toc-scroll-spy",
+      "kind": "defect",
+      "title": "放大历史记录后跳转或翻页到其它记录，左侧日期目录高亮不跟随",
+      "status": "fixed",
+      "fix_commit": "1477e09",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：打开放大视图高亮首条、滚动到第 5 条高亮跟随、点击第 3 条即时高亮且丝滑滚动后保持（TEST-V08-045）",
+        "tests/ui.test.mjs：refreshHistoryTocActive、列表 scroll 监听与点击即时高亮的契约断言"
+      ],
+      "evidence": [
+        "用户直接体验反馈：历史记录放大后，选择左边的日期项时，跳转到对应的工作日历或者手动翻页到其它工作日历后，日期项高亮的位置没有改变。",
+        "目录 active 状态仅在生成时按 activeWorkLogId 标记一次，滚动与跳转都不会更新。"
+      ],
+      "resolution": "目录高亮改为滚动跟随（scroll-spy）：放大视图列表滚动时（rAF 节流）高亮当前视口顶部的记录；点击目录条目先把高亮切到目标、再丝滑滚动，途中与终点都由 spy 同步；放大视图内折叠/展开条目后同步刷新高亮。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 1477e09；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V08-046",
+      "severity": "P2",
+      "category": "worklog-sticky-note-nesting",
+      "kind": "enhancement",
+      "title": "任务工作区（尤其工作记录区）做成便利贴嵌套展示，子条目放在父条目便利贴内",
+      "status": "fixed",
+      "fix_commit": "9df3c37",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：浅/深主题下三个区块为父便利贴（暖纸白/提亮冷灰、圆角 10px）、历史条目为嵌套子便利贴且颜色与父便利贴不同、放大视图保持子便利贴表面（TEST-V08-046）",
+        "tests/ui.test.mjs：--note-surface 令牌、区块与条目的便利贴规则、嵌套表头圆角与吸顶表面的契约断言"
+      ],
+      "evidence": [
+        "用户直接体验反馈：任务工作区（尤其是工作记录区）我也想做成便利贴嵌套形式的展示，子条目放在父条目便利贴内，更方便阅读。"
+      ],
+      "resolution": "工作记录区便利贴化：长期描述/每日记录/历史记录三个区块成为父便利贴（文档表面背景 + 描边 + 圆角 10px + 轻投影，折叠后收紧为标题条）；历史记录条目成为嵌套在父便利贴内的子便利贴（新增 --note-surface 令牌：浅色纯白、深色更深冷灰，圆角 8px + 描边 + 轻投影），展开态标题条吸顶时保持子便利贴表面与顶部圆角；放大视图占满视口时去掉外边距/边框/圆角保留文档表面；标题头控件同步再压缩保证默认宽度单行。",
+      "history": [
+        { "date": "2026-08-17", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户直接体验反馈。" },
+        { "date": "2026-08-17", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 9df3c37；e2e 与契约测试通过。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-001",
+      "severity": "P2",
+      "category": "inline-create-draft-loss",
+      "kind": "defect",
+      "title": "新建任务行内输入名称后点其它按钮被清空不保存",
+      "status": "closed",
+      "fix_commit": "d8bb274",
+      "verified_by": [
+        "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。"
+      ],
+      "evidence": [
+        "renderer.createInlineForm 每次渲染新建空 input；inlineCreate 状态不含标题；任何 requestRender 或外部点击(events.ts:132/635/655/674 清空)都会重建表单丢弃已输入文字。"
+      ],
+      "resolution": "方案B：InlineCreateState 草稿化 title/priority/dueDate 并回填；行内 input/change 监听写回草稿；外部点击不再清空，仅 Escape/取消丢弃。",
+      "history": [
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段1。" },
+        { "date": "2026-09-06", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit d8bb274；阶段1 实现完成。" },
+        { "date": "2026-09-06", "event": "verified", "round": "deepseek/test-feedback-fixes", "evidence": "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。" },
+        { "date": "2026-09-06", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "回归测试全部通过并确认无回归。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-002",
+      "severity": "P2",
+      "category": "workspace-collapse-animation",
+      "kind": "enhancement",
+      "title": "工作区长期描述/每日记录折叠无过渡动画",
+      "status": "closed",
+      "fix_commit": "d8bb274",
+      "verified_by": [
+        "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。"
+      ],
+      "evidence": [
+        "layout.css:267-268 折叠用 display:none 瞬时消失；无 grid-template-rows/opacity 过渡。"
+      ],
+      "resolution": "折叠改为 grid-template-rows 0fr↔1fr 过渡，尊重 prefers-reduced-motion。",
+      "history": [
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段1。" },
+        { "date": "2026-09-06", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit d8bb274；阶段1 实现完成。" },
+        { "date": "2026-09-06", "event": "verified", "round": "deepseek/test-feedback-fixes", "evidence": "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。" },
+        { "date": "2026-09-06", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "回归测试全部通过并确认无回归。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-003",
+      "severity": "P2",
+      "category": "workspace-source-preview-viz",
+      "kind": "enhancement",
+      "title": "工作区源码区与预览编译区视觉区分不足",
+      "status": "closed",
+      "fix_commit": "d8bb274",
+      "verified_by": [
+        "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。"
+      ],
+      "evidence": [
+        "layout.css:223-231 源码与预览仅靠 border-right 1px 分隔；背景/标签无区分。"
+      ],
+      "resolution": "源码/预览各自表面、加清晰分隔与列间距，窄屏用上边距分隔。",
+      "history": [
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段1。" },
+        { "date": "2026-09-06", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit d8bb274；阶段1 实现完成。" },
+        { "date": "2026-09-06", "event": "verified", "round": "deepseek/test-feedback-fixes", "evidence": "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。" },
+        { "date": "2026-09-06", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "回归测试全部通过并确认无回归。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-004",
+      "severity": "P2",
+      "category": "handled-status-grouping",
+      "kind": "enhancement",
+      "title": "已处理区不区分已完成与不再需要",
+      "status": "closed",
+      "fix_commit": "d8bb274",
+      "verified_by": [
+        "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。"
+      ],
+      "evidence": [
+        "renderer.renderHandledSection 按 status!==active 归并，标题统一“已处理”，已完成与不再需要混排。"
+      ],
+      "resolution": "已处理下分“已完成”“不再需要”两个子组。",
+      "history": [
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段1。" },
+        { "date": "2026-09-06", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit d8bb274；阶段1 实现完成。" },
+        { "date": "2026-09-06", "event": "verified", "round": "deepseek/test-feedback-fixes", "evidence": "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。" },
+        { "date": "2026-09-06", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "回归测试全部通过并确认无回归。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-005",
+      "severity": "P2",
+      "category": "task-row-notes-inline",
+      "kind": "enhancement",
+      "title": "任务列表项不显示说明且无法就地编辑",
+      "status": "closed",
+      "fix_commit": "d8bb274",
+      "verified_by": [
+        "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。"
+      ],
+      "evidence": [
+        "renderer.createTaskNode 不渲染 notes；说明仅在右侧工作区详情面板编辑。"
+      ],
+      "resolution": "偏好“列表显示说明”默认关；空说明不占行；1 行省略；点说明行内编辑(Enter 存/Escape 取消)。",
+      "history": [
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段1。" },
+        { "date": "2026-09-06", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit d8bb274；阶段1 实现完成。" },
+        { "date": "2026-09-06", "event": "verified", "round": "deepseek/test-feedback-fixes", "evidence": "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。" },
+        { "date": "2026-09-06", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "回归测试全部通过并确认无回归。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-006",
+      "severity": "P2",
+      "category": "overdue-task-drag",
+      "kind": "enhancement",
+      "title": "已过期望办任务无法拖动",
+      "status": "closed",
+      "fix_commit": "cdb319a",
+      "verified_by": [
+        "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。"
+      ],
+      "evidence": [
+        "renderer.ts:470 is-draggable 仅 active&&!overdue；drag-drop.ts:320/353 过滤 isOverdue；store.ts:128 move-task 仅 active。"
+      ],
+      "resolution": "过期任务可拖：拖到其它文件夹=移动(仍逾期)；拖到拖拽中浮现的改期横条(今天/明天/3天后/7天后/自定义)=改期脱离逾期。",
+      "history": [
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段2/3/4。" },
+        { "date": "2026-09-08", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 666d701：单行表头 + 同步 TEST-V08-012/源码契约；用户确认仍在后修复。" },
+        { "date": "2026-09-06", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit cdb319a；阶段2/3/4 实现完成。" },
+        { "date": "2026-09-06", "event": "verified", "round": "deepseek/test-feedback-fixes", "evidence": "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。" },
+        { "date": "2026-09-06", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "回归测试全部通过并被确认。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-007",
+      "severity": "P2",
+      "category": "folder-drag-drop",
+      "kind": "enhancement",
+      "title": "文件夹无法拖动换位置或移入其它文件夹",
+      "status": "closed",
+      "fix_commit": "cdb319a",
+      "verified_by": [
+        "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。"
+      ],
+      "evidence": [
+        "drag-drop.ts 仅处理 task；文件夹移动走 dialogs.moveFolder 对话框；无拖拽手柄。"
+      ],
+      "resolution": "文件夹加 GripVertical 手柄；行上=嵌套为子、行间=同级重排；canMoveFolder 防环/防超深；保留「移动」对话框。",
+      "history": [
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段2/3/4。" },
+        { "date": "2026-09-06", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit cdb319a；阶段2/3/4 实现完成。" },
+        { "date": "2026-09-06", "event": "verified", "round": "deepseek/test-feedback-fixes", "evidence": "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。" },
+        { "date": "2026-09-06", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "回归测试全部通过并被确认。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-008",
+      "severity": "P2",
+      "category": "binary-attachment-open-folder",
+      "kind": "enhancement",
+      "title": "二进制附件点击地址想打开本地存储文件夹",
+      "status": "closed",
+      "fix_commit": "cdb319a",
+      "verified_by": [
+        "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。"
+      ],
+      "evidence": [
+        "workspace.ts:441 open 走 openAttachment(blob window.open)；预览仅支持 image/pdf/video；FS Access API 无法定位单文件。"
+      ],
+      "resolution": "office/binary 附件主导操作=「打开所属任务文件夹」，下沉到每个附件行，去掉/禁用无效预览。",
+      "history": [
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段2/3/4。" },
+        { "date": "2026-09-06", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit cdb319a；阶段2/3/4 实现完成。" },
+        { "date": "2026-09-06", "event": "verified", "round": "deepseek/test-feedback-fixes", "evidence": "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。" },
+        { "date": "2026-09-06", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "回归测试全部通过并被确认。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-009",
+      "severity": "P2",
+      "category": "workspace-header-wrap",
+      "kind": "defect",
+      "title": "打开工作区后「操作/优先级/截止日期」换行",
+      "status": "fixed",
+      "fix_commit": "666d701",
+      "verified_by": ["修复后 e2e TEST-V08-012 与 workspace-open 表头契约断言通过（单行四列、grid-template-areas 为空、高度 36px、不再折行）；75 Node 单测/validate:feedback/typecheck/check:dist 全绿。"],
+      "evidence": [
+        "TaskBoard.vue:38 .list-head 用 --task-columns；≥1340px 的 workspace-open .list-head 原为双行 grid-template-areas，使「操作」与「优先级/截止日期」折行。"
+      ],
+      "resolution": "把 workspace-open .list-head 改为单行四列 minmax(0,1fr) auto auto auto + nowrap，标题弹性收窄、其余列按内容不再折行；同步源码契约与 e2e 断言。",
+      "history": [
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段2/3/4。" },
+        { "date": "2026-09-08", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 666d701：单行表头 + 同步 TEST-V08-012/源码契约；用户确认仍在后修复。" }
+      ]
+    },
+    {
+      "id": "TEST-V09-010",
+      "severity": "P2",
+      "category": "handled-task-drag",
+      "kind": "enhancement",
+      "title": "已处理任务可拖(区内排序/拖到其它文件夹已处理区/拖回上方=恢复待办)",
+      "status": "closed",
+      "fix_commit": "cdb319a",
+      "verified_by": [
+        "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。"
+      ],
+      "evidence": [
+        "renderHandledSection 按 resolvedAt 渲染排序且不可拖；store.ts:128 move-task 仅 active。"
+      ],
+      "resolution": "新增已处理移动/恢复 store 能力；三种拖动语义正确；恢复待办带确认/撤销；单独契约测试+e2e。",
+      "history": [
+        { "date": "2026-09-06", "event": "opened", "round": "planning", "evidence": "用户改进建议（SchedulerSaveTest·本软件优化建议栏），落地计划阶段2/3/4。" },
+        { "date": "2026-09-06", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit cdb319a；阶段2/3/4 实现完成。" },
+        { "date": "2026-09-06", "event": "verified", "round": "deepseek/test-feedback-fixes", "evidence": "npm run verify 全绿：validate:feedback、typecheck、build、75 项 Node 单测、check:dist、89 项 Playwright e2e 全部通过。" },
+        { "date": "2026-09-06", "event": "closed", "round": "deepseek/test-feedback-fixes", "evidence": "回归测试全部通过并被确认。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-005",
+      "severity": "P1",
+      "category": "mobile-theme-switch",
+      "kind": "enhancement",
+      "title": "移动端（≤560px）没有主题切换入口",
+      "status": "fixed",
+      "fix_commit": "55356e7",
+      "verified_by": ["自动化门禁：validate:feedback、vue-tsc --noEmit、80 项 Node 单测（含 tests/ux.test.mjs 5 项）、check:dist 全部通过。","e2e 96/96 通过（含 list/listitem 选择器迁移与菜单展开步骤）；视觉基线 7 张重采，全部无横向溢出。","390×844 视觉基线中侧栏「显示」区块可见且包含 #themeSelect，不再被 ≤560px 规则隐藏。"],
+      "evidence": [
+        "src/styles/responsive.css:218 在 @media (max-width: 560px) 内把 .theme-control 设为 display:none，而侧栏抽屉里也没有主题入口。",
+        "结果：手机用户只能跟随系统主题，无法切换浅色/深色。",
+        "方案与验收：docs/ux-optimization-plan-2026-09.md §1.1。"
+      ],
+      "resolution": "把主题选择从顶栏移入侧栏「显示」区块（桌面与移动共用一处，保留 #themeSelect 契约），并移除 ≤560px 的隐藏规则。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 55356e7：主题选择从顶栏移入侧栏「显示」区块（默认展开），并移除 ≤560px 的 .theme-control 隐藏规则。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-006",
+      "severity": "P1",
+      "category": "task-list-aria-semantics",
+      "kind": "enhancement",
+      "title": "任务列表使用 listbox/option 但行内含交互控件",
+      "status": "fixed",
+      "fix_commit": "55356e7",
+      "verified_by": ["自动化门禁：validate:feedback、vue-tsc --noEmit、80 项 Node 单测（含 tests/ux.test.mjs 5 项）、check:dist 全部通过。","e2e 96/96 通过（含 list/listitem 选择器迁移与菜单展开步骤）；视觉基线 7 张重采，全部无横向溢出。","e2e 99 处 getByRole(\"option\") 改为 listitem、4 处 aria-selected 断言改为 aria-current，全部通过。"],
+      "evidence": [
+        "src/components/TaskBoard.vue:39 容器为 role=\"listbox\"；src/ui/renderer.ts:489 每个任务行为 role=\"option\"。",
+        "任务行内包含拖拽手柄、完成/丢弃/移动/删除按钮与可编辑说明，违反 option 应为叶子节点的语义，屏幕阅读器层级与方向键行为容易冲突。",
+        "方案与验收：docs/ux-optimization-plan-2026-09.md §1.2。"
+      ],
+      "resolution": "容器改 role=\"list\"、行改 role=\"listitem\"，选中态用 aria-current 替代 aria-selected；e2e 中 getByRole(\"option\") 同步改为 listitem（行内已有 aria-label，按名匹配可用）。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 55356e7：容器 role=list、任务行 role=listitem，选中态改用 aria-current；scripts/capture-visuals.mjs 同步更新。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-007",
+      "severity": "P1",
+      "category": "workspace-load-feedback",
+      "kind": "enhancement",
+      "title": "启动读取工作区没有加载态，失败缺少任务区常驻提示",
+      "status": "fixed",
+      "fix_commit": "55356e7",
+      "verified_by": ["自动化门禁：validate:feedback、vue-tsc --noEmit、80 项 Node 单测（含 tests/ux.test.mjs 5 项）、check:dist 全部通过。","e2e 96/96 通过（含 list/listitem 选择器迁移与菜单展开步骤）；视觉基线 7 张重采，全部无横向溢出。","任务区骨架与「正在读取本地工作区…」在首次渲染前可见；工作区不可用时显示常驻提示与操作按钮（源码级断言覆盖状态分支）。"],
+      "evidence": [
+        "src/main.ts:23-58 先挂载应用，再 await loadWorkspace() 与目录权限检查，store 到 main.ts:82 才创建；这段期间任务区空白且无指示。",
+        "src/components/TaskBoard.vue:40 只有 #emptyState；读取失败主要靠 toast（数秒后消失），任务区本身不说明原因。",
+        "方案与验收：docs/ux-optimization-plan-2026-09.md §1.3。"
+      ],
+      "resolution": "任务区新增骨架屏与「正在读取本地工作区…」状态；工作区不可用/需重新授权时在任务区显示常驻提示条并提供对应操作按钮。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 55356e7：任务列表内置骨架与读取状态（首次渲染清空），emptyState 扩展为不可用时带操作按钮的常驻提示。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-008",
+      "severity": "P2",
+      "category": "shortcut-discoverability",
+      "kind": "enhancement",
+      "title": "键盘快捷键没有任何发现入口",
+      "status": "fixed",
+      "fix_commit": "5763a86",
+      "verified_by": ["自动化门禁：validate:feedback、vue-tsc --noEmit、80 项 Node 单测（含 tests/ux.test.mjs 5 项）、check:dist 全部通过。","e2e 96/96 通过（含 list/listitem 选择器迁移与菜单展开步骤）；视觉基线 7 张重采，全部无横向溢出。","帮助弹窗条目与 events.ts 实际绑定一一对应（单测断言 8 组按键）；? 与 / 在输入控件内不拦截。"],
+      "evidence": [
+        "src/ui/events.ts:377-410（↑/↓ 选择、Enter/Space 打开、Alt+↑/↓ 移动、Alt+1/2 改优先级）、:490-497（Tab 箭头切换）、:591-597（分隔条方向键）均已实现。",
+        "界面上只有 src/components/TaskBoard.vue:36 的一句拖拽提示，用户无从得知这些能力。",
+        "方案与验收：docs/ux-optimization-plan-2026-09.md §2.1。"
+      ],
+      "resolution": "新增「?」快捷键帮助弹窗与侧栏入口；「/」聚焦搜索（在输入控件内不拦截）；帮助内容与实现一一对应。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 5763a86：新增快捷键帮助弹窗与侧栏入口，? 开合帮助、/ 聚焦搜索。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-009",
+      "severity": "P2",
+      "category": "toolbar-density",
+      "kind": "enhancement",
+      "title": "顶栏与附件面板入口过密",
+      "status": "fixed",
+      "fix_commit": "5763a86",
+      "verified_by": ["自动化门禁：validate:feedback、vue-tsc --noEmit、80 项 Node 单测（含 tests/ux.test.mjs 5 项）、check:dist 全部通过。","e2e 96/96 通过（含 list/listitem 选择器迁移与菜单展开步骤）；视觉基线 7 张重采，全部无横向溢出。","顶栏数据菜单与附件更多菜单接线断言通过；e2e 与视觉基线脚本共 8 处点击已改为先展开菜单。"],
+      "evidence": [
+        "src/components/TaskBoard.vue:8-16 顶栏 7 个控件，其中导入/最近导入/导出语义重叠。",
+        "src/components/TaskWorkspace.vue:50-56 附件面板 7 个按钮；src/styles/responsive.css:252 在 ≤560px 把它们纵向堆叠成一长列。",
+        "方案与验收：docs/ux-optimization-plan-2026-09.md §2.2。"
+      ],
+      "resolution": "顶栏把导入/最近导入/导出收进「数据」菜单；附件面板把导入长期描述、导入每日记录、整理内嵌图片收进「更多」菜单；菜单可键盘操作并点击外部关闭。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "GUI/体验优化第 1 轮登记，来源见 docs/ux-optimization-plan-2026-09.md。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 5763a86：顶栏导入/最近导入/导出收进「数据」菜单（点击外部关闭），附件面板导入描述/记录/整理内嵌图片收进「更多」。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-010",
+      "severity": "P2",
+      "category": "workspace-open-row-wrap",
+      "kind": "enhancement",
+      "title": "打开任务工作区后任务项拆成两行（操作按钮跳到第二行）",
+      "status": "fixed",
+      "fix_commit": "2d3fa88",
+      "verified_by": ["修复后 1440×900 打开工作区的视觉基线 workspace-overview.png：任务项 maxTaskHeight 由 87px 降到 70px，操作按钮与优先级/截止日期同行。","e2e 96/96 通过（含 workspace-open keeps a mirrored header / workspace-open task rows stay compact / long task title retains a readable task column）；check:dist、vue-tsc、validate:feedback 通过。"],
+      "evidence": [
+        "src/styles/responsive.css 在 @media (min-width:1340px) 的 workspace-open 块中把 .task-item 设为 grid-template-areas \"title actions actions\" / \"meta priority date\" 两行布局，列宽收紧时操作列挤到下一行。",
+        "用户反馈：布局切换前每项任务同行显示优先级/截止日期/操作；切换后操作按钮跳到第二行，行高从 121px 增到 130px。"
+      ],
+      "resolution": "改为单行 grid-template-columns:minmax(0,1fr) auto auto auto，与 workspace-open 的 .list-head 对齐；标题/说明改为单行省略。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户贴图反馈布局切换后任务项由一行变两行。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2d3fa88：workspace-open 任务项改回单行并与表头对齐。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-011",
+      "severity": "P2",
+      "category": "escape-close-workspace",
+      "kind": "enhancement",
+      "title": "Esc 无法关闭任务工作区",
+      "status": "fixed",
+      "fix_commit": "9d38478",
+      "verified_by": ["e2e 新增用例「Escape closes layers one at a time: help dialog then task workspace」通过：第一下只关帮助弹窗，第二下关工作区，第三下无副作用；全量 e2e 97/97。","tests/ux.test.mjs 断言分层判断（dialog[open] / isLightboxOpen / .zoom-overlay / closeDetail）；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户反馈：打开任务工作区后按 Esc 没有反应，需要能关闭。",
+        "源码走查确认是缺绑定而非回归：Esc 此前只处理放大视图（src/ui/workspace.ts 的 keydown）、图片灯箱（src/ui/lightbox.ts:72）与行内编辑取消（src/ui/events.ts:406/243），没有关闭工作区的入口。"
+      ],
+      "resolution": "新增 document keydown 分层退出：原生弹窗、灯箱、区块放大存在时由它们处理；都没有且工作区打开时调用 closeDetail()（关闭前先保存当前编辑）。放大视图处理器补 event.preventDefault() 消费本次按键，避免同一按 Esc 连带关闭工作区。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈 Esc 无法关闭任务工作区。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 9d38478：新增 Esc 分层退出并补充帮助弹窗说明。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-012",
+      "severity": "P1",
+      "category": "workspace-resizer-affordance",
+      "kind": "defect",
+      "title": "任务工作区分隔条在宽屏下无法拖拽（锚到视口左侧）",
+      "status": "fixed",
+      "fix_commit": "22d968b",
+      "verified_by": ["Playwright 探针：1440px 下 resizer.x 由 -5 变为 821（面板 x=820），拖动 60px 后面板宽度 620 → 672。","e2e「workspace panel resizes at 1280px desktop width」新增断言：分隔条与面板左缘偏差 ≤2px、热区 ≥12px、拖拽后面板实际宽度变化 >10px；全量 e2e 97/97。","tests/ux.test.mjs 断言面板为 position:relative 且分隔条 left:0/width:14px；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户反馈：任务工作区大小无法通过拖拽分界线调节。",
+        "实测（Playwright 探针）：1440px 下面板 x=1392、1280px 下面板 x=660，而 #detailResizer 的 x 恒为 -5；原因是 @media (min-width:1340px) 与 (min-width:1180px) 的 workspace-open 规则把 .detail-panel 设为 position:static，绝对定位的分隔条因此锚到视口左侧。",
+        "热区本身也只有 10px 且一半被面板的 overflow:hidden 裁掉，默认只有一条 2px 淡线。"
+      ],
+      "resolution": "把 workspace-open 的 .detail-panel 改为 position:relative（保持网格项不脱流，同时成为分隔条的定位参照），并把分隔条改为贴在面板左缘的 14px 热区、分隔线常驻可见、悬停/聚焦时高亮。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈无法拖拽分界线调节工作区大小；探针确认分隔条锚点错误。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 22d968b：面板改为 position:relative，分隔条贴左缘并加宽热区。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-013",
+      "severity": "P1",
+      "category": "workspace-width-range",
+      "kind": "enhancement",
+      "title": "任务工作区宽度可调范围过窄（560–680px）",
+      "status": "fixed",
+      "fix_commit": "effb103",
+      "verified_by": ["tests/workspace-size.test.mjs 4 项：1440→[360,788]、1920→[360,1268]、2560 上限 1600、窄视口回落到 min，以及钳制与默认值。","e2e「workspace panel resizes at 1280px desktop width」扩展断言：可拖到 >680px（实测 788），双击分隔条恢复 620px；全量 e2e 97/97。","tests/ui.test.mjs / tests/ux.test.mjs 断言四处硬编码已移除且改用共享模块；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户反馈：工作区可调范围太小，希望大范围调节。",
+        "走查确认 560/680 被写死在四处：src/store.ts 的 set-workspace-width 钳制、src/ui/renderer.ts 的两段 if/else、responsive.css 的 clamp() 与网格中间轨道 minmax(500px,1fr)/minmax(420px,1fr)、以及 src/ui/events.ts 的拖拽处理器。",
+        "中间轨道 500px 最小宽度还额外把面板上限压到「视口 - 侧栏 - 500」，宽屏也放不大。"
+      ],
+      "resolution": "新增 src/workspace-size.ts 作为唯一事实源：最小 360、绝对上限 1600、为任务列表保留 420，上限按视口与侧栏宽度动态计算；store 只做绝对兜底，renderer 把 --workspace-min/--workspace-max 写入 CSS 变量供 clamp() 使用，网格中间轨道改为 minmax(var(--board-min,420px),1fr)。另加拖动时的宽度提示与双击复位默认宽度、Shift+方向键一次 64px。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈工作区宽度可调范围太小。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit effb103：区间抽为共享模块并放开中间轨道兜底，范围随视口放大。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-014",
+      "severity": "P0",
+      "category": "workspace-width-validation",
+      "kind": "defect",
+      "title": "放宽工作区宽度后 domain 仍按 560–680 校验与迁移",
+      "status": "fixed",
+      "fix_commit": "c5b7e76",
+      "verified_by": ["tests/domain.test.mjs 新增用例：788 通过校验并在 hydrate 后保留；5000 校验失败但 hydrate 钳到 1600；100 钳到 360。","e2e「workspace panel resizes」新增刷新持久化断言：拖到 788 后 reload，面板仍为 788px；全量 e2e 98/98。"],
+      "evidence": [
+        "TEST-V10-013 把可调范围放宽到 360–1600 后，src/domain.ts 的 isValidV5Preferences 仍要求 workspaceWidth 在 560–680，coerceWorkspaceWidth 也仍钳到 560–680（第 5 处硬编码）。",
+        "后果一：拖到 788px 后刷新，宽度被静默钳回 680。",
+        "后果二：含 workspaceWidth=788 的 ZIP 备份在导入时被判为「preferences 中存在无效偏好设置」，整个备份被拒绝。"
+      ],
+      "resolution": "domain 的校验与迁移改用 src/workspace-size.ts 的 WORKSPACE_WIDTH_MIN/MAX，越界值在迁移时钳回区间而不是让整份数据失效。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自本轮 GUI 优化。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit c5b7e76。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-015",
+      "severity": "P1",
+      "category": "markdown-split-resize",
+      "kind": "enhancement",
+      "title": "放大视图里源码/预览分栏不可调节，宽 md 显示不全",
+      "status": "fixed",
+      "fix_commit": "e4a15cf",
+      "verified_by": ["tests/domain.test.mjs：默认 0.5；旧 v5 数据缺字段仍有效并补默认值；越界 0.95 校验失败且 hydrate 钳到 0.8。","e2e 新增用例：放大每日记录 → 切预览 → 拖分隔条使源码区变窄 >80px → 刷新后比例保持；全量 e2e 98/98。","tests/ux.test.mjs 断言分隔条接线、三列网格与 store action；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户反馈：放大显示的工作区文档显示宽度需要能拖分界线调节，md 文档有时需要更宽。",
+        "放大视图（.zoom-overlay）内容最大 1120px；切到预览时 .markdown-fallback.preview-mode 固定为 repeat(2, minmax(0,1fr))，预览只占一半，宽表格/长行显示不全，且分界线（源码右边框）不可拖。"
+      ],
+      "resolution": "markdown 编辑器新增可拖拽分隔条（role=separator，20%–80%）：拖动调整 --md-source-ratio，双击复位 50%，方向键 ±2.5%（Shift ±10%）；比例写入偏好 markdownSplitRatio 持久化。放大视图与普通工作区共用同一编辑器，因此两处同时生效。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自本轮 GUI 优化。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit e4a15cf。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-016",
+      "severity": "P1",
+      "category": "history-collapse-all",
+      "kind": "defect",
+      "title": "历史记录「全部折叠」折不掉当前编辑记录",
+      "status": "fixed",
+      "fix_commit": "dd7b198",
+      "verified_by": ["e2e「history records provide an expand-all / collapse-all toggle」断言改为收起后 expanded 数为 0；全量 e2e 99/99。","探针复测：EXPAND_ALL=EEEEE → COLLAPSE_ALL=-----；逐条点开后再点收起同样归零。"],
+      "evidence": [
+        "用户反馈：历史记录里的全部折叠有问题，只能折叠第一个。",
+        "Playwright 探针（5 条记录，含当天）：INITIAL=E----、EXPAND_ALL=EEEEE、COLLAPSE_ALL=E----（当天记录被 isActive 强制保留展开）。",
+        "同一探针还显示：逐条点开两条后再点按钮会变成「全部展开」（按钮按“是否全部展开”二态切换），用户看到的就是“点了没折叠”。"
+      ],
+      "resolution": "「全部折叠」改为收起全部（含当前编辑记录）：新增 historyCollapseAll 标记，重绘时不再强制展开 active 记录；用户主动展开任意一条或切换任务时清除该标记。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自本轮 GUI 优化。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit dd7b198。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-017",
+      "severity": "P1",
+      "category": "zoom-doc-edge-resize",
+      "kind": "enhancement",
+      "title": "放大视图文档列宽度只能靠内部分隔条，左右边界不可拖",
+      "status": "fixed",
+      "fix_commit": "dd7b198",
+      "verified_by": ["tests/workspace-size.test.mjs 新增边界指针换算用例：1920 视口下 x=1360 与 x=560 都得到 800；钳制 560–1600。","e2e「zoom view document column resizes from either edge and stays centered」：拖右边界变宽、左右边界中心关于视口中心对称（误差 ≤2px）、双击复位 1120px；全量 e2e 99/99。","tests/domain.test.mjs 覆盖默认值/旧数据缺字段/越界钳制；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户要求：拖拽调节大小不止分界线，还应包括左右两边边界，并始终保持显示居中。",
+        "放大视图原本用 padding: 18px max(26px, calc((100vw - 1120px)/2)) 固定 1120px 居中，没有任何边界把手。"
+      ],
+      "resolution": "新增 --zoom-doc-width 与左右两个边界把手（role=separator，仅放大时显示，≤880px 隐藏）：拖动任一边界按 |clientX - 视口中心|×2 对称调宽，天然保持居中；双击复位 1120px，方向键 ±40px（Shift ±160px）；宽度写入偏好 zoomDocWidth 持久化。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自本轮 GUI 优化。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit dd7b198。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-018",
+      "severity": "P1",
+      "category": "folder-drag-reorder",
+      "kind": "enhancement",
+      "title": "文件夹只能拖成子文件夹，无法同级重排；且只有 Grip 按钮可拖",
+      "status": "fixed",
+      "fix_commit": "2304844",
+      "verified_by": ["真实鼠标探针：拖动标题区（非 Grip）到另一文件夹中部 → 嵌套为子（WORK_PARENT=folder-personal）；到行顶部 → 同级顺序改变；点击折叠按钮仍正常折叠（不被拖拽劫持）。","e2e drag.spec.mjs 2 项通过；全量 e2e 99/99。","tests/ux.test.mjs 断言 dragHandle:heading、folderDropEdge、folderDragGuard 与 drop-before/after 样式；vue-tsc、check:dist、validate:feedback 通过。"],
+      "evidence": [
+        "用户反馈：文件夹拖动只能拖成其它文件夹的子文件夹，没办法在某一个文件夹下指定排列顺序；且希望整个文件夹条目都能作为拖拽判定区，而不是只有按钮。",
+        "源码：拖拽源只绑定 .folder-drag-handle（GripVertical 按钮）；落点判定只在上/下 25% 边缘才同级重排，无任何可见提示，用户感知不到。"
+      ],
+      "resolution": "拖拽源改为整个 .tree-group-heading（行内交互控件用捕获阶段 stopPropagation 拦截，仍可正常点击）；落点判定改为同级拖到行上/下 30% = 前/后重排，中部或跨级仍嵌套。落点提示为 6px 实心 teal 间隙条 + 3px 虚线描边 + 底色（放在通用 drop-target 之后确保覆盖）；Grip 手柄去掉方框、透明背景融入行（fc47787 按用户反馈加强）。",
+      "history": [
+        { "date": "2026-09-09", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈文件夹无法同级重排、只有按钮可拖。" },
+        { "date": "2026-09-09", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2304844：整行拖拽 + 同级重排 + 落点高亮。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-019",
+      "severity": "P1",
+      "category": "attachment-tree-backend",
+      "kind": "enhancement",
+      "title": "附件无法用文件夹组织：缺少目录增删改、移动与安全写入协议",
+      "status": "fixed",
+      "fix_commit": "a5d1802",
+      "verified_by": ["tests/attachment-tree.test.mjs 9 项纯逻辑用例：路径归一化、上级路径、命名规则（空/点/非法字符/结尾点与空格/Windows 保留名/长度）、层数 ≤4、join、祖先判定、前缀重写、目录清单与排序。","e2e/local-directory-backend.spec.mjs 新增 5 项：创建规则与空目录持久化（重开工作区后空目录仍在，task.json schemaVersion=3）、移动后内容与哈希一致且磁盘位置正确、目录改名重写子孙 folder 并删除旧目录、递归删除文件与元数据并写墓碑、改名与移动失败时回滚且内容不丢。","2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 103 项、check:dist、Playwright e2e 104 项。"],
+      "evidence": [
+        "用户需求：像 Windows 资源管理器一样管理附件——新建/删除文件夹、把附件拖进子文件夹、重命名，并在附件区看到文件树。",
+        "现状：附件只有扁平存储（tasks/<taskId>/attachments/<id>--<name>），WorkspaceBackend 只有 list/put/read/save/rename/deleteAttachment，没有任何目录能力。",
+        "File System Access API 没有 move/rename：移动/改名只能「写新位置 → 校验 → 删旧位置 → 改元数据」，中间失败必须补偿，否则会留下重复文件或丢数据。",
+        "附件列表来自元数据（listAttachments 读 task.json，不扫盘），磁盘上的空目录没有任何附件引用它，因此空目录必须单独记录，否则刷新即消失。"
+      ],
+      "resolution": "分 6 阶段落地（docs/attachment-tree-plan-2026-09.md）。阶段 1 已完成：新增 src/attachment-tree.ts（路径归一化/逐层命名校验/层数 ≤4/Windows 保留名/父目录在前的排序），WorkspaceBackend 新增 listAttachmentFolders、createAttachmentFolder、renameAttachmentFolder、moveAttachment、deleteAttachmentFolder；TaskFile.schemaVersion 升到 3 并新增 attachmentFolders（空目录清单）；移动/改名/递归删除统一走安全写入协议，失败时回滚新建的目录或文件。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案（docs/attachment-tree-plan-2026-09.md，dfad8d3）：先做零 UI 风险的后端能力。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit a5d1802（src/attachment-tree.ts + 后端 5 个方法 + TaskFile.attachmentFolders）；阶段 2/3/4/5 见 TEST-V10-020/021/022。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-020",
+      "severity": "P1",
+      "category": "attachment-tree-ui",
+      "kind": "enhancement",
+      "title": "附件区只有扁平列表，无法浏览与操作文件夹",
+      "status": "fixed",
+      "fix_commit": "c41f6e2",
+      "verified_by": ["e2e/workbench.spec.mjs 新增 4 项：文件树导航与空目录、刷新后保持；文件夹全生命周期（新建弹窗内校验非法字符与重名 → 移动到别的目录 → 重命名 → 递归删除二次确认 → 被删附件的 Markdown 引用渲染「已失效」占位）；上传落到当前目录；真实鼠标拖拽附件到目录行。","e2e 改写 2 项：选择文件夹与向编辑器拖入文件夹从「打包成一个 zip」改为真实目录断言（readme.md=root、a.png=root/sub、b.log=root/sub/deep；编辑器插入两条 attachment: 引用）。","e2e/local-directory-backend.spec.mjs 2 项：上传文件夹落成真目录（空目录登记、纯文件名、层数与非法名拒绝）、跨父级移动目录（磁盘布局 + meta.folder 重写 + 非法目标拒绝）。","2026-09-10 全量验证通过：node --test 105 项、Playwright e2e 110/110、vue-tsc、check:dist、validate:feedback；视觉基线重采。"],
+      "evidence": [
+        "附件面板是平铺的 .attachment-row 列表，没有目录行、面包屑与返回上级；用户看不到 attachmentFolders/meta.folder 表达的层级。",
+        "阶段 1 之前没有目录能力，界面也无从展示；需要把面板改为文件树，并补上拖拽移动、在当前目录新建文件夹、重命名、递归删除（非空目录二次确认）与移动进度。",
+        "现存的「上传文件夹自动打包 zip」（TEST-V09-015，已 superseded）与真目录树冲突：改为真目录后，对应的两条 e2e 用例与工具条文案都要同步改写。"
+      ],
+      "resolution": "待实施（阶段 2/3）。计划见 docs/attachment-tree-plan-2026-09.md 第 5 节；验收：嵌套附件正确成树、空目录可见、刷新后保持、拖入子目录后磁盘路径正确、递归删除后引用显示「已失效」占位、视觉基线重采。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：阶段 2/3 的界面与交互验收标准。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 021e886（上传落成真目录）+ e72768d（跨父级移动目录）+ c41f6e2（文件树界面与交互）；阶段 4/5 见 TEST-V10-021/022。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-021",
+      "severity": "P1",
+      "category": "attachment-markdown-reference-sync",
+      "kind": "enhancement",
+      "title": "重命名附件后 Markdown 链接文字不跟随，复盘时对不上号",
+      "status": "fixed",
+      "fix_commit": "a519b77",
+      "verified_by": ["tests/attachment-references.test.mjs 6 项：只改链接文字而附件标识不变、围栏代码块内示例保持原样、其它附件与普通外链不受影响、标识里的正则特殊字符按字面匹配、链接文字方括号转义、无引用时原样返回。","e2e/workbench.spec.mjs「renaming an attachment syncs markdown link text without touching code fences (TEST-V10-021)」：脏编辑器 → flush → 改名 → 同步长期描述与工作记录 → 编辑器缓冲重载；过掉 700ms 自动保存窗口后旧文字没有覆盖同步结果，代码块内示例仍是旧名。","2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 112 项。"],
+      "evidence": [
+        "引用语法是 id 制（[文字](attachment:<id>) / ![替代文字](attachment:<id>)）：移动或重命名不会断链，但括号前的文字是插入时捕获的旧文件名。",
+        "自动保存有 700ms 防抖：必须先 flush 编辑器 → 改文件名 → 回写引用 → 重载编辑器缓冲，否则旧文字会覆盖同步结果，表现为「有时同步成功、有时没有」。",
+        "扫描范围限定该任务的 descriptionMarkdown 与全部 workLogs，且必须复用 transformOutsideCodeFences，不能动代码块内的同名字符串。"
+      ],
+      "resolution": "待实施（阶段 4）。计划见 docs/attachment-tree-plan-2026-09.md 第 4 节；验收：改名后长期描述与历史记录里的文字同步、代码块内不动、编辑器缓冲不覆盖、冲突时报「文件名已改，N 处引用未同步」并可重试。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：重命名后的引用文字同步与并发顺序要求。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit a519b77：新增 src/ui/attachment-references.ts 与 markdown-fences.ts，重命名弹窗默认勾选「同时更新 Markdown 引用（N 处）」，按 flush → 改名 → 回写引用 → 重载缓冲的顺序执行并支持冲突重试。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-022",
+      "severity": "P1",
+      "category": "attachment-tree-backup-merge",
+      "kind": "defect",
+      "title": "备份/合并会丢掉空目录与附件位置变化（attachmentHash 只比内容）",
+      "status": "fixed",
+      "fix_commit": "7e98a72",
+      "verified_by": ["tests/merge.test.mjs 2 项：移动/改名归类为 safe-update 且默认采纳（不再被判 unchanged），内容真的变化仍是 conflict；空目录清单合并取并集，两边都没有时保持缺省不写空对象。","tests/backup-v6.test.mjs 2 项：含 folder 与 attachmentFolders 的 ZIP 往返一致（含空目录），清单结构损坏的备份被拒绝。","e2e/local-directory-backend.spec.mjs「importing a snapshot restores empty attachment folders (TEST-V10-022)」：导入后空目录在元数据与磁盘上都存在（还能成功改名，证明目录是真建出来的）。","2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 112 项。"],
+      "evidence": [
+        "src/merge.ts 的 attachmentHash() 返回 contentHash ?? contentHash(value)，即只比较内容；改名/移动不改内容 → 合并分析判定 unchanged → 移动/改名结果在导入合并时丢失。",
+        "TaskFile 新增 attachmentFolders 后，ZIP 备份 manifest（BackupManifestV5/V6）与 WorkspaceSnapshot 都不携带空目录清单，导入后空目录消失。",
+        "备份 manifest 的附件条目已带 folder（{...meta, contentHash, path}），但合并指纹需要把 folder 与 name 一并纳入（内容 + 元数据双指纹）。"
+      ],
+      "resolution": "待实施（阶段 5）。计划见 docs/attachment-tree-plan-2026-09.md 第 6 节；验收：含 folder 与 attachmentFolders 的 ZIP 往返一致、移动/改名后的附件在合并中不再被判「无变化」。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "登记自附件文件树方案：导入/导出与合并的兼容点。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 7e98a72：附件指纹加入位置/名称（移动改名不再被判无变化）、WorkspaceSnapshot/备份 manifest 携带 attachmentFolders、导入时建真实目录并校验。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-023",
+      "severity": "P2",
+      "category": "markdown-typography-consistency",
+      "kind": "defect",
+      "title": "历史记录编译后的 Markdown 排版比每日记录预览松散",
+      "status": "fixed",
+      "fix_commit": "b8ca5ad",
+      "verified_by": ["e2e/workbench.spec.mjs「history and daily preview render compiled markdown with matching spacing (TEST-V10-023)」：同一份 Markdown 在两处的段间距、列表间距差 ≤0.5px、行高相等、white-space 均为 normal（修复前 whiteSpace=pre-wrap 且间距差 41.59/67.19px，用例失败）。","2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 113 项。"],
+      "evidence": [
+        "用户反馈：任务工作台里历史记录编译后的 md 与每日记录预览的排版不一致，历史记录更松散。",
+        "实测同一份 Markdown（两段 + 两列表项，1440x900）：每日记录预览段间距 16px、列表间距 16px；历史记录段间距 57.59px、列表间距 83.19px。",
+        "根因：`.history-content` 带 `white-space: pre-wrap`。marked 输出在块级标签之间本来就带换行，pre-wrap 会把每个换行渲染成额外空行。",
+        "附带发现：同一条规则里的 `font: 13px/1.55 inherit` 是无效简写（font 简写不允许与 inherit 混用，整条被丢弃），所以历史记录字号一直是继承值，与预期不符。"
+      ],
+      "resolution": "移除 `.history-content` 的 `white-space: pre-wrap` 与无效的 `font` 简写，改为 `line-height: 1.6` + 继承字号，并补 `.history-content > :first-child { margin-top: 0 }`，与 `.markdown-preview` 的排版规则对齐；新增 e2e 比较两处的段间距/列表间距/行高/white-space 要求一致。修复后两处段间距与列表间距均为 16px。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈历史记录编译后的 md 排版与每日记录预览不一致、更松散。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit b8ca5ad：去掉 pre-wrap 与无效 font 简写、补首元素外边距归零，并加排版一致性 e2e。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-024",
+      "severity": "P1",
+      "category": "workspace-panel-offset",
+      "kind": "defect",
+      "title": "宽屏下任务工作区面板整体下移 64px：上方留白、底部内容被裁",
+      "status": "fixed",
+      "fix_commit": "5bab24d",
+      "verified_by": ["e2e/workbench.spec.mjs「task workspace panel is flush with the viewport top in every layout (TEST-V10-024)」：在 1440/1280（三轨 relative）、1024（双轨 static）、725（浮层 fixed）下断言面板 position、顶部位置、标题与标签相对面板的偏移、底部不超出视口、面板内首个区块紧贴内容区顶部（修复前 1440 面板 top=64、bottom=964 超出 900 视口）。","2026-09-10 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 114 项。"],
+      "evidence": [
+        "用户反馈：任务工作区上方有一长片留白（此前一次排查在若干宽度下未复现，因为当时比较的是「标题相对面板」而不是「面板相对视口」）。",
+        "实测（height=900）：1440/1340/1180 视口下面板 top=64、height=900 → bottom=964，比视口多出 64px；1024（static）top=0；390/725/880（fixed）top=64 且高度 836（正确）。",
+        "探针取得的计算值：1180/1440 下面板 position=relative 且 `inset: 64px 0px -64px` —— 基础规则 `.detail-panel { position: fixed; top: 64px }` 的偏移在相对定位下被当真。",
+        "引入时机：TEST-V10-012 为了让拖拽分隔条可抓，把宽屏面板由 `position: static` 改为 `relative`；static 下 top 被忽略（当时测得 top=0，所以那轮没复现），改成 relative 后残留的 top: 64px 立即生效。",
+        "影响不止留白：面板底部 64px 被顶出视口，工作区最后一段内容与滚动条末端看不到。"
+      ],
+      "resolution": "在宽屏三轨（≥1340、1180–1339，position: relative）与双轨（881–1179，position: static）的工作区打开规则里补 `inset: auto`，清掉基础 fixed 规则的 top/right/bottom/left，改由网格定位；修复后面板 top=0、height=100dvh、底部与视口对齐。",
+      "history": [
+        { "date": "2026-09-10", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈任务工作区上方有长片留白。" },
+        { "date": "2026-09-10", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 5bab24d：三处工作区面板规则补 inset: auto（并同步 workspace-overview 视觉基线）。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-025",
+      "severity": "P2",
+      "category": "task-row-column-rhythm",
+      "kind": "enhancement",
+      "title": "任务条目宽度变化只由标题列承担，右侧优先级/截止日期/操作三列固定留白不参与排版",
+      "status": "fixed",
+      "fix_commit": "2a57b9e",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「task row right-hand columns stay content-tight and the gutter scales with the row width (TEST-V10-025)」：全局视图下宽条目（1440 工作区关闭）与窄条目（就地打开工作区）各测一次——优先级列恒 40、操作列恒 175、日期列 64–112，右侧三列合计 ≤340（旧固定值 374）；列间距落在 8–22px 且宽条目 > 窄条目（窄条目压到 8px 下限）；表头与任务行共用列模板、「优先级/截止日期/操作」标签与行内药丸、日期、按钮对齐 ≤1.5px；四列 + 三间隙恰好铺满行内容盒；行无横向溢出。",
+        "tests/ui.test.mjs 四列布局契约：锁定 --task-columns 收敛值、--task-gap 弹性值、column-gap 走令牌、表头 padding 0 10px 0 14px，并断言断点里不再硬改 --task-columns。",
+        "scripts/capture-visuals.mjs：7 张视觉基线新增 taskRow 几何断言（间隙 8–22px、优先级列 40、操作列 175、日期列 64–112、右侧三列 ≤340、未缩进的顶层行与表头标签对齐 ≤1.5px、表头与行内容盒对齐 ≤1px）。",
+        "2026-09-15 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 115 项。"
+      ],
+      "evidence": [
+        "用户反馈：调节任务条目显示宽度时只有左侧标题随剩余宽度变化，右侧优先级、截止日期与操作按钮之间的排版间隙也可以参与排版优化，它们之间还有大片空白可用。",
+        "实测（1440x900，工作区关闭）：列宽固定 72 / 126 / 176 + 固定 14px 间距——优先级药丸只占 40px（列内空 32px），日期文案多为 48–60px（列内空 66–78px，逾期文案 104px）。右侧三列合计恒定 374px，标题列 1177px（1920）/ 697px（1440）/ 463px（1024）/ 339px（900）：行变窄时全部压力落在标题上，右侧留白一动不动。",
+        "工作区打开（≥1340px）时行模板是 minmax(0,1fr) auto auto auto、间距固定 8px：表头文字 24/36/48px 与行控件 40/104/175px 各自按内容算列宽，同一行里表头「优先级/截止日期」与药丸、日期左右错位（实测 1440 + 620 面板：表头列 221/40/64/175、行 149.7/40/104.3/175），行与行之间也随日期文案长短跳动。",
+        "根因：右侧三列用固定像素（工作区打开时退化为各自 max-content）表达列宽，列间距又是固定 14px / 8px，两者都不随行宽变化，剩余宽度只能由 1fr 的标题列独吞。"
+      ],
+      "resolution": "① --task-columns 收敛为内容真实宽度：优先级列恒为药丸宽，日期列 64 起随最长文案（已逾期 N 天 · MM/DD ≈ 110px）自增，操作列不再预留四个按钮的宽度（TEST-V10-026 进一步把下限从 175px 收到三个按钮的 130px），列内死白最多回收约 110px 交给标题。② 新增 --task-gap: clamp(8px, 1.5%, 22px)（14px 回退），列间距按任务条目自身宽度伸缩（% 以行内容盒为基准，8px 下限 / 22px 上限）：宽条目放到 22px、窄条目压到 8px，间隙与标题一起分摊宽度变化。③ 工作区打开时表头与任务行共用同一套列模板与弹性间距（去掉 auto auto auto），表头 padding 由 0 13px 改为 0 10px 0 14px，与行内容盒（4px 左边框 + 10px 内边距）对齐。④ 删掉 ≤1339 与 ≤880 两个断点里的 --task-columns 硬改（操作列下限 136/176 小于四个按钮、日期列下限 92/112 大于短文案，都在制造列内死白）。窄任务区（任务区内容 < 470px）如何进一步让位见 TEST-V10-026。",
+      "history": [
+        { "date": "2026-09-15", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：右侧优先级、截止日期与操作按钮之间的排版间隙也应参与排版优化，它们之间还有大片空白可用。" },
+        { "date": "2026-09-15", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2a57b9e：右侧三列按内容收敛 + --task-gap 随行宽弹性伸缩 + 工作区打开时表头与行共用列模板，并新增 e2e 与视觉基线几何断言。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-026",
+      "severity": "P2",
+      "category": "narrow-task-row-title-collapse",
+      "kind": "defect",
+      "title": "任务条目压窄后标题被右侧挤成不可读，且操作列给三个按钮预留四个按钮的宽度",
+      "status": "fixed",
+      "fix_commit": "97422c8",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「narrow task boards stack the row instead of crushing the title (TEST-V10-026)」：默认 620px 面板仍断言单行（表头可见、日期与操作与标题同一行）；把分隔条拖到底让任务区压到最小宽度（420px）后断言任务区内容 < 470px、标题独占第一行且可用宽度 > 240px、标题文字未被裁切、优先级/截止日期/操作全部落到第二行、表头隐藏、行高 ≤132px、行无横向溢出。",
+        "e2e/workbench.spec.mjs TEST-V10-025 用例同步改为按按钮组宽度断言操作列（Math.max(130, 按钮组宽度)），并保留表头与行对齐、四列铺满等断言。",
+        "tests/ui.test.mjs 四列契约：断言 --task-columns 操作列下限为 130、.board 是 inline-size 容器（container-name: task-board）、@container task-board (max-width: 470px) 与手机端 ≤560px 两处两行排版数值一致（恰好 2 处）。",
+        "scripts/capture-visuals.mjs：视觉基线新增「操作列 = max(130, 按钮组宽度) 且 ≤175」断言。",
+        "2026-09-15 全量 npm run verify 通过：validate:feedback、vue-tsc、node --test 115 项、check:dist、Playwright e2e 116 项。"
+      ],
+      "evidence": [
+        "用户贴图反馈：TEST-V10-025 之后「基本上压得很窄之后还是排版不好」——窄行里只剩 优先级/截止日期/按钮，标题完全看不见。",
+        "实测复核：用户截图里 366px 的任务行（缩放约 1.31）中，标题列只剩 39px；右侧仍是 优先级 40 + 截止日期 64 + 操作 175 + 3 个间隙 24 ≈ 303px。",
+        "同时发现宽行上的空白来源：操作列用 minmax(175px, max-content)，而常见待办行只有三个按钮（130px），右对齐后多出的 45px 变成「截止日期 → 操作按钮」之间的空白（用户第一张截图实测约 62px = 4px 列内 + 12px 间隙 + 45px 预留）。",
+        "结构性原因：单行四列里右侧三列都有硬下限（40 + 64 + 130/175），任务区压到 420px（行内容约 326px）时标题列必然只剩几十像素——继续压缩右侧已无空间，只能换排版。"
+      ],
+      "resolution": "① 操作列下限 175 → 130（三个按钮 3×40 + 2×5）：常见行不再白留 45px，逾期行的「重新安排」按钮仍把它撑到 175；表头「操作」列与多数行同宽、仍对齐。② 任务区 .board 声明 container-type: inline-size（container-name: task-board），@container task-board (max-width: 470px) 时任务行换成两行：第一行标题独占整行（只剩 40px 拖拽手柄），第二行「优先级 + 截止日期 + 操作按钮」，日期列改为可压缩并 ellipsis、不再换行。阈值 470px 保证标题至少约 180px；620/680 面板（任务区内容 508/488）仍为单行，不回归 TEST-V10-010。③ 窄任务区隐藏表头（四列已与被压窄的行不对应）。④ 手机端 ≤560px 保留同一套两行排版作为容器查询不可用时的兜底（两处数值一致）。",
+      "history": [
+        { "date": "2026-09-15", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户贴图反馈：任务条目压得很窄时排版仍然不好（标题看不见）。" },
+        { "date": "2026-09-15", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 97422c8：操作列下限收到三个按钮的 130px + 任务区容器查询在 < 470px 时换两行（标题独占第一行）+ 窄任务区隐藏表头，并新增 e2e 与视觉基线断言。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-027",
+      "severity": "P2",
+      "category": "sidebar-width-fixed",
+      "kind": "enhancement",
+      "title": "左侧导航栏宽度固定 232px，长文件夹名 / 深层级时无法自行调节",
+      "status": "fixed",
+      "fix_commit": "f3c1b59",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「sidebar width drags, clamps, resets and persists on desktop (TEST-V10-027)」：1440px 下分隔条可见且热区贴住导航栏右缘（|box.x − 导航栏右缘| ≤ 2、热区宽度 ≥ 12）；向右拖动变宽，继续拖到 720px 钳在 360px；← 键微调 16px 到 344px 并落盘（html[data-workspace-save-state=saved]），刷新后从工作区偏好读回 344px；双击复位 232px；1280px 下分隔条隐藏且导航栏回到 72px 图标栏。",
+        "tests/workspace-size.test.mjs：sidebarSizeBounds / clampSidebarWidth 的区间与钳制（1440/1340/900 视口、NaN 回默认值、取整）。",
+        "tests/domain.test.mjs「sidebar width defaults, migrates and validates (TEST-V10-027)」：默认 232；缺字段的旧数据仍有效并在 hydrate 时补默认值；900 / 40 越界值被判无效但 hydrate 时钳回 360 / 200。",
+        "tests/ui.test.mjs：分隔条标记、事件接线（set-sidebar-width / applySidebarWidth / clampSidebarWidth）、变量间接层 --sidebar-width: var(--sidebar-user-width, 232px)、.workspace 相对定位、≤1339px 隐藏。",
+        "2026-09-18 全量门禁：validate:feedback、vue-tsc --noEmit、node --test 155 项、check:dist、Playwright e2e 120 项全部通过；npm run visual:baseline 7 张基线各视口 overflow 均为 0；侧栏 200px 与 360px 两端均无横向溢出与行内裁切。"
+      ],
+      "evidence": [
+        "用户提问：「左侧任务工作台的宽度可以通过拖拽边界来更改吗」——当时侧栏宽度只在断点里写死（tokens.css 232px；≤1339px 收成 72px 图标栏；≤880px 为抽屉），全应用只有任务工作区的 #detailResizer 可拖拽。",
+        "侧栏内容较长（品牌 + 新建任务 + 文件夹树 + 新任务默认值 + 显示 + AI 助手 + 工作区 + 任务概览），232px 下深层级文件夹名与设置项偏挤，用户希望自行加宽。"
+      ],
+      "resolution": "① workspace-size.ts 新增 SIDEBAR_WIDTH_DEFAULT=232 / MIN=200 / MAX=360，sidebarSizeBounds(viewport) 先为任务列表(420)与工作区(360)留位（1440/1340 视口上限即 360，窄视口回落到 200，区间不会反向）。② Preferences 增加可选字段 sidebarWidth：isValidV5Preferences 对缺字段放行、越界判无效，hydrate 用 coerceSidebarWidth 补默认值或钳回区间；store 新增 set-sidebar-width 做绝对区间兜底。③ 分隔条 #sidebarResizer 挂在主面板（.workspace）左缘——导航栏是 overflow-y:auto，放在它内部会压住滚动条；只在 ≥1340px 的真侧栏布局显示与生效，拖拽以指针 clientX 为宽度、双击复位、←/→ 微调（Shift 64px），落盘走 preferences。④ --sidebar-width 改为 var(--sidebar-user-width, 232px)：图标栏与抽屉在 responsive.css 里直接改写 --sidebar-width，因此不受用户宽度影响。⑤ renderer 先写 --sidebar-user-width 再读回真实宽度，保证同一帧里工作区可用宽度与新侧栏宽度一致。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户提问：左侧栏宽度能否拖拽调节（当前仅在断点上写死）。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit f3c1b59：新增侧栏宽度约束与 sidebarWidth 偏好、主面板左缘的分隔条（拖动 / 双击 / 方向键）、--sidebar-user-width 变量间接层；单测 151 → 155 项、e2e 119 → 120 项，重建 dist。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-028",
+      "severity": "P1",
+      "category": "sidebar-drawer-and-folder-panel",
+      "kind": "enhancement",
+      "title": "窄屏图标栏把设置区块挤坏、文件夹树在该区间无法打开；侧栏改为纯设置抽屉，文件夹树移入主面板",
+      "status": "fixed",
+      "fix_commit": "f07239e",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「窄桌面用覆盖式抽屉承载设置，文件夹树留在主面板（TEST-V10-028）」：1024px 下抽屉默认在视口外、打开后 x=0 覆盖主面板且主面板宽度不变（1024）、Esc 优先收起抽屉且宽度不变；文件夹树主面板左列宽 > 150px、折叠后 display:none；390px 下文件夹树改为覆盖层，Esc 收起。",
+        "e2e/workbench.spec.mjs「sidebar drawer width drags, clamps, resets and persists (TEST-V10-027)」：抽屉关闭时分隔条不可见（不残留热区），打开后热区左缘 = 抽屉宽度 − 6、宽度 ≥ 12；拖到 360 上限、← 微调到 344 并落盘、刷新后保持、双击复位 232。",
+        "e2e/workbench.spec.mjs 既有几何用例（TEST-V08-017d / TEST-V10-025 / TEST-V10-026 / 手机视口）同步按「覆盖式抽屉 + 常驻文件夹列」重测：工作区上限与任务列表 420px 最小值仍有保证。",
+        "tests/workspace-size.test.mjs：FOLDER_PANEL_WIDTH/FOLDER_OVERLAY_MAX_VIEWPORT/folderPanelReservation 与预留后的 workspaceSizeBounds/clampWorkspaceWidth（1280px 预留 236 后上限 624，折叠后 860）。",
+        "tests/ui.test.mjs / tests/ux.test.mjs：抽屉 CSS（fixed + min(var(--sidebar-user-width,232px), 88vw) + translateX(-102%)）、分隔条 fixed 定位与仅打开时显示、主面板两列与 folder-panel-collapsed、renderer 的 --board-min/预留、Esc 顺序（先抽屉、再文件夹覆盖层、后弹窗）。",
+        "2026-09-18 全量门禁：validate:feedback、vue-tsc --noEmit、node --test 157 项、check:dist、Playwright e2e 120 项全部通过；npm run visual:baseline 7 张基线各视口 overflow 均为 0，且新增断言确认「截图时抽屉关闭」「≥881px 文件夹列可见」。"
+      ],
+      "evidence": [
+        "用户贴出竖屏（≤1339px）截图：72px 图标栏里「显示」「AI 助手」区块仍渲染完整内容（折叠箭头 + 文字 + 表单），文字折成两行并溢出。根因：≤1339px 的隐藏名单只覆盖 .brand-copy/.sidebar-create span/.folder-section/.defaults-section/.overview-section，两个分支各自新增的 .display-section 与 .ai-section 都没被加进去。",
+        "同一断点还有功能洞：.folder-section 被 display:none，而「打开导航」按钮只在 ≤880px 出现（layout.css:8 基础规则 display:none）——881–1339px 既没有侧栏也没有抽屉，文件夹树/设置/工作区都打不开。",
+        "用户决策：把左侧工作台做成可向左边折叠、展开后覆盖主面板（主面板不参与动态调节），并且只承担基础设置，文件夹树永久移进主面板；另外要求打开侧栏后 Esc 优先收起它。"
+      ],
+      "resolution": "① 侧栏只保留设置（新任务默认值 / 显示 / AI 助手 / 工作区 / 任务概览，去掉「新建任务」），在所有宽度都是覆盖式抽屉：.sidebar { position: fixed; width: min(var(--sidebar-user-width, 232px), 88vw); transform: translateX(-102%) }，.is-open 滑入；#navToggle/#sidebarClose 常显，点抽屉外部收起（拖动分隔条不算点外部）。② 文件夹树 + 新建根文件夹搬进主面板左列 #folderPanel，顶栏新增 #folderPanelToggle：≥881px 折叠主面板内的 236px 常驻列（.workspace 两列网格 + grid-template-areas），≤880px 改为从左侧滑出的覆盖层（.folder-panel.is-open；并用同等特异性的复合选择器覆盖折叠态，避免从桌面折叠后切到手机打不开）。③ 删除 72px 图标栏与 --sidebar-width，.app-shell 退回「主面板 + 工作区」两轨，.detail-panel 的 grid-column 由 3 改为 2（原值会让面板落进隐式 auto 轨：1920px 下工作区只有 449px、任务区 615px）。④ 文件夹列与任务列表同属第一轨：新增 FOLDER_PANEL_WIDTH=236 与 folderPanelReservation(viewport, collapsed)，renderer 同时写 --folder-panel-width 与 --board-min(420 + 预留)，工作区上限与拖拽钳制都按预留计算，任务列表仍保有 420px。⑤ 侧栏拖拽改宽保留：热区 fixed 挂在抽屉外（transform 会成为 fixed 后代的包含块），左缘 = 抽屉宽度 − 6；拖拽时直接写 --sidebar-user-width，抬手落盘到 preferences.sidebarWidth。⑥ Esc 分层退出顺序改为：设置抽屉 → 文件夹覆盖层 → 弹窗/灯箱/区块放大 → 任务工作区。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴竖屏截图反馈「在竖屏模式下显示有问题」并提出把左侧工作台做成可折叠覆盖层、只留设置、文件夹树移进主面板，且 Esc 优先收起侧栏。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit f07239e：侧栏改覆盖式抽屉（Esc 优先收起）、文件夹树移入主面板左列（≥881 常驻 / ≤880 覆盖层）、删除 72px 图标栏与三轨布局、文件夹列参与预留保证任务列表 420px、新增 e2e/sidebar-helpers 处理设置控件需先开抽屉；单测 155 → 157 项、e2e 120 项全绿，7 张基线重采。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-029",
+      "severity": "P2",
+      "category": "folder-panel-navigation-only",
+      "kind": "enhancement",
+      "title": "文件夹面板与主面板任务树重复：面板只做导航，行内管理动作收回主面板",
+      "status": "fixed",
+      "fix_commit": "b0fa5fb",
+      "verified_by": [
+        "tests/ui.test.mjs（TEST-V10-028 用例内）：renderer 只会 row.append(toggle, name) 且不再出现 folder-actions；主面板模板不再有 #newFolder；文件夹面板与主面板两列布局断言保持。",
+        "tests/ui.test.mjs：icon-button 尺寸组的断言同步去掉 .folder-action（该样式类随之删除）。",
+        "e2e/indexed-db-backend.spec.mjs 与 e2e/local-directory-backend.spec.mjs：createControls 选择器改为只匹配任务树里的 .create-task-action/.create-folder-action（面板里的 #newFolder 与行内动作已下线），无工作区时仍逐个断言 disabled/aria-disabled/title。",
+        "2026-09-18 全量门禁：validate:feedback、vue-tsc --noEmit、node --test 157 项、check:dist、Playwright e2e 120 项全部通过；npm run visual:baseline 7 张基线重采，各视口 overflow 均为 0。"
+      ],
+      "evidence": [
+        "用户反馈：「文件夹面板这个功能有点多余」——主面板任务树视图的文件夹标题本来就带层级/名称/计数/折叠/拖动/新建任务/新建子文件夹/文件夹菜单，面板等于第二套同样的 UI。",
+        "用户决策：文件夹面板只做导航（行内只留图标＋名称＋计数＋折叠），把 新建任务/新建子文件夹/编辑/删除 四个按钮收回主面板。"
+      ],
+      "resolution": "① renderFolderTree 的文件夹行去掉 .folder-actions 容器与四个 iconButton（create-task-action / create-folder-action / edit-folder / delete-folder），只 row.append(toggle, name)，名称按钮本身已含图标 + 名称 + 计数（含子文件夹计数）。② 面板头部的 #newFolder（新建根文件夹）一并移除：任务树尾部的根级新建行已有「新建文件夹」，且它会随任务树视图一起出现在 全部任务/未分类 作用域下；#newFolder 从 TaskBoard.vue、selectors.ts、main.ts 的工作区禁用列表与 events.ts 的点击处理器中删除。③ 清理失效样式：layout.css 的 .folder-actions / .folder-row:hover .folder-actions / .folder-action，base.css 图标按钮组里的 .folder-action，responsive.css 里 ≤880px 的「触屏常显行内动作」规则。④ 作用域切换、导航折叠、计数这些导航能力与主面板的文件夹管理（含拖拽嵌套）都保持不变。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户指出文件夹面板与主面板任务树重复，要求面板只做导航、行内只留图标＋名称＋计数＋折叠。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit b0fa5fb：面板行与头部只留导航元素，四个管理动作与新建根文件夹收回主面板任务树，清理 .folder-actions/.folder-action 样式与 #newFolder 接线；单测 157 项、e2e 120 项全绿，7 张基线重采。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-030",
+      "severity": "P2",
+      "category": "settings-drawer-affordance",
+      "kind": "defect",
+      "title": "设置抽屉沿用「任务工作台」标题易误导、关闭按钮与打开按钮不在同一位置、Esc 不能折叠文件夹面板",
+      "status": "fixed",
+      "fix_commit": "7eefa89",
+      "verified_by": [
+        "e2e/workbench.spec.mjs（TEST-V10-028 用例内新增断言）：抽屉打开后 #sidebar h1 文本为「设置」；#sidebarClose 与 #navToggle 的 boundingBox 在 x/y 上相差 ≤ 2px 且宽高都是 40×40（实测 nav=(20,11.5)、close=(20,12)）；打开后主面板宽度不变、无横向溢出。",
+        "e2e/workbench.spec.mjs：抽屉用 Esc 收起后，再按一次 Esc 会折叠文件夹列（#folderPanel 变为 display:none）且主面板宽度不变；用顶栏按钮可再展开/折叠；≤880px 仍是覆盖层那档先被 Esc 收起。",
+        "tests/ui.test.mjs：sidebar 模板断言 <h1>设置</h1> 且不再出现「任务工作台」；关闭按钮排在 brand-mark 之前；layout.css 断言 .brand 的 40px 38px 1fr / min-height 64px / padding 12px 20px；events.ts 断言 Esc 分支里的 setFolderColumnCollapsed(true) 与 ≥881px 条件。",
+        "2026-09-18 全量门禁：validate:feedback、vue-tsc --noEmit、node --test 157 项、check:dist、Playwright e2e 120 项全部通过（含全部 Esc 分层用例）；视觉基线无变化（抽屉不在任何截图范围内）。"
+      ],
+      "evidence": [
+        "用户贴图反馈：打开设置抽屉后头部仍是「任务工作台 + 清楚安排，专注完成」，而抽屉里只有设置项，标题容易让人误会这里还是原来的工作台导航。",
+        "用户要求：关闭设置按钮的位置要与打开设置按钮的位置重叠（开合像同一个按钮）；Esc 也要能起到折叠文件夹面板的作用。",
+        "实测复核：原先 .brand 是 [任标 38px][文案 1fr][关闭 40px]、min-height 72px、padding 12px 14px，关闭按钮贴抽屉右缘（约 x=205），与顶栏左侧的 #navToggle（x=20, y=12）完全不在同一位置；Esc 分层只到「任务工作区」为止，文件夹列不会收起。"
+      ],
+      "resolution": "① 标题：抽屉头部文案由「任务工作台 / 清楚安排，专注完成」改为单一「设置」，去掉副标题（应用名仍保留在 index.html 的 <title> 与 AI 提示词里，不受影响）。② 位置重合：.brand 改为 grid-template-columns: 40px 38px minmax(0, 1fr)、gap 10px、min-height 64px、padding 12px 20px，并把 #sidebarClose 放到第一格——与顶栏 .topbar（padding 10px 20px、行高 64px、按钮 40×40、垂直居中 → 左 20 / 上 12）完全对齐，开合时表现为同一位置上的图标切换；同时删除 ≤880px 的 .sidebar .brand 覆盖规则（基础规则已通用）。③ Esc：分层退出补最后一档——设置抽屉 → 文件夹覆盖层（≤880px 的 .is-open）→ 原生弹窗/图片灯箱/区块放大（由它们自己的处理器优先）→ 任务工作区 → 文件夹列（≥881px 且未折叠时 setFolderColumnCollapsed(true)），因此既有分层语义不变，只是多了一层最外层的「收起文件夹列」。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴图要求：抽屉标题改成「设置」以免误会、关闭按钮与打开按钮位置重合、Esc 也能折叠文件夹面板。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 7eefa89：标题改「设置」并去掉副标题；.brand 头部按 40px/38px/1fr + 64px + 20px 对齐顶栏按钮（实测 x/y 差 ≤0.5px、均 40×40）；Esc 分层补上「折叠文件夹列」；单测 157 项、e2e 120 项全绿。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-031",
+      "severity": "P2",
+      "category": "settings-drawer-header",
+      "kind": "enhancement",
+      "title": "设置抽屉头部保留「任」方块显得多余，标题「设置」应贴抽屉右上角",
+      "status": "fixed",
+      "fix_commit": "0f75794",
+      "verified_by": [
+        "e2e/workbench.spec.mjs（TEST-V10-028 用例内新增断言）：打开抽屉后 #sidebar .brand-mark 数量为 0；#sidebar h1 的右缘与抽屉右缘减 20px 内边距相差 ≤ 2px（标题确实靠右）；同时保留关闭按钮与 #navToggle 的 x/y ≤ 2px、40×40 的位置重合断言。",
+        "tests/ui.test.mjs：sidebar 模板不再出现 brand-mark，layout.css 不再有 .brand-mark 规则；.brand 断言为 40px minmax(0, 1fr) / min-height 64px / padding 12px 20px；.brand-copy 断言 justify-self: end；关闭按钮仍排在 .brand-copy 之前。",
+        "2026-09-18 全量门禁：validate:feedback、vue-tsc --noEmit、node --test 157 项、check:dist、Playwright e2e 120 项全部通过；视觉基线无变化（抽屉不在任何截图范围内）。"
+      ],
+      "evidence": [
+        "用户贴「任」方块截图并指出：删掉这个方块，同时把「设置」两个字放到抽屉顶部靠右的位置。",
+        "实测复核：抽屉头部当时是 [关闭 40px][任标 38px][设置 1fr]，标题紧贴任标左侧、并不靠右；.brand-mark 的 38×38 teal 方块在「只放设置」的抽屉里没有信息价值（应用名已不在抽屉里出现）。"
+      ],
+      "resolution": "① 删除 .brand-mark 标记与 layout.css 里的 .brand-mark 样式（teal 方块、圆角、白字「任」）。② .brand 网格由 40px 38px minmax(0,1fr) 收成 40px minmax(0,1fr)：第一格仍是关闭按钮（保持与顶栏「打开设置」按钮左 20 / 上 12、40×40 的重合），第二格放标题并加 .brand-copy { justify-self: end; text-align: right } 让它贴抽屉右上角、右缘与 20px 内边距对齐。③ 抽屉只承担设置的定位不变，应用名仍保留在 index.html 的 <title> 与 AI 提示词中。",
+      "history": [
+        { "date": "2026-09-18", "event": "opened", "round": "feature/ai-assistant-deepseek", "evidence": "用户贴图要求删掉「任」方块，并把「设置」二字放到抽屉顶部靠右。" },
+        { "date": "2026-09-18", "event": "fixed", "round": "feature/ai-assistant-deepseek", "evidence": "fix_commit 0f75794：头部只留关闭按钮与靠右的「设置」标题，删除 .brand-mark 标记与样式；单测 157 项、e2e 120 项全绿。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-032",
+      "severity": "P2",
+      "category": "task-workspace-fullscreen",
+      "kind": "enhancement",
+      "title": "任务工作区缺少全屏模式（面板只能靠拖拽分隔条加宽）",
+      "status": "fixed",
+      "fix_commit": "2e8d8b2",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「task workspace toggles full screen and restores the panel width (TEST-V10-032)」：点按钮进入全屏后 #taskDetail 的 rect 为 (0,0,视口宽,视口高)、position=fixed、侧栏与 main.workspace visibility=hidden、分隔条 display:none、按钮 aria-pressed=true 且图标切到 minimize-2、--workspace-width 不变；按 F 退出后面板宽度与 x 与进入前完全一致；再按 F 进入后 Esc 只退一层（面板仍打开）、再 Esc 才关闭且 #appShell 类回到 app-shell；输入框内按 F 不触发全屏。",
+        "tests/ui.test.mjs「任务工作区全屏开关与会话内复位（TEST-V10-032）」：模板/selectors/事件接线、.workspace-full 状态类、图标与文案切换、Esc 顺序、关闭工作区与切换任务复位、CSS 定位与让位规则、≤560px 隐藏按钮。",
+        "tests/ux.test.mjs 快捷键契约：帮助弹窗新增 F 一行且与 events.ts 绑定一一对应，Esc 那行补上「全屏」；TEST-V10-011 用例补 Esc 顺序断言。",
+        "scripts/capture-visuals.mjs：新增 workspace-fullscreen 基线（1440×900 全屏）与全屏几何断言（铺满视口、侧栏/任务区让位、分隔条隐藏、按钮按下）。",
+        "2026-10-01 门禁：validate:feedback、vue-tsc --noEmit、npm test（build + node --test 122 项）、check:dist 全绿；Playwright e2e 118 项中 117 通过，唯一失败的 TEST-V10-021 是已知 flaky（单独重跑 2/2 通过）。"
+      ],
+      "evidence": [
+        "用户要求：为任务工作区增加覆盖全屏模式的功能按钮。",
+        "现状：面板宽度只能靠 #detailResizer 在 360–1600 之间拖拽（TEST-V10-013），没有「铺满视口」的开关；区块级放大（.zoom-overlay，TEST-V08-022）只放大单个区块，不隐藏侧栏与任务区。"
+      ],
+      "resolution": "① 面板表头关闭按钮左侧新增 #detailFullscreen（Maximize2 ↔ Minimize2、aria-pressed 同步，做法与区块放大按钮一致）。② 状态挂在 #appShell 的 .workspace-full 类上（会话内状态，不写入偏好）：全屏时面板 position: fixed; z-index: 30; inset: 0; 100vw×100dvh，去边框圆角阴影，侧栏与任务区 visibility: hidden 让位，任务工作区分隔条隐藏；--workspace-width 偏好原样保留，退出全屏后宽度与位置完全不变。③ Esc 分层插入「面板全屏」（原生弹窗 → 图片灯箱 → 区块放大 → 面板全屏 → 关闭工作区），一次只退一层；关闭工作区与切换任务时复位。④ 新增 F 快捷键（输入控件内与工作区未打开时不拦截），并同步到快捷键帮助。⑤ ≤560px 面板本来就是整屏浮层，全屏按钮隐藏。",
+      "history": [
+        { "date": "2026-10-01", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求：任务工作区增加覆盖全屏模式的功能按钮。" },
+        { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2e8d8b2：表头全屏按钮 + .workspace-full 全屏态 + F 快捷键 + Esc 只退一层，并补 ui/ux 契约、e2e 与视觉基线几何断言。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-033",
+      "severity": "P2",
+      "category": "worklog-description-block-retired",
+      "kind": "enhancement",
+      "title": "工作记录下的「长期描述」区块用不上，应删除",
+      "status": "fixed",
+      "fix_commit": "89f5940",
+      "verified_by": [
+        "tests/ui.test.mjs：worklog 用例断言只剩每日记录的防抖保存（setTimeout(… saveWorklog …, 700)）且 descriptionEditor/descriptionDirty/descriptionTimer/savedDescriptionMarkdown/els.description 全部消失；放大、折叠、PDF 与「长期描述区块」相关断言改为「区块与状态变量已不存在」；明确保留 backend.saveDescription 数据路径。",
+        "tests/ux.test.mjs 附件菜单契约：只剩 importWorklog（「导入到当前记录」）与 migrateEmbeddedImages，且模板不再出现 importDescription。",
+        "e2e/workbench.spec.mjs：自动保存用例（原用描述编辑器）、放大（TEST-V08-022）、折叠热区（TEST-V08-030/035）、折叠图标（TEST-V08-036）、吸顶（TEST-V08-037）、便利贴配色（TEST-V08-046）、PDF 导出（TEST-V08-027）、附件插入引用共 9 处改用每日记录/当前记录；其中自动保存用例新增断言「长期描述字段保留且内容为空」。",
+        "e2e/local-directory-backend.spec.mjs：「worklog conflicts offer cancel, conflict copy, and external reload (TEST-V10-033)」——外部改写 worklogs/<date>.md 后编辑当前记录，冲突弹窗、取消（保存态显示「已被其它程序修改」）、重试→保存冲突副本（文件落在 worklogs/<date>.conflict-*.md 且内容为浏览器草稿）、重新加载外部版本三条路径全部通过。",
+        "2026-10-01 门禁：validate:feedback、vue-tsc --noEmit、npm test（build + node --test 122 项）、check:dist 全绿；Playwright e2e 118 项全部通过。视觉基线无实质变化（工作记录标签页不在任何截图范围内；workspace-overview/mobile 的差异来自 fixture 日期，未纳入提交）。"
+      ],
+      "evidence": [
+        "用户要求：删除工作记录模块下的长期描述块，「用不上」。",
+        "现状：工作记录标签页是「长期描述 / 每日记录 / 历史记录」三段式，长期描述是独立 markdown 编辑器（Task.descriptionMarkdown，后端单独一个 description.md 文件），与每日本身记录的落点重复；附件菜单里「导入长期描述」与「导入每日记录」也几乎重复。"
+      ],
+      "resolution": "① 删除 #descriptionSection（含折叠/放大/导出 PDF/保存态/重试与隐藏的导入 input）与全部描述专用代码（descriptionEditor、saveDescription、descriptionDirty/Timer/savedDescriptionMarkdown、importIntoDescription、exportDescriptionAsPdf、放大/折叠映射项），setSaveStatus/scheduleSave 不再需要 kind 参数，selectors 同步删除 8 个元素。② 数据层按「保留字段与后端、界面不再展示」处理：Task.descriptionMarkdown、backend.saveDescription、set-task-description 保持不变，附件重命名的引用同步与「整理内嵌图片」仍会读写描述文件，老工作区与老备份不丢数据。③ 附件菜单两项合一为「导入到当前记录」；附件行「插入长期描述」改为「插入到当前记录」，落点从 description.md 改为当前选中记录（worklogs/<date>.md），与编辑器内拖入一致。",
+      "history": [
+        { "date": "2026-10-01", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求删除工作记录下的长期描述块，并说明用不上。" },
+        { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 89f5940：删除长期描述区块与全部专用代码、数据层保留、附件菜单与插入引用改落当前记录，并同步 ui/ux 契约与 9 处 e2e。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-034",
+      "severity": "P2",
+      "category": "worklog-two-pane-workbench",
+      "kind": "enhancement",
+      "title": "工作记录应重排为「记录列表 ｜ 当前记录（源码 / 编译稿）」两栏工作台",
+      "status": "fixed",
+      "fix_commit": "555b9a2",
+      "verified_by": [
+        "e2e/workbench.spec.mjs：受影响的 20 个用例按新设计改写或重写——「records select instead of expanding, and drive source + compiled panes」（点记录行＝切换源码与编译稿、无 #historyExpandAll/.history-content）、「records list zoom fills the viewport and the date index jumps between records」、「daily record collapses, and records-list zoom offers a date index with smooth jumps」（20 条记录下 TOC 跳转与 scroll-spy）、「records list scrolls internally while the section heading stays put」（面板不滚动、列表内滚）、「worklog editor keeps Markdown source and the compiled pane renders HTML」、「compiled pane renders markdown with normal document spacing」、「record zoom button lives in the record heading and panes fill the overlay」、「worklog editor keeps source and compiled panes with a collapse toggle」、「markdown document surfaces stay distinct in every theme」等；全量 e2e 118 项通过。",
+        "tests/ui.test.mjs：记录选择（data-worklog-action=\"open\"、不再有 toggle/展开集合）、两栏工作台 CSS（.worklog-panel 容器 + .worklog-workbench 网格）、记录行选中态与摘要、progress 输入框 56px、放大按钮移出编辑器工具栏（toolbarExtras: []）、.history-content 系规则与 #historyExpandAll 不再存在。",
+        "tests/ux.test.mjs：分隔条契约改为「两块常驻 + 窄容器上下分栏（默认）/宽容器由 @container markdown-editor (min-width: 900px) 切左右分栏」+ 按钮语义改为「收起编译稿，只看源码」。",
+        "真实浏览器探针（1440×900）：面板 619px 时编辑器 346px → 上下分栏（源码 272 / 编译稿 260）；全屏后面板 1440px、编辑器 1167px → 左右分栏（583.5 / 571.5）；面板 359px 时列表变横向日期条、源码/编译稿上下各约 160px，面板无溢出；点第 2 条记录后 #worklogRecordDate、源码、编译稿同步切换。",
+        "2026-10-01 门禁：validate:feedback、vue-tsc、npm test（build + node --test 122 项）、check:dist、Playwright e2e 118 项全绿；视觉基线逐像素比对无实质变化（workspace-overview/mobile 为 fixture 日期，import-center(-mobile) 为备份导出时间戳，均回退未提交）。"
+      ],
+      "evidence": [
+        "用户要求：① 每日记录模块应作为「选中历史记录后显示其源码」的区域，历史记录显示编译后的 md 文档；② 新增记录按钮放到历史记录区更合理；③ 据此重新排版（先讨论方案，用户确认按推荐方案做）。",
+        "现状：工作记录是「长期描述 / 每日记录（编辑器，自带源码-预览切换）/ 历史记录（每条就地展开渲染 md）」三段式，记录的源码与编译稿分散在编辑器与列表两处，新建记录与补记日期在编辑器标题头里。",
+        "建立在旧三段式之上的历史契约：TEST-V08-024（就地展开动画）、TEST-V08-025（放大时展开全部条目）、TEST-V08-035/037/042/043（面板整页滚动的吸顶与滚动条脚手架）、TEST-V09-011（全部展开/收起）、TEST-V10-023（历史 md 与每日预览排版一致）、TEST-V08-033（放大按钮在编辑器工具栏内）。"
+      ],
+      "resolution": "① 两栏工作台：#worklogPanel 内 .worklog-workbench 两列——左列 #worklogHistorySection.worklog-records「记录」（新建记录 + 补记日期 + 记录行列表），右列 #dailySection.record-section「当前记录」（日期/进度/保存态/导出 PDF/放大 + 编辑器）。② 源码与编译稿常驻：编辑器 .markdown-fallback 始终 preview-mode，按自身宽度用容器查询决定上下分栏（< 900px，横向分隔条、↑/↓）或左右分栏（≥ 900px，纵向分隔条、←/→）并沿用 markdownSplitRatio；工具栏按钮语义改为「收起/展开编译稿」。③ 记录行只做选择（日期 + 进度 + 首行摘要，选中行才显示操作），就地展开与「全部展开/收起」整体下线。④ 面板不再整页滚动，两列各自内滚；窄面板（< 520px）容器查询把两块改成上下两段、列表变横向日期条。⑤ 两块窗格更名「记录源码 / 编译稿」：markdown 编辑器新增 sourceLabel/previewLabel（工具栏左侧 .markdown-pane-label 显示块名，切换键、预览与分隔条的 aria-label、源码 textarea 的 aria-label 一律用块名拼出），工作记录侧传入「记录源码 / 编译稿」。⑥ 同步 ui/ux 契约与 e2e，视觉基线确认无实质变化。",
+      "history": [
+        { "date": "2026-10-01", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求把每日记录改成选中历史记录后的源码区、历史记录显示编译稿，并把新建记录搬到记录区后重新排版。" },
+        { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 555b9a2：两栏工作台 + 源码/编译稿常驻与容器查询分栏 + 记录行选择式列表 + 内滚布局，并改写 20 个 e2e 与 ui/ux 契约。" },
+        { "date": "2026-10-01", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit f6333a7（阶段 3 收尾）：两块窗格更名「记录源码 / 编译稿」——编辑器新增 sourceLabel/previewLabel 与 .markdown-pane-label，切换键/预览/分隔条/源码 aria-label 一律用块名拼出；npm run verify 全绿（122 项 node 测试 + 118 项 e2e），视觉基线重采确认无实质变化。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-035",
+      "severity": "P2",
+      "category": "markdown-math-mathml",
+      "kind": "enhancement",
+      "title": "Markdown 编译稿需要识别数学公式（$6.9\\times10^{-16}$ 这类行内/块级 TeX）",
+      "status": "fixed",
+      "fix_commit": "45a5f86",
+      "verified_by": [
+        "tests/ui.test.mjs「数学公式在编译层渲染为原生 MathML（TEST-V10-035）」：断言 Temml 依赖与 renderToString 参数、两个 marked 扩展（mathBlock/mathInline）与类名常量、行列内识别规则（$ 后非空白、收尾 $ 前非空白且后面不跟数字）、公式解析失败的原文保留、渲染层注册顺序与 DOMPurify 的 ADD_ATTR: [\"form\"]、屏幕与打印两处 CSS。",
+        "e2e/workbench.spec.mjs「math formulas compile to native MathML in the compiled pane and stay literal elsewhere (TEST-V10-035)」：真实记录里 `$6.9\\times10^{-16}$`、`$3.2\\times10^{-15}$` 渲染为 .math-inline math（msup 存在）、`$$…$$` 渲染为 .math-block math（display=block、mfrac 存在）；行内代码 `$x^2$` 与围栏代码块里的 `$` 保持原文（pre/code 内无 math）；「价格 $5 和 $10」不被误判为公式（文本仍含 $5/$10）；写错的 `$\\frac{1}$` 保留原文并带 .math-error；导出 PDF 的打印文档里同样有 ≥3 个 math、块级公式居中（text-align: center）。",
+        "探针实测（1440×900 真实浏览器）：行内文本节点为「6.9×10−16」，块级为「∫0∞e−x2dx=π2」；消毒前后 Temml 输出只丢 form 属性（已通过 ADD_ATTR 保留）；体积：dist JS 543,797 → 750,030（+206KB，含 Temml 167,881 的 min 产物），CSS 62,495 → 62,883（+0.4KB），字体 0 文件（对比 KaTeX 需 +259,792 的 20 个 woff2 与 +24,793 CSS）。",
+        "2026-10-29 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 123 项、check:dist、Playwright e2e 119 项；视觉基线重采后逐像素比对无实质变化（仅 fixture 日期与备份导出时间戳），按约定未提交。"
+      ],
+      "evidence": [
+        "用户提问：能否让 md 编译后的排版识别数学公式，例如 $6.9\\times10^{-16}$。",
+        "现状：渲染层是 marked + DOMPurify（src/ui/markdown-render.ts），marked 不认 $…$，公式在编译稿里原样显示为 TeX 源码。",
+        "选型对比（真实浏览器探针 output/probe-math/）：KaTeX 观感最接近 TeX，但需 +273KB JS、+25KB CSS、+260KB 字体（20 个 woff2），打印文档还要额外引字体；Temml 输出原生 MathML，+168KB JS、零字体零 CSS，Chrome 原生渲染即可，DOMPurify 消毒后仍保留 <math>/<mrow>/<msup> 与 lspace/rspace/stretchy 属性。"
+      ],
+      "resolution": "① 新增 src/ui/markdown-math.ts：Temml 渲染 + 两个 marked 扩展（块级 $$…$$ 支持单行与独占行多行；行内 $…$ 要求 $ 后非空白、收尾 $ 前非空白且后面不跟数字，避免把「$5 和 $10」当公式；反斜杠转义与围栏/行内代码由 marked 既有规则先消费），渲染失败时保留原文并加 .math-error。② markdown-render.ts 在解析前注册扩展，DOMPurify 增补 ADD_ATTR: [\"form\"] 以保留 MathML 运算符间距。③ layout.css 与 pdf-export.ts 补公式样式（块级居中、超宽横向滚动、错误标红；打印时 break-inside: avoid）。④ 零字体/零 CSS 载荷，离线可用；PDF 打印走原生 MathML，不需要额外资源。",
+      "history": [
+        { "date": "2026-10-29", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户提问：能否让 md 编译后的排版识别数学公式（$6.9\\times10^{-16}$）。" },
+        { "date": "2026-10-29", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 45a5f86：Temml + MathML 接入编译层（两处 marked 扩展、DOMPurify form 白名单、屏幕/打印样式），补 ui 契约与 e2e。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-036",
+      "severity": "P2",
+      "category": "markdown-mermaid-diagrams",
+      "kind": "enhancement",
+      "title": "Markdown 编译稿需要渲染 Mermaid 图（flowchart 等围栏块 → 内联 SVG）",
+      "status": "fixed",
+      "fix_commit": "6e493fe",
+      "verified_by": [
+        "tests/ui.test.mjs「Mermaid 图在消毒之后注入编译稿（TEST-V10-036）」：断言 mermaid 依赖版本、动态 import（禁止顶层静态引入）、securityLevel: strict 与 base 主题、调色板取自 CSS 变量（--doc-surface/--surface-muted）、主题签名变化才重新 initialize、渲染失败的源码保留与 .mermaid-error 提示、渲染层「先消毒后注入」的顺序（renderPlainMarkdown → applyMermaid，且 DOMPurify.sanitize 仍在）、屏幕与打印两处 CSS、编辑器里 data-theme 的 MutationObserver 与 destroy 时 disconnect。",
+        "e2e/workbench.spec.mjs「mermaid flowchart blocks compile to inline SVG with theme-aware palette (TEST-V10-036)」：用用户给的整张光梳链路图（两层 subgraph、stadium 节点、<br/> 两行标签、带标签实线/虚线箭头）验证——渲染出 1 个 .mermaid-diagram svg（foreignObject > 3、viewBox 合法、宽度 > 120px），SVG 文本含「一楼/负一楼/测量模块/光梳/驯服/f_H = 10 MHz」；浅色调色板 (#fdfcf4) 写进 SVG 自带 <style>；语法错误的那块保留源码并出现「图表语法有误，已保留源码」提示；切深色主题后编辑器重绘、SVG 调色板变为 #242a2f/#2b3237/#202528；导出 PDF 的打印文档里带同一份 SVG 且块级居中。",
+        "真实浏览器探针（1400×900）：单图渲染 ~273ms、SVG ~112KB（含 foreignObject 与自带 <style>）、主题切换后 2.5s 内完成重绘；面板 720px 下 SVG 自动缩放到 422px 宽，纵向长图高度自适应。",
+        "2026-10-29 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 124 项、check:dist、Playwright e2e 120 项；视觉基线重采后逐像素比对无实质变化（仅 fixture 日期与备份导出时间戳），按约定未提交。"
+      ],
+      "evidence": [
+        "用户要求：能识别并渲染 Mermaid flowchart（贴了一张两层 subgraph 的光梳测量链路图作为样例）。",
+        "现状：编译层是 marked + DOMPurify（src/ui/markdown-render.ts），```mermaid 只是普通代码块，图表源码原样显示；TEST-V10-035 的数学公式走同一层（marked 扩展 + 消毒后处理）。",
+        "技术约束：Mermaid 的 SVG 依赖大量 inline style 与 foreignObject HTML 标签，DOMPurify 的属性白名单会把这些清掉，所以图表必须在消毒之后注入；Mermaid 包体积大（含 elk/cytoscape/katex 等），必须按需加载。"
+      ],
+      "resolution": "① 新增 src/ui/markdown-mermaid.ts：在 HTML 消毒之后扫描 `pre > code.language-mermaid`，用 Mermaid（securityLevel: strict、theme: base）渲染为内联 SVG 替换原代码块；renders 失败时保留源码并追加 .mermaid-error 说明。② 体积：`import(\"mermaid\")` 动态引入，构建成独立 lazy chunk（dist 主包 686KB 不变，mermaid 相关 chunk 仅在有图时加载）。③ 配色：themeVariables 从当前主题 CSS 变量推导（doc-surface/text/line-strong/note-surface/surface-muted），主题切换时由编辑器里新增的 data-theme MutationObserver 触发重绘。④ 样式：屏幕与打印都居中、宽度自适应、超宽横向滚动，打印时 break-inside: avoid。⑤ 顺序：markdown-render.ts 里 renderPlainMarkdown（消毒）→ applyMermaid（注入 SVG），保证任意来源的 Markdown 先过消毒器。",
+      "history": [
+        { "date": "2026-10-29", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求识别 Mermaid flowchart（附光梳测量链路图样例）。" },
+        { "date": "2026-10-29", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 6e493fe：Mermaid 按需加载 + 消毒后注入 SVG + 主题感知调色板 + 屏幕/打印样式，补 ui 契约与 e2e。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-037",
+      "severity": "P2",
+      "category": "board-grouped-sections",
+      "kind": "enhancement",
+      "title": "每个文件夹的条目应分成待处理 / 已处理 / 不再需要三个可折叠分组，且已处理区保留优先级配色",
+      "status": "fixed",
+      "fix_commit": "de84c56",
+      "verified_by": [
+        "tests/ui.test.mjs「每个文件夹的条目分成待处理 / 已处理 / 不再需要三个可折叠分组（TEST-V10-037）」：断言 BOARD_GROUPS 常量、isBoardGroupExpanded/toggleBoardGroup 的键语义（pending 用 `<id>:pending-collapsed` 记录折叠、其余出现即展开）、旧数据裸 id → `<id>:completed` 的迁移、store 的 toggle-board-group（不进撤销历史）、渲染层三个分组标题按钮与 data-group/aria-expanded、已处理与不再需要行传入 priority band、样式规则（.board-group-heading、completed/discarded 的优先级色条兜底）、拖拽结构选择器。",
+        "e2e/workbench.spec.mjs「folder tasks split into three collapsible groups and handled rows keep priority colors (TEST-V10-037)」：同一文件夹下渲染出三个分组标题与计数；待处理默认展开、另两组默认折叠且互不影响；展开后已处理 / 不再需要的行都带 priority-band-high/low，getComputedStyle 的 border-left-color 等于 --priority-high-line / --priority-low-line 令牌且不等于 --completed / --discarded；折叠待处理只收起待办行；折叠状态刷新后保留（pending 折叠、另两组展开）。",
+        "e2e/workbench.spec.mjs 既有用例更新：completion remains undoable across refresh and finalizes into handled section（撤销窗口内不出现已处理分组；窗口结束后落入已处理分组并可展开恢复）、handled groups render after child folders and collapse entirely until expanded（子文件夹在上、已处理/不再需要各自折叠且状态持久化）、两个拖拽用例改为显式 targetPosition / 相邻占位断言。",
+        "2026-11-02 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 125 项、check:dist、Playwright e2e 121 项；视觉基线因任务树结构变化（新增分组标题、行位置下移）重采并提交 7 张 PNG。"
+      ],
+      "evidence": [
+        "用户要求：需要每个文件夹下的每个待办条目被分类为可折叠的待处理、已处理与不再需要三个条目；已处理区也要像待处理那样保留优先级高低的颜色视觉效果。",
+        "现状：renderDirectTasks 把条目平铺在文件夹下（逾期 + 高低优先级分区 + 分隔条），另有一个折叠的「已处理」区，内部再分「已完成 / 不再需要」两个不可折叠的小标题；已处理行的优先级色条被 .task-item.completed/.discarded 的 border-left-color 覆盖，只剩状态色。",
+        "既有契约：TEST-V08-016（已处理折叠态完全收起）、TEST-V09-004（已处理内再分两组）、TEST-V08-030（表头整条可折叠）、以及基于 expandedHandledContainers 裸容器 id 的展开状态存储。"
+      ],
+      "resolution": "① 三个独立可折叠分组：新增 createBoardGroupHeading（计数 + aria-expanded + data-group），待处理默认展开并保留原有 逾期/高/分隔条/低 结构，已处理与不再需要各自折叠、默认收起，空分组不渲染；子文件夹排在父目录内容最前面（TEST-V10-038：此前夹在待处理分组标题下面，看起来像待处理条目），父目录自己的三个分组排在子文件夹之后。② 已处理 / 不再需要的行传入 priority band，左侧色条与底色沿用 --priority-high-line/--priority-low-line 与对应底色；状态色只对无优先级分组的行兜底。③ 展开状态沿用 preferences.expandedHandledContainers 一个数组：completed/discarded 出现即展开，pending 默认展开、用 `<id>:pending-collapsed` 记录折叠；normalizeBoardGroupKeys 迁移旧的裸容器 id 到 `<id>:completed`；store 新增 toggle-board-group（替换 toggle-handled-section，不进撤销历史）。④ 拖拽：落点占位限定在待处理区（不再插到子文件夹之前），任务行 before/after 判定用取整中线（taskDropEdge）消除分组标题带来的小数偏移。⑤ 视觉基线随任务树结构变化重采。",
+      "history": [
+        { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求每个文件夹的条目分成三个可折叠分组，并让已处理区保留优先级配色。" },
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit de84c56：三分组渲染 + 键语义与迁移 + 已处理行优先级配色 + 拖拽落点适配，补 ui 契约与 e2e，重采视觉基线。" },
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit aefa231（TEST-V10-038 收尾）：子文件夹移到父目录内容顶部，拖拽落点不再插到子文件夹之前；ui 契约与 e2e 补位置断言；npm run verify 全绿（node 125 / e2e 121），视觉基线重采确认无实质变化。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-039",
+      "severity": "P2",
+      "category": "shortcut-hints-and-typing-safe-variants",
+      "kind": "enhancement",
+      "title": "按钮悬停要显示快捷键，并为「编辑文档时失效」的单键补 Ctrl 变体",
+      "status": "fixed",
+      "fix_commit": "2d800fb",
+      "verified_by": [
+        "tests/ui.test.mjs「按钮悬停提示带快捷键，且编辑文档时有 Ctrl 变体（TEST-V10-039）」：断言 shortcuts.ts 的 plain/safe 结构与 shortcutHint/withShortcut/renderShortcutHelp；#undoAction/#redoAction/#searchInput/#shortcutHelp/#detailFullscreen/#detailClose 的 title 带键位而 aria-label 保持纯动作名；setWorkspaceFullscreen 用 withShortcut 改写 title；编辑器工具栏 withShortcut(加粗/斜体) 与 keydown 里的 Ctrl+B/Ctrl+I；帮助弹窗改为 #shortcutList 容器 + renderShortcutHelp。",
+        "tests/ux.test.mjs「快捷键帮助弹窗、侧栏入口与按键绑定一致（TEST-V10-008/039）」：改为断言注册表内容（? / Ctrl+?、/ / Ctrl+/、F / Ctrl+F、Ctrl+Z、Ctrl+Shift+Z、Ctrl+B、Ctrl+I、上下文按键）与动态渲染，模板不再硬编码 kbd；events.ts 的 modified 分支（Ctrl+F / Ctrl+/ / Ctrl+? / Ctrl+Z 撤销重做）逐条断言。",
+        "e2e/workbench.spec.mjs「buttons show their shortcut on hover and Ctrl variants work while editing (TEST-V10-039)」：悬停提示（撤销/重做/搜索/帮助）带键位；编辑器聚焦时 Ctrl+F 切全屏且焦点仍在 textarea、title 变为「退出全屏（F / Ctrl+F）」、再按一次退出；Ctrl+B → **abc**、Ctrl+I → ***abc***；Ctrl+/ 聚焦搜索且正文未被插入 /；非输入态裸键 / 仍聚焦搜索。",
+        "e2e/workbench.spec.mjs 既有用例更新：TEST-V10-008 校验帮助列表含 ? / Ctrl + ?、/ / Ctrl + /、F / Ctrl + F、Ctrl + B 与 ↑ / ↓ 等行；TEST-V10-032 校验全屏按钮 title 带键位、aria-label 仍为「退出全屏」。",
+        "2026-11-02 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 126 项、check:dist、Playwright e2e 122 项；视觉基线重采后逐像素比对无实质变化（仅时间戳噪声），按约定未提交。"
+      ],
+      "evidence": [
+        "用户要求：所有按钮悬停时要显示快捷键；有些快捷键在编辑文档时可能无法识别，建议在相关快捷键前加入 Ctrl。",
+        "现状：按钮只有 title=动作名，没有任何键位提示；全局 keydown 里有 `if (event.ctrlKey || …) return`，而 ?、/、F 又带 `!typing` 守卫——焦点在编辑器/输入框时这三个快捷键全部失效；撤销/重做只有按钮没有快捷键；帮助弹窗的 kbd 列表硬编码在 AppDialogs.vue 里，与实现容易漂移。"
+      ],
+      "resolution": "① 新增 src/ui/shortcuts.ts 作为单一事实来源：每个动作声明 plain（裸键）与 safe（输入控件/编辑文档里也生效的 Ctrl 组合），由 shortcutHint / withShortcut / renderShortcutHelp 统一产出按钮 title、帮助弹窗行与实际按键判定。② 按钮悬停提示补键位，但只改 title——aria-label 保持纯动作名，读屏与 getByRole 选择器不受影响。③ 编辑态可用的 Ctrl 变体：Ctrl+F 全屏（编辑器聚焦也生效）、Ctrl+/ 聚焦搜索、Ctrl+? 开关帮助；Ctrl+Z / Ctrl+Shift+Z 只在非输入态撤销/重做（编辑框保留浏览器原生文本撤销）。④ 编辑器新增 Ctrl+B / Ctrl+I 包选区。⑤ 帮助弹窗列表改为由注册表渲染，单键动作同时列出 Ctrl 变体，上下文按键（↑↓/Enter/Space/Alt+↑↓/Alt+1,2/←→）也收进同一份注册表。",
+      "history": [
+        { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求按钮悬停显示快捷键，并为编辑文档时失效的快捷键补 Ctrl 前缀。" },
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 2d800fb：shortcuts.ts 单一事实来源 + 按钮 title 键位提示 + Ctrl 变体（全屏/搜索/帮助/撤销重做）+ 编辑器 Ctrl+B/I，帮助弹窗改为注册表渲染，补 ui/ux 契约与 e2e。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-040",
+      "severity": "P2",
+      "category": "collapsed-record-card-height",
+      "kind": "defect",
+      "title": "折叠「当前记录」后卡片仍占满面板，没能收成一个小标签",
+      "status": "fixed",
+      "fix_commit": "a266840",
+      "verified_by": [
+        "tests/ui.test.mjs：断言 `.worklog-workbench > .section-collapsed { align-self: start; }`、窄面板的 `.worklog-workbench:has(> .record-section.section-collapsed) { grid-template-rows: minmax(0, 1fr) auto; }`、以及 `.record-section.section-collapsed .record-heading > :not(.section-collapse-toggle, h3, time) { display: none; }`。",
+        "e2e/workbench.spec.mjs「daily record collapses, and records-list zoom offers a date index with smooth jumps」：折叠后 #dailySection 高度 ≤ 标题高度 + 30、进度与导出按钮不可见、展开后高度大于折叠时的 3 倍且控件恢复可见、折叠省下的高度交给记录列表；「daily heading stays on one line…」改为断言展开态高度稳定、折叠态明显变矮（差值 > 20px）、再次展开恢复原高度。",
+        "真实浏览器探针：两栏工作台（856px）折叠后 #dailySection 67px（此前 868px）；单栏工作台（476px）折叠后同样 67px，记录列表由 731px 长到 775px 吃掉剩余高度；折叠态标题条只剩「> 当前记录 2026年10月31日周六（未保存）」。",
+        "2026-11-02 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 126 项、check:dist、Playwright e2e 122 项；视觉基线重采后逐像素比对无实质变化（工作记录标签页不在截图范围内，其余为时间戳噪声），按约定未提交。"
+      ],
+      "evidence": [
+        "用户反馈截图：把「当前记录」折叠后，卡片仍占满面板（头像是折叠的 > 箭头，但下面留着一大块空白卡片），希望「折叠成一个小标签」。",
+        "根因：TEST-V10-034 的工作台把两块放进同一个 grid（两栏：一行；单栏：auto + 1fr），折叠只把区块内部行压成 auto 0fr，但区块本身仍是网格项、默认 stretch 撑满轨道；窄面板里折叠段还占着 1fr 行。"
+      ],
+      "resolution": "① 折叠后的区块不再撑满网格轨道（`.worklog-workbench > .section-collapsed { align-self: start; }`），两栏时收成一条标签。② 窄面板用 `:has()` 把折叠段的行改成 auto，把剩余高度交还给记录列表，折叠卡片贴底。③ 折叠态记录头隐藏进度/导出/放大，只留折叠按钮 + 标题 + 日期，保证窄面板里也是一行（实测 67px）；展开后控件恢复。",
+      "history": [
+        { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈：当前记录折叠后仍占满面板，没法折叠成一个小标签。" },
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit a266840：折叠区块 align-self: start + 窄面板 :has() 让位 + 折叠态隐藏进度/导出/放大，补 ui 契约与 e2e 高度断言。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-041",
+      "severity": "P2",
+      "category": "board-group-heading-and-priority-order",
+      "kind": "enhancement",
+      "title": "待处理标题只在必要时显示，已处理 / 不再需要内部按优先级分区排序",
+      "status": "fixed",
+      "fix_commit": "157f5a7",
+      "verified_by": [
+        "tests/ui.test.mjs：断言 renderer 里的 siblingGroups 判定与 `if (siblingGroups > 0 || !expanded)` 标题条件，以及 byPriorityThenResolved（先比优先级、同优先级按 resolvedAt 倒序）用于 completed/discarded 两个分组。",
+        "e2e/workbench.spec.mjs「pending heading only renders when it adds information and handled groups sort by priority (TEST-V10-041)」：只有待办的文件夹不渲染「待处理」标题且条目仍可见；混合文件夹三个分组标题齐全；已处理内顺序为「高（较旧）→ 低（较新）」、不再需要同样；折叠待处理时标题必须出现（否则没有展开入口）；预置折叠态后纯待办文件夹的标题出现、点击展开后标题按规则消失且条目可见。",
+        "真实浏览器探针：纯待办文件夹渲染为「文件夹标题 + 高优先级行 + 分隔条 + 低优先级行」（无分组标题）；混合文件夹为 待处理1 / 已处理2（高在前）/ 不再需要2（高在前）。",
+        "2026-11-02 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 126 项、check:dist、Playwright e2e 123 项；任务树视觉基线因「待处理」标题消失而实际改变，重采并提交 workspace-overview/standard/tablet 三张（workspace-empty/mobile 无变化，import-center 两张仍是时间戳噪声，未提交）。"
+      ],
+      "evidence": [
+        "用户在我上一轮提出的两个可选项上回复「要」：① 已处理区也按高/低优先级分区（高在前面）；② 待处理标题只在「同时存在已处理/不再需要」时才显示。",
+        "现状（TEST-V10-037 之后）：每个文件夹都固定渲染「待处理 N」标题（即使没有其它分组，多一行噪音）；已处理 / 不再需要内部只按解决时间倒序，优先级只体现在行配色上。"
+      ],
+      "resolution": "① 待处理标题按需显示：仅当文件夹里还存在已处理 / 不再需要条目（siblingGroups > 0）或待处理处于折叠态（需要展开入口）时才渲染标题；否则文件夹标题后直接列出条目。② 已处理 / 不再需要内部改为「先按优先级（高在前）、同优先级按解决时间倒序」，与待处理区的读法一致，priority band 配色不变。③ 纯待办文件夹没有折叠入口；若偏好里留着折叠态，标题会出现，展开后按规则消失。",
+      "history": [
+        { "date": "2026-11-02", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户选择实现两个可选项：已处理按优先级分区、待处理标题按需显示。" },
+        { "date": "2026-11-02", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 157f5a7：标题按 siblingGroups/折叠态按需渲染 + 已处理/不再需要 byPriorityThenResolved 排序，补 ui 契约与 e2e，重采任务树视觉基线。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-042",
+      "severity": "P2",
+      "category": "layout-density-and-mobile-polish",
+      "kind": "enhancement",
+      "title": "整页排版打磨：首屏密度、任务行瘦身、移动端标题竖排、分隔条把手悬空",
+      "status": "fixed",
+      "fix_commit": "314c46f",
+      "verified_by": [
+        "tests/ui.test.mjs：更新 `.brand` 高度契约（64→56px，保证「打开设置 / 关闭设置」两个按钮重合）；新增 TEST-V10-040/041 相关样式与渲染断言保持通过。",
+        "e2e/workbench.spec.mjs：拖拽落点从 `targetPosition.y=60` 改为 40（行高 68→50 后 60 已在行外）；「点标题仍选中 / 关面板后仍能拖」用例在关闭面板后加 260ms 等待（面板 190ms 宽度过渡竞态）；「窄任务区标题不被压扁（TEST-V10-026）」与「优先级分隔条可键盘调节」在新行高下继续通过（分隔条热区保持 44×40）。",
+        "真实浏览器度量：1440×900 首条任务 y=460→376（工具条 2 行→1 行、顶栏 64→56、根容器去卡片化、行高 68→50）；390px 文件夹名恢复单行（此前 1 字 1 行），任务行 134→118px；分隔条把手默认隐藏、hover 显形且不再探出卡片。",
+        "2026-11-03 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 126 项、check:dist、Playwright e2e 123 项；视觉基线因版面结构变化重采 7 张并随 fix 提交。"
+      ],
+      "evidence": [
+        "用户提问「整个页面的排版还能优化与美化吗」，并要求先看效果再提交。",
+        "量化后的问题：1440×900 下首条任务在 y≈460（占 51% 屏高）；任务行固定 66px 最小高、`#标签` 独占第二行；文件夹卡片三层嵌套；390px 下文件夹名被按钮挤成竖排；高/低优先级分隔条的把手因 −8px 负边距悬在卡片外。"
+      ],
+      "resolution": "① 工具栏合并（视图模式 + 状态筛选一行）、顶栏与抽屉标题栏 56px、根容器退化为分区标题。② 去掉「无标签」占位、标签与标题同行做成胶囊、行最小高 48、把手 26px、操作按钮默认半透明 hover 显形。③ 移动端标题单行省略、≤520px 收纳次要按钮、任务行按钮收紧、≤880px 隐藏拖动提示。④ 分隔条把手去掉负边距并默认透明，hover/聚焦/拖动才显形。",
+      "history": [
+        { "date": "2026-11-03", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求优化整页排版，先看效果再提交。" },
+        { "date": "2026-11-03", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit 314c46f：首屏密度 + 行高瘦身 + 移动端修复 + 分隔条把手归位，补测试同步并重采 7 张视觉基线。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-043",
+      "severity": "P2",
+      "category": "interface-style-presets",
+      "kind": "enhancement",
+      "title": "界面风格可选（八档主题预设）+ 概览控件语汇重做",
+      "status": "fixed",
+      "fix_commit": "ea8e91d",
+      "verified_by": [
+        "tests/ui.test.mjs「界面风格可选，概览用开关和快捷 chips 替代下拉（TEST-V10-043）」：断言 InterfaceStyle 八档联合类型、coerceInterfaceStyle 归一化、两处默认偏好、set-interface-style 动作与撤销历史、applyInterfaceStyle 写 html[data-style]、设置抽屉八个 data-style-value 分段、styles.css 里每档的「浅色 + 深色 + 版式」三部分，以及概览的开关/chips/内容与计划分区。",
+        "e2e/workbench.spec.mjs「interface style switches and the overview uses a priority switch plus date chips (TEST-V10-043)」：设置抽屉里八档依次切换并写 html[data-style]、刷新后保持、紧凑行高 < 默认行高、优先级开关 aria-checked 与文案随状态翻转、日期 chips 写回 date 输入框并自动保存、内容区标题高度 ≤48 / 说明 ≤80。",
+        "真实浏览器度量：标题输入 90px→44px、说明改为自适应（field-sizing: content）、概览拆成「内容卡 + 计划卡 + 时间戳页脚」；紧凑风格任务行 40px、默认 50px、纸感 57px。",
+        "2026-11-03 门禁：npm run verify 全绿——validate:feedback、vue-tsc、node --test 127 项、check:dist、Playwright e2e 125 项；视觉基线重采 workspace-* 五张并随 fix 提交（import-center 两张仅时间戳噪声未提交）。"
+      ],
+      "evidence": [
+        "用户反馈：整个界面各功能框呈现方式非常单一，几乎全是「选中 + 下拉框」，即使只有两个取值（优先级）也用下拉；并希望整体排版有更明确的风格、最好能选。",
+        "现状：6 个 <select>（优先级、文件夹、默认优先级、默认截止日期、主题、移动目标/位置）、3 个原生 date input，而分段控件只有 2 处；概览里任务名称是 3 行 textarea（90px）、说明是 5 行 textarea（138px），一屏十几个同样大小的输入框。"
+      ],
+      "resolution": "① 新增 preferences.interfaceStyle（default/paper/compact/minimal/contrast/card/magazine/swiss）与 set-interface-style 动作；新增 src/styles/styles.css 最后加载，覆盖 tokens.css；每档 = 浅色 palette + 深色 palette + 结构性版式规则。② 设置抽屉加「界面风格」分段控件（八档自动换行）。③ 概览控件重做：优先级改 role=switch 开关（一点即切、文字随状态变、配色随风格、Alt+1/2 提示、可撤销 toast）、截止日期加今天/明天/下周/清除 chips、标签带已有标签建议；任务名称改单行大标题 input、说明改无框自适应文本，合成「内容卡」，计划字段收进「计划卡」，时间戳降级为页脚。④ 优先级在每档风格里另有一套视觉语言（见 TEST-V10-046）。",
+      "history": [
+        { "date": "2026-11-03", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户指出控件呈现单一（都是下拉），并提出可做主题风格可选。" },
+        { "date": "2026-11-03", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ea8e91d：八档主题预设 + 设置抽屉风格切换 + 概览控件语汇重做（开关/chips/内容卡计划卡），补 ui 契约与 e2e。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-046",
+      "severity": "P2",
+      "category": "priority-visual-language",
+      "kind": "enhancement",
+      "title": "优先级在每档风格里换「视觉语言」，而不只是换颜色",
+      "status": "fixed",
+      "fix_commit": "ea8e91d",
+      "verified_by": [
+        "tests/ui.test.mjs：逐档断言优先级的表达方式——纸感 `.priority` 衬线 + 虚线下划线、紧凑 18×18 方块、极简 `.priority.high::after { content: \"●\" }` / low `○`、高对比 `content: \"H\"` / `\"L\"` 黑底白字、卡片 `::before` 6px 圆点、杂志衬线斜体、瑞士红方块 H / 空心描边 L。",
+        "e2e/workbench.spec.mjs：八档风格切换用例覆盖到 swiss（html[data-style] 落盘）；「every interface style shows folder hierarchy…」在多档下同时校验几何，间接验证行内优先级块不会撑破布局。",
+        "真实浏览器截图核对：八档风格下同一批任务行的高/低优先级分别呈现为虚线小字、小方块、实心/空心圆、黑底 H/L、圆点胶囊、斜体小字、红方块 H 等，颜色与形状都随风格变化。",
+        "2026-11-03 门禁：npm run verify 全绿（node --test 127 项、Playwright e2e 125 项）。"
+      ],
+      "evidence": [
+        "用户反馈：其它主题下优先级的颜色也应该换风格，否则各档风格之间区分度还是不够。",
+        "现状：八档风格只替换了主色与优先级色相/底色，高/低仍统一是「药丸 + 整行淡底」，视觉语言没有变化。"
+      ],
+      "resolution": "给每档风格定义优先级的形状与排版语言：纸感=衬线小字+虚线下划线+点状侧标；紧凑=18px 小方块+2px 侧条（行底交给斑马纹）；极简=实心●/空心○ 完全不用颜色；高对比=黑底白字 H/L + 饱和整行；卡片=带圆点的胶囊+粗色条；杂志=衬线斜体+细下划线；瑞士=红色实心方块 H / 空心描边方块 L。顺带修掉上一版给 .priority-divider 加 border-top 导致行间出现 44px 短黑线的缺陷。",
+      "history": [
+        { "date": "2026-11-03", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户要求各主题下优先级也换风格以拉开区分度。" },
+        { "date": "2026-11-03", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ea8e91d：每档风格的优先级形状/排版语言 + 移除分隔条短横线 artifact，补 ui 契约。" }
+      ]
+    },
+    {
+      "id": "TEST-V10-047",
+      "severity": "P2",
+      "category": "folder-hierarchy-cues",
+      "kind": "defect",
+      "title": "所有风格都要能一眼看出父子文件夹 / 条目的归属关系",
+      "status": "fixed",
+      "fix_commit": "ea8e91d",
+      "verified_by": [
+        "e2e/workbench.spec.mjs「every interface style shows folder hierarchy with indentation and a guide line (TEST-V10-047)」：三层文件夹（工作 → 本周评审 → 边带测量）在全部八档风格下逐档校验——子级比父级缩进 ≥10px、孙级继续缩进 ≥10px、同级文件夹（个人）回到父级同一缩进。实测 22–40px/级。",
+        "tests/ui.test.mjs：断言 `:root[data-style] .tree-container.folder-container { margin-left: 18px }`、层级引导线 `::before`、高对比 3px 粗线 / 纸感虚线等分档笔触，以及 ≤560px 窄屏缩进收到 10px。",
+        "真实浏览器截图：纸感（虚线引导线）、瑞士（1px 黑线）、卡片（青绿线 + 卡片逐级右移）下层级清晰可读；窄屏缩进收窄避免标题被挤没。",
+        "2026-11-03 门禁：npm run verify 全绿（node --test 127 项、Playwright e2e 125 项）；视觉基线重采 workspace-overview/standard/tablet/empty/mobile 五张。"
+      ],
+      "evidence": [
+        "用户反馈：所有风格都需要有能让人明显看出来父子文件夹或条目所属关系的东西（例如缩进）。",
+        "现状：默认/紧凑/卡片靠卡片内边距 + 背景层区分层级；纸感/极简/杂志/瑞士把卡片边框与背景清掉后，嵌套文件夹全部左对齐，层级完全看不出来。"
+      ],
+      "resolution": "统一层级提示层：每个非根 `.tree-container.folder-container` 缩进 18px（深度 3/4 级 22px），并用 `::before` 画一条竖向引导线；每档风格换笔触（纸感虚线、极简/瑞士 1px 实线、高对比 3px 粗黑线、杂志双线、卡片/紧凑浅色线）。窄屏 ≤560px 缩进 10px、线宽 1px，避免深层文件夹挤掉标题。任务行随所在文件夹一起缩进，同级文件夹对齐。",
+      "history": [
+        { "date": "2026-11-03", "event": "opened", "round": "deepseek/test-feedback-fixes", "evidence": "用户反馈扁平化风格下看不出父子文件夹归属，要求所有风格都有缩进等层级提示。" },
+        { "date": "2026-11-03", "event": "fixed", "round": "deepseek/test-feedback-fixes", "evidence": "fix_commit ea8e91d：统一层级缩进 + 每档引导线笔触 + 窄屏收窄，新增八档几何 e2e 与 ui 契约。" }
       ]
     }
   ]

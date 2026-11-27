@@ -4,6 +4,7 @@ import { parseBackupFile, type StorageResult } from "./storage.js";
 import type { AppState, AttachmentMeta, WorkLog } from "./types.js";
 import type { WorkspaceBackend, WorkspaceSnapshot } from "./workspace-backend.js";
 import type { EntityRevisionMetadata, WorkspaceSnapshotMetadata } from "./workspace-backend.js";
+import { normalizeWorkLog, validateWorkLogGraph } from "./worklog-versions.js";
 
 const MANIFEST_FILE = "manifest.json";
 
@@ -26,26 +27,36 @@ interface BackupManifestV5 {
 
 interface BackupManifestV6 extends Omit<BackupManifestV5, "schemaVersion">, WorkspaceSnapshotMetadata {
   schemaVersion: 6;
+  // TEST-V10-022：附件目录清单（含空目录）；旧备份没有这个字段，缺失按空处理。
+  attachmentFolders?: Record<string, string[]>;
 }
 
-type BackupManifest = BackupManifestV5 | BackupManifestV6;
+interface BackupManifestV7 extends Omit<BackupManifestV6, "schemaVersion"> {
+  schemaVersion: 7;
+}
+
+type BackupManifest = BackupManifestV5 | BackupManifestV6 | BackupManifestV7;
 
 export interface BackupImportResult extends StorageResult {
   workspace: WorkspaceSnapshot;
-  sourceVersion: "legacy-json" | 5 | 6;
+  sourceVersion: "legacy-json" | 5 | 6 | 7;
 }
 
 export async function createBackupArchive(state: AppState, backend: WorkspaceBackend): Promise<Blob> {
-  const snapshot = backend.available
+  const original = backend.available
     ? await backend.exportSnapshot()
     : { state, workLogs: [], attachments: [], attachmentBlobs: new Map<string, Blob>() };
+  const snapshot: WorkspaceSnapshot = { ...original, workLogs: original.workLogs.map((record) => normalizeWorkLog(record)) };
+  validateWorkLogGraph(snapshot.workLogs);
+  validateAttachmentReferences(snapshot.workLogs, snapshot.attachments);
   const zip = new JSZip();
   const taskIds = new Set(snapshot.state.tasks.map((task) => task.id));
   const workLogs: WorkLogIndexEntry[] = [];
   const attachments: AttachmentIndexEntry[] = [];
 
   for (const record of snapshot.workLogs.filter((item) => taskIds.has(item.taskId))) {
-    const path = `worklogs/${safePath(record.taskId)}/${record.workDate}.md`;
+    // A date is not an identity: independent chains and branches may share a day.
+    const path = `worklogs/${encodeURIComponent(record.taskId)}/${encodeURIComponent(record.id)}.md`;
     zip.file(path, record.contentMarkdown);
     const { contentMarkdown: _contentMarkdown, ...entry } = record;
     workLogs.push({ ...entry, path });
@@ -53,21 +64,26 @@ export async function createBackupArchive(state: AppState, backend: WorkspaceBac
 
   for (const meta of snapshot.attachments.filter((item) => taskIds.has(item.taskId))) {
     const blob = snapshot.attachmentBlobs.get(meta.id);
-    if (!blob) continue;
-    const path = `attachments/${safePath(meta.taskId)}/${safePath(meta.id)}-${safePath(meta.name)}`;
-    zip.file(path, blob);
+    if (!blob) throw new Error(`附件“${meta.name}”缺少内容，无法生成完整备份。`);
+    const path = `attachments/${encodeURIComponent(meta.taskId)}/${encodeURIComponent(meta.id)}-${safePath(meta.name)}`;
+    zip.file(path, new Uint8Array(await blob.arrayBuffer()));
     attachments.push({ ...meta, contentHash: await hashBlob(blob), path });
   }
 
   const exportedAt = new Date().toISOString();
   const metadata = await createSnapshotMetadata({ ...snapshot, attachments: attachments.map(({ path: _path, ...meta }) => meta) }, exportedAt);
-  const manifest: BackupManifestV6 = {
+  const manifest: BackupManifestV7 = {
     format: "task-workbench-backup",
     ...metadata,
+    schemaVersion: 7,
     appState: snapshot.state,
     workLogs,
     attachments,
   };
+  // TEST-V10-022：带上附件目录清单，空目录才能在「导出 → 导入」后保留。
+  if (snapshot.attachmentFolders && Object.keys(snapshot.attachmentFolders).length) {
+    manifest.attachmentFolders = snapshot.attachmentFolders;
+  }
   zip.file(MANIFEST_FILE, JSON.stringify(manifest, null, 2));
   return zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
@@ -108,28 +124,53 @@ export async function parseBackupPackage(file: File): Promise<BackupImportResult
       attachmentBlobs.set(meta.id, blob);
     }
 
+    // Verify the bytes against their original metadata before adding migration fields.
+    if (parsed.schemaVersion === 7) {
+      for (const [kind, entities] of [["worklog", workLogs], ["attachment", attachments]] as const) {
+        for (const entity of entities) {
+          const expected = parsed.entityRevisions[`${kind}:${entity.id}`]?.contentHash;
+          if (!expected || expected !== await hashText(stableStringify(entity))) return invalidResult(kind === "worklog" ? `工作记录校验失败：${entity.id}` : `附件元数据校验失败：${entity.id}`);
+        }
+      }
+      if (parsed.contentSummary.workLogs !== workLogs.length || parsed.contentSummary.attachments !== attachments.length || parsed.contentSummary.tasks !== parsed.appState.tasks.length || parsed.contentSummary.folders !== parsed.appState.folders.length || parsed.contentSummary.attachmentBytes !== attachments.reduce((sum, meta) => sum + meta.size, 0)) return invalidResult("备份内容数量与清单不一致，未导入。");
+    }
+    const migratedWorkLogs = workLogs.map((record) => normalizeWorkLog(record));
+    validateWorkLogGraph(migratedWorkLogs);
+    if (parsed.schemaVersion === 7) validateAttachmentReferences(migratedWorkLogs, attachments);
     const state = hydrateState(parsed.appState);
-    const workspace: WorkspaceSnapshot = { state, workLogs, attachments, attachmentBlobs };
-    if (parsed.schemaVersion === 6) workspace.metadata = manifestMetadata(parsed);
+    const taskIds = new Set(state.tasks.map((task) => task.id));
+    if (migratedWorkLogs.some((record) => !taskIds.has(record.taskId)) || attachments.some((meta) => !taskIds.has(meta.taskId))) return invalidResult("备份包含不属于任何任务的记录或附件，未导入。");
+    const workspace: WorkspaceSnapshot = { state, workLogs: migratedWorkLogs, attachments, attachmentBlobs };
+    if (parsed.schemaVersion >= 6) workspace.metadata = manifestMetadata(parsed as BackupManifestV6 | BackupManifestV7);
+    if (parsed.schemaVersion >= 6 && "attachmentFolders" in parsed && parsed.attachmentFolders) workspace.attachmentFolders = parsed.attachmentFolders;
     return {
       state,
       workspace,
       recovered: true,
-      message: parsed.schemaVersion === 6 ? "备份已解析，可以预览合并。" : "旧版备份已解析，将采用保守合并规则。",
+      message: parsed.schemaVersion === 7 ? "备份已解析，可以预览合并。" : "旧版备份已升级记录结构，可以预览合并；缺少修订信息时采用保守合并规则。",
       sourceVersion: parsed.schemaVersion,
     };
-  } catch {
-    return invalidResult("备份包无法解析，未导入。");
+  } catch (error) {
+    return invalidResult(error instanceof Error ? `备份包无法解析，未导入：${error.message}` : "备份包无法解析，未导入。");
   }
 }
 
 function isBackupManifest(value: unknown): value is BackupManifest {
-  if (!isRecord(value) || value.format !== "task-workbench-backup" || ![5, 6].includes(Number(value.schemaVersion))) return false;
+  if (!isRecord(value) || value.format !== "task-workbench-backup" || ![5, 6, 7].includes(Number(value.schemaVersion))) return false;
   if (!isRecord(value.appState) || !Array.isArray(value.workLogs) || !Array.isArray(value.attachments)) return false;
-  if (value.schemaVersion === 6 && !isV6Metadata(value)) return false;
+  if (Number(value.schemaVersion) >= 6 && !isV6Metadata(value)) return false;
   const validLogs = value.workLogs.every((item) => isRecord(item) && typeof item.id === "string" && typeof item.taskId === "string" && /^\d{4}-\d{2}-\d{2}$/.test(String(item.workDate)) && typeof item.path === "string");
   const validAttachments = value.attachments.every((item) => isRecord(item) && typeof item.id === "string" && typeof item.taskId === "string" && typeof item.name === "string" && typeof item.path === "string" && typeof item.size === "number");
-  return validLogs && validAttachments;
+  // TEST-V10-022：附件目录清单可选；出现时必须是「任务 → 字符串数组」，损坏的清单直接判为无效备份。
+  const folders = value.attachmentFolders;
+  const validFolders = folders === undefined || (isRecord(folders) && Object.values(folders).every((paths) => Array.isArray(paths) && paths.every((path) => typeof path === "string")));
+  const unique = (items: unknown[]) => new Set(items.map((item) => (item as Record<string, unknown>).id)).size === items.length;
+  const validVersionFields = value.schemaVersion !== 7 || value.workLogs.every((item) => isRecord(item)
+    && typeof item.chainId === "string" && (item.parentId === null || typeof item.parentId === "string")
+    && typeof item.fixed === "boolean" && (item.autoFixedAt === null || (typeof item.autoFixedAt === "number" && Number.isFinite(item.autoFixedAt)))
+    && (item.deletedAt === null || (typeof item.deletedAt === "number" && Number.isFinite(item.deletedAt)))
+    && isRecord(item.attachmentRefs) && Object.values(item.attachmentRefs).every((id) => typeof id === "string"));
+  return validLogs && validAttachments && validFolders && validVersionFields && unique(value.workLogs) && unique(value.attachments);
 }
 
 function isV6Metadata(value: Record<string, unknown>): boolean {
@@ -144,7 +185,7 @@ function isV6Metadata(value: Record<string, unknown>): boolean {
 
 function invalidResult(message: string): BackupImportResult {
   const state = hydrateState(null);
-  return { state, workspace: emptyWorkspace(state), recovered: false, message, sourceVersion: 6 };
+  return { state, workspace: emptyWorkspace(state), recovered: false, message, sourceVersion: 7 };
 }
 
 function emptyWorkspace(state: AppState): WorkspaceSnapshot {
@@ -184,7 +225,7 @@ async function createSnapshotMetadata(snapshot: WorkspaceSnapshot, exportedAt: s
         };
   }
   return {
-    schemaVersion: 6,
+    schemaVersion: 7,
     workspaceId: previous?.workspaceId ?? randomId(),
     snapshotId,
     parentSnapshotId: previous?.snapshotId ?? null,
@@ -201,9 +242,9 @@ async function createSnapshotMetadata(snapshot: WorkspaceSnapshot, exportedAt: s
   };
 }
 
-function manifestMetadata(manifest: BackupManifestV6): WorkspaceSnapshotMetadata {
+function manifestMetadata(manifest: BackupManifestV6 | BackupManifestV7): WorkspaceSnapshotMetadata {
   return {
-    schemaVersion: 6,
+    schemaVersion: manifest.schemaVersion,
     workspaceId: manifest.workspaceId,
     snapshotId: manifest.snapshotId,
     parentSnapshotId: manifest.parentSnapshotId,
@@ -212,6 +253,16 @@ function manifestMetadata(manifest: BackupManifestV6): WorkspaceSnapshotMetadata
     entityRevisions: manifest.entityRevisions,
     tombstones: manifest.tombstones,
   };
+}
+
+function validateAttachmentReferences(records: WorkLog[], attachments: AttachmentMeta[]): void {
+  const byId = new Map(attachments.map((meta) => [meta.id, meta]));
+  for (const record of records) {
+    for (const attachmentId of Object.values(record.attachmentRefs ?? {})) {
+      const attachment = byId.get(attachmentId);
+      if (!attachment || attachment.taskId !== record.taskId || attachment.historical !== true) throw new Error(`记录 ${record.workDate} 的历史附件引用无效。`);
+    }
+  }
 }
 
 function stableStringify(value: unknown): string {

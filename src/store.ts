@@ -1,4 +1,5 @@
 import {
+  sortCurrentOrder,
   canAddFolder,
   canMoveFolder,
   createDefaultState,
@@ -6,14 +7,18 @@ import {
   createId,
   createTask,
   getFolderDescendantIds,
+  getSelectedFolderIds,
   isOverdue,
   normalizeDate,
+  normalizeFolderScope,
   normalizeText,
   taskMatchesDraft,
   toISODate,
+  toggleBoardGroup,
   updateTask,
 } from "./domain.js";
 import type { AppState, Folder, Priority, RescheduleRecord, StateAction, StatusEvent, StatusEventSource, Task, TaskStatus } from "./types.js";
+import { SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, WORKSPACE_WIDTH_MAX, WORKSPACE_WIDTH_MIN, clampZoomDocWidth } from "./workspace-size.js";
 
 type Listener = (state: AppState, previous: AppState | null) => void;
 
@@ -94,7 +99,7 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       if (!target || !normalizeText(action.draft.title) || taskMatchesDraft(target, action.draft)) return state;
       if (action.draft.folderId && !state.folders.some((folder) => folder.id === action.draft.folderId)) return state;
       const now = action.now ?? Date.now();
-      const moved = target.folderId !== action.draft.folderId || target.priority !== action.draft.priority;
+      const moved = target.folderId !== action.draft.folderId;
       const order = moved ? nextTaskOrder(state.tasks, action.draft.folderId) : target.order;
       let updated = updateTask(target, action.draft, now, order);
       if (target.dueDate && updated.dueDate > target.dueDate) {
@@ -125,31 +130,15 @@ export function reduceState(state: AppState, action: StateAction): AppState {
 
     case "move-task": {
       const target = state.tasks.find((task) => task.id === action.id);
-      if (!target || target.status !== "active" || isOverdue(target, toISODate(action.now))) return state;
+      if (!target || target.status !== "active") return state;
       if (action.folderId && !state.folders.some((folder) => folder.id === action.folderId)) return state;
       return moveTask(state, target, action.folderId, action.priority, action.targetIndex, action.now ?? Date.now());
     }
 
     case "set-task-priority": {
       const target = state.tasks.find((task) => task.id === action.id);
-      if (!target || target.status !== "active" || target.priority === action.priority || isOverdue(target, toISODate(action.now))) return state;
-      const count = state.tasks.filter((task) => task.id !== target.id && task.status === "active" && task.folderId === target.folderId && task.priority === action.priority && !isOverdue(task, toISODate(action.now))).length;
-      return moveTask(state, target, target.folderId, action.priority, count, action.now ?? Date.now());
-    }
-
-    case "move-priority-divider": {
-      const today = toISODate(action.now);
-      const candidates = state.tasks
-        .filter((task) => task.status === "active" && task.folderId === action.folderId && !isOverdue(task, today))
-        .sort(stableTaskOrder);
-      const highCount = Math.max(0, Math.min(candidates.length, Math.round(action.highCount)));
-      const nextPriorities = new Map(candidates.map((task, index) => [task.id, index < highCount ? "high" as const : "low" as const]));
-      if (candidates.every((task) => task.priority === nextPriorities.get(task.id))) return state;
-      const now = action.now ?? Date.now();
-      return normalizeActiveOrders({
-        ...state,
-        tasks: state.tasks.map((task) => nextPriorities.has(task.id) ? { ...task, priority: nextPriorities.get(task.id) ?? task.priority, updatedAt: now } : task),
-      });
+      if (!target || target.status !== "active" || target.priority === action.priority) return state;
+      return updateOneTask(state, target.id, { ...target, priority: action.priority, updatedAt: action.now ?? Date.now() });
     }
 
     case "start-task-resolution": {
@@ -244,16 +233,6 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       return updateOneTask(state, target.id, { ...target, dueDate, rescheduleHistory: [...target.rescheduleHistory, record], updatedAt: now });
     }
 
-    case "apply-suggested-order": {
-      const today = toISODate(action.now);
-      const candidates = state.tasks.filter((task) => task.status === "active" && task.folderId === action.folderId && !isOverdue(task, today));
-      const sorted = [...candidates].sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || compareDueDates(a, b) || stableTaskOrder(a, b));
-      if (sorted.every((task, index) => task.id === [...candidates].sort(stableTaskOrder)[index]?.id)) return state;
-      const orders = new Map(sorted.map((task, index) => [task.id, index]));
-      const now = action.now ?? Date.now();
-      return { ...state, tasks: state.tasks.map((task) => orders.has(task.id) ? { ...task, order: orders.get(task.id) ?? task.order, updatedAt: now } : task) };
-    }
-
     case "delete-task":
       return state.tasks.some((task) => task.id === action.id) ? { ...state, tasks: state.tasks.filter((task) => task.id !== action.id) } : state;
 
@@ -261,14 +240,19 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       return state.preferences.activeStatusFilter === action.filter ? state : { ...state, preferences: { ...state.preferences, activeStatusFilter: action.filter } };
 
     case "set-theme":
-      return state.preferences.theme === action.theme ? state : { ...state, preferences: { ...state.preferences, theme: action.theme } };
+      return state.preferences.theme === action.theme ? state : { ...state, preferences: { ...state.preferences, theme: action.theme } }
+    case "set-interface-style":
+      return state.preferences.interfaceStyle === action.interfaceStyle
+        ? state
+        : { ...state, preferences: { ...state.preferences, interfaceStyle: action.interfaceStyle } };
 
-    case "set-view-mode":
-      return state.preferences.viewMode === action.viewMode ? state : { ...state, preferences: { ...state.preferences, viewMode: action.viewMode } };
+    case "sort-current-order":
+      return sortCurrentOrder(state, action.criterion, action.taskIds, action.now);
 
     case "set-folder-scope": {
-      const validScope = action.folderScope === "all" || action.folderScope === "root" || state.folders.some((folder) => folder.id === action.folderScope);
-      return !validScope || state.preferences.folderScope === action.folderScope ? state : { ...state, preferences: { ...state.preferences, folderScope: action.folderScope } };
+      if (!Array.isArray(action.folderScope) && action.folderScope !== "all" && action.folderScope !== "root" && !state.folders.some((folder) => folder.id === action.folderScope)) return state;
+      const folderScope = normalizeFolderScope(state.folders, action.folderScope);
+      return JSON.stringify(state.preferences.folderScope) === JSON.stringify(folderScope) ? state : { ...state, preferences: { ...state.preferences, folderScope } };
     }
 
     case "set-default-task-values":
@@ -281,13 +265,59 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       return state.preferences.recentWorklogDays === days ? state : { ...state, preferences: { ...state.preferences, recentWorklogDays: days } };
     }
 
+    case "set-show-task-notes":
+      return state.preferences.showTaskNotesInList === action.show ? state : { ...state, preferences: { ...state.preferences, showTaskNotesInList: action.show } };
+
+    case "set-markdown-split-ratio": {
+      // TEST-V10-015：源码 / 预览分栏比例，限制在 20%–80% 之间并保留三位小数。
+      const ratio = Math.max(0.2, Math.min(0.8, Math.round(action.ratio * 1000) / 1000));
+      return state.preferences.markdownSplitRatio === ratio
+        ? state
+        : { ...state, preferences: { ...state.preferences, markdownSplitRatio: ratio } };
+    }
+
+    case "set-zoom-doc-width": {
+      // TEST-V10-017：放大视图文档列宽度。
+      const width = clampZoomDocWidth(action.width);
+      return state.preferences.zoomDocWidth === width
+        ? state
+        : { ...state, preferences: { ...state.preferences, zoomDocWidth: width } };
+    }
+
+    case "set-task-notes": {
+      const target = state.tasks.find((task) => task.id === action.id);
+      if (!target || target.notes === action.notes) return state;
+      return { ...state, tasks: state.tasks.map((task) => task.id === action.id ? { ...task, notes: action.notes, updatedAt: action.now ?? Date.now() } : task) };
+    }
+
+    case "move-handled-task": {
+      const target = state.tasks.find((task) => task.id === action.id);
+      if (!target || target.status === "active" || target.folderId === action.folderId) return state;
+      if (action.folderId && !state.folders.some((folder) => folder.id === action.folderId)) return state;
+      return { ...state, tasks: state.tasks.map((task) => task.id === action.id ? { ...task, folderId: action.folderId, updatedAt: action.now ?? Date.now() } : task) };
+    }
+
+    case "move-overdue-task": {
+      const target = state.tasks.find((task) => task.id === action.id);
+      if (!target || target.status !== "active" || !isOverdue(target, toISODate(action.now)) || target.folderId === action.folderId) return state;
+      if (action.folderId && !state.folders.some((folder) => folder.id === action.folderId)) return state;
+      return moveTask(state, target, action.folderId, target.priority, state.tasks.filter((task) => task.status === "active" && task.folderId === action.folderId).length, action.now ?? Date.now());
+    }
+
     case "set-workspace-width": {
-      const width = Math.max(560, Math.min(680, Math.round(action.width)));
+      // TEST-V10-013：store 只做绝对区间兜底，具体视口上限由 renderer / 拖拽处理器计算。
+      const width = Math.max(WORKSPACE_WIDTH_MIN, Math.min(WORKSPACE_WIDTH_MAX, Math.round(action.width)));
       return state.preferences.workspaceWidth === width ? state : { ...state, preferences: { ...state.preferences, workspaceWidth: width } };
     }
 
-    case "toggle-handled-section":
-      return { ...state, preferences: { ...state.preferences, expandedHandledContainers: toggleId(state.preferences.expandedHandledContainers, action.containerId) } };
+    case "set-sidebar-width": {
+      // TEST-V10-027：store 只做绝对区间兜底，视口上限由 renderer / 拖拽处理器计算。
+      const width = Math.max(SIDEBAR_WIDTH_MIN, Math.min(SIDEBAR_WIDTH_MAX, Math.round(action.width)));
+      return state.preferences.sidebarWidth === width ? state : { ...state, preferences: { ...state.preferences, sidebarWidth: width } };
+    }
+
+    case "toggle-board-group":
+      return { ...state, preferences: { ...state.preferences, expandedHandledContainers: toggleBoardGroup(state.preferences.expandedHandledContainers, action.containerId, action.group) } };
 
     case "toggle-navigation-folder":
       return state.folders.some((folder) => folder.id === action.id)
@@ -297,7 +327,12 @@ export function reduceState(state: AppState, action: StateAction): AppState {
     case "add-folder": {
       const name = normalizeText(action.draft.name);
       if (!name || !canAddFolder(state.folders, action.draft.parentId)) return state;
-      return { ...state, folders: [...state.folders, createFolder({ ...action.draft, name }, action.now, undefined, nextFolderOrder(state.folders, action.draft.parentId))] };
+      const folder = createFolder({ ...action.draft, name }, action.now, undefined, nextFolderOrder(state.folders, action.draft.parentId));
+      const folders = [...state.folders, folder];
+      const selected = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+      if (selected.has(folder.parentId ?? "root")) selected.add(folder.id);
+      const folderScope = state.preferences.folderScope === "all" ? "all" : normalizeFolderScope(folders, [...selected]);
+      return { ...state, folders, preferences: { ...state.preferences, folderScope } };
     }
 
     case "update-folder": {
@@ -306,7 +341,11 @@ export function reduceState(state: AppState, action: StateAction): AppState {
       if (!folder || !name || !canMoveFolder(state.folders, folder.id, action.draft.parentId)) return state;
       if (folder.name === name && folder.parentId === action.draft.parentId) return state;
       const order = folder.parentId === action.draft.parentId ? folder.order : nextFolderOrder(state.folders, action.draft.parentId);
-      return { ...state, folders: state.folders.map((item) => item.id === folder.id ? { ...item, name, parentId: action.draft.parentId, order, updatedAt: action.now ?? Date.now() } : item) };
+      return {
+        ...state,
+        folders: state.folders.map((item) => item.id === folder.id ? { ...item, name, parentId: action.draft.parentId, order, updatedAt: action.now ?? Date.now() } : item),
+        preferences: { ...state.preferences, folderScope: normalizeFolderScope(state.folders, state.preferences.folderScope) },
+      };
     }
 
     case "move-folder":
@@ -331,9 +370,8 @@ export function reduceState(state: AppState, action: StateAction): AppState {
 }
 
 function moveTask(state: AppState, target: Task, folderId: string | null, priority: Priority, targetIndex: number, now: number): AppState {
-  const today = toISODate(now);
   const targetGroup = state.tasks
-    .filter((task) => task.id !== target.id && task.status === "active" && task.folderId === folderId && task.priority === priority && !isOverdue(task, today))
+    .filter((task) => task.id !== target.id && task.status === "active" && task.folderId === folderId && !task.pendingResolution)
     .sort(stableTaskOrder);
   const index = Math.max(0, Math.min(targetGroup.length, Math.round(targetIndex)));
   targetGroup.splice(index, 0, { ...target, folderId, priority, updatedAt: now });
@@ -343,6 +381,7 @@ function moveTask(state: AppState, target: Task, folderId: string | null, priori
     if (groupOrders.has(task.id)) return { ...task, order: groupOrders.get(task.id) ?? task.order };
     return task;
   });
+  if (tasks.every((task, index) => task.folderId === state.tasks[index]!.folderId && task.priority === state.tasks[index]!.priority && task.order === state.tasks[index]!.order)) return state;
   return normalizeActiveOrders({ ...state, tasks });
 }
 
@@ -356,7 +395,7 @@ function normalizeActiveOrders(state: AppState): AppState {
   }
   const orders = new Map<string, number>();
   for (const group of groups.values()) {
-    group.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || stableTaskOrder(a, b)).forEach((task, index) => orders.set(task.id, index));
+    group.sort(stableTaskOrder).forEach((task, index) => orders.set(task.id, index));
   }
   let changed = false;
   const tasks = state.tasks.map((task) => {
@@ -395,7 +434,7 @@ function moveFolder(state: AppState, id: string, parentId: string | null, target
     const previous = state.folders[itemIndex];
     return previous && item.parentId === previous.parentId && item.order === previous.order;
   });
-  return unchanged ? state : { ...state, folders };
+  return unchanged ? state : { ...state, folders, preferences: { ...state.preferences, folderScope: normalizeFolderScope(state.folders, state.preferences.folderScope) } };
 }
 
 function deleteFolder(state: AppState, id: string, strategy: "move-contents" | "delete-branch"): AppState {
@@ -409,27 +448,31 @@ function deleteFolder(state: AppState, id: string, strategy: "move-contents" | "
   };
   if (strategy === "move-contents") {
     const destination = folder.parentId;
+    const folders = state.folders.filter((item) => item.id !== id).map((item) => item.parentId === id ? { ...item, parentId: destination } : item);
+    const selected = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+    if (selected.delete(id)) selected.add(destination ?? "root");
     return normalizeActiveOrders({
       ...state,
-      folders: state.folders.filter((item) => item.id !== id).map((item) => item.parentId === id ? { ...item, parentId: destination } : item),
+      folders,
       tasks: state.tasks.map((task) => repairPendingOrigin(task.folderId === id ? { ...task, folderId: destination } : task, destination)),
       preferences: {
         ...state.preferences,
-        folderScope: state.preferences.folderScope === id ? destination ?? "root" : state.preferences.folderScope,
-        expandedHandledContainers: state.preferences.expandedHandledContainers.filter((item) => item !== id),
+        folderScope: state.preferences.folderScope === "all" ? "all" : normalizeFolderScope(folders, [...selected]),
+        expandedHandledContainers: state.preferences.expandedHandledContainers.filter((item) => item !== id && !item.startsWith(`${id}:`)),
         navigationCollapsedFolders: state.preferences.navigationCollapsedFolders.filter((item) => item !== id),
       },
     });
   }
-  const scopeDeleted = deletedIds.has(state.preferences.folderScope);
+  const folders = state.folders.filter((item) => !deletedIds.has(item.id));
+  const selected = [...getSelectedFolderIds(state.folders, state.preferences.folderScope)].filter((selectedId) => !deletedIds.has(selectedId));
   return {
     ...state,
-    folders: state.folders.filter((item) => !deletedIds.has(item.id)),
+    folders,
     tasks: state.tasks.filter((task) => !task.folderId || !deletedIds.has(task.folderId)),
     preferences: {
       ...state.preferences,
-      folderScope: scopeDeleted ? folder.parentId ?? "root" : state.preferences.folderScope,
-      expandedHandledContainers: state.preferences.expandedHandledContainers.filter((item) => !deletedIds.has(item)),
+      folderScope: state.preferences.folderScope === "all" ? "all" : normalizeFolderScope(folders, selected),
+      expandedHandledContainers: state.preferences.expandedHandledContainers.filter((item) => ![...deletedIds].some((deletedId) => item === deletedId || item.startsWith(`${deletedId}:`))),
       navigationCollapsedFolders: state.preferences.navigationCollapsedFolders.filter((item) => !deletedIds.has(item)),
     },
   };
@@ -453,23 +496,12 @@ function nextFolderOrder(folders: Folder[], parentId: string | null): number {
   return orders.length ? Math.max(...orders) + 1 : 0;
 }
 
-function compareDueDates(a: Task, b: Task): number {
-  if (!a.dueDate && !b.dueDate) return 0;
-  if (!a.dueDate) return 1;
-  if (!b.dueDate) return -1;
-  return a.dueDate.localeCompare(b.dueDate);
-}
-
 function stableTaskOrder(a: Task, b: Task): number {
   return a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
 }
 
 function stableFolderOrder(a: Folder, b: Folder): number {
   return a.order - b.order || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
-}
-
-function priorityRank(priority: Priority): number {
-  return priority === "high" ? 0 : 1;
 }
 
 function toggleId(ids: string[], id: string): string[] {
@@ -480,12 +512,12 @@ function isHistoryAction(action: StateAction): boolean {
   return ![
     "set-status-filter",
     "set-theme",
-    "set-view-mode",
+    "set-interface-style",
     "set-folder-scope",
     "set-default-task-values",
     "set-workspace-width",
     "set-task-description",
-    "toggle-handled-section",
+    "toggle-board-group",
     "toggle-navigation-folder",
     "toggle-folder",
     "finalize-task-resolution",

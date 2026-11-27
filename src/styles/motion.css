@@ -1,5 +1,5 @@
 .task-item { transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, opacity 140ms ease; }
-.detail-panel, .sidebar { transition-property: transform; transition-duration: 180ms; transition-timing-function: ease; }
+.detail-panel, .sidebar, .folder-panel { transition-property: transform; transition-duration: 180ms; transition-timing-function: ease; }
 .task-item.locating { animation: locate-flash 650ms ease 2; }
 
 @keyframes locate-flash {

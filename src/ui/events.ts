@@ -4,27 +4,39 @@ import {
   getFolderAncestorIds,
   getFolderDescendantIds,
   getFolderDepth,
+  getSelectedFolderIds,
+  isBoardGroupExpanded,
   isOverdue,
   normalizeMultilineKeep,
   normalizeText,
   selectVisibleTasks,
   toISODate,
+  toggleFolderScope,
 } from "../domain.js";
 import { createBackupArchive, parseBackupPackage } from "../backup.js";
 import { analyzeMerge, applyMergePlan, type MergeDecision, type MergePlan, type MergePlanItem } from "../merge.js";
 import type { AppStore } from "../store.js";
-import type { DefaultTaskDueDate, FolderScope, Priority, Task, TaskDraft, TaskFilter, ThemeMode, ViewMode, WorkspaceTab } from "../types.js";
+import type { DefaultTaskDueDate, InterfaceStyle, Priority, Task, TaskDraft, TaskFilter, ThemeMode, WorkspaceTab } from "../types.js";
 import type { WorkspaceBackend } from "../workspace-backend.js";
 import type { ImportRecoveryPoint, WorkspaceSnapshot } from "../workspace-backend.js";
 import type { Dialogs } from "./dialogs.js";
-import { consumeSuppressedTaskClick } from "./drag-drop.js";
+import { consumeSuppressedFolderClick, consumeSuppressedTaskClick } from "./drag-drop.js";
+import { icon } from "./icons.js";
+import { isLightboxOpen } from "./lightbox.js";
 import { fillFolderSelect, type InlineCreateState, type ViewState } from "./renderer.js";
 import type { Elements } from "./selectors.js";
+import { renderShortcutHelp, withShortcut } from "./shortcuts.js";
 import type { WorkspaceController } from "./workspace.js";
+import { FOLDER_OVERLAY_MAX_VIEWPORT, SIDEBAR_WIDTH_DEFAULT, WORKSPACE_WIDTH_DEFAULT, clampSidebarWidth, clampWorkspaceWidth, folderPanelReservation } from "../workspace-size.js";
+import { loadWorkspaceView, saveWorkspaceView, type WorkspaceViewState } from "../workspace-view-storage.js";
 
 export interface EventBindings {
   getViewState(): ViewState;
   flushWorkspace(): Promise<boolean>;
+  restoreWorkspaceView(): Promise<void>;
+  scheduleWorkspaceViewSave(): void;
+  persistWorkspaceView(): void;
+  openTask(taskId: string, tab?: WorkspaceTab, workDate?: string, recordId?: string): Promise<void>;
   reconcileSelection(): void;
   reconcileResolutionTimers(): void;
 }
@@ -38,11 +50,21 @@ export function bindEvents(
   persistState: () => Promise<boolean>,
   requestRender: () => void,
   onActivityChanged?: () => void,
+  workspaceId?: string,
 ): EventBindings {
   let selectedTaskId: string | null = null;
+  let taskSelectionRequest = 0;
   let detailPanelOpen = false;
   let detailDirty = false;
+  let overviewEditVersion = 0;
+  let overviewComposing = false;
+  let overviewSaveState: "saved" | "dirty" | "saving" | "error" = "saved";
+  let overviewSaveLoop: Promise<boolean> | null = null;
+  let quickFilter: "all" | "today" | "unscheduled" = "all";
+  let tagFilter = "";
   let workspaceTab: WorkspaceTab = "overview";
+  let openTaskIds: string[] = [];
+  const taskPages = new Map<string, WorkspaceTab>();
   let inlineCreate: InlineCreateState | null = null;
   let flashTaskId: string | null = null;
   let moveTaskId: string | null = null;
@@ -55,6 +77,99 @@ export function bindEvents(
   let importGuardActive = false;
   let historyOperationActive = false;
   const resolutionTimers = new Map<string, number>();
+  let workspaceViewReady = false;
+  let workspaceViewTimer = 0;
+  let lastSavedWorkspaceView = "";
+
+  function persistWorkspaceView(): void {
+    window.clearTimeout(workspaceViewTimer);
+    const currentWorkspaceId = backend.workspaceId ?? workspaceId;
+    if (!workspaceViewReady || !currentWorkspaceId || !backend.available || importGuardActive) return;
+    const pages = new Map(taskPages);
+    if (selectedTaskId) pages.set(selectedTaskId, workspaceTab);
+    const state: WorkspaceViewState = {
+      version: 1,
+      openTaskIds: [...openTaskIds],
+      selectedTaskId: detailPanelOpen ? selectedTaskId : null,
+      workspaceTab,
+      taskPages: [...pages],
+      taskViews: workspace.exportTaskViews(),
+      query: els.searchInput.value,
+      quickFilter,
+      tagFilter,
+      board: { top: els.taskList.scrollTop, left: els.taskList.scrollLeft },
+      taskTabScroll: { top: els.openTaskTabs.scrollTop, left: els.openTaskTabs.scrollLeft },
+    };
+    const serialized = JSON.stringify([currentWorkspaceId, state]);
+    if (serialized !== lastSavedWorkspaceView && saveWorkspaceView(currentWorkspaceId, state)) lastSavedWorkspaceView = serialized;
+  }
+
+  function scheduleWorkspaceViewSave(): void {
+    if (!workspaceViewReady) return;
+    window.clearTimeout(workspaceViewTimer);
+    workspaceViewTimer = window.setTimeout(persistWorkspaceView, 150);
+  }
+
+  async function restoreWorkspaceView(): Promise<void> {
+    if (workspaceViewReady) return;
+    const currentWorkspaceId = backend.workspaceId ?? workspaceId;
+    const saved = currentWorkspaceId && backend.available ? loadWorkspaceView(currentWorkspaceId) : null;
+    const previousTransition = els.appShell.style.transition;
+    try {
+      if (!saved) return;
+      // Restore into the final panel width. An opening grid transition changes
+      // text wrapping after the editor has already restored its scroll offsets.
+      els.appShell.style.transition = "none";
+      const taskIds = new Set(store.getState().tasks.map((task) => task.id));
+      openTaskIds = saved.openTaskIds.filter((id) => taskIds.has(id));
+      for (const [id, tab] of saved.taskPages) if (openTaskIds.includes(id)) taskPages.set(id, tab);
+      workspace.restoreTaskViews(saved.taskViews);
+      els.searchInput.value = saved.query;
+      quickFilter = saved.quickFilter;
+      tagFilter = saved.tagFilter;
+      const selected = saved.selectedTaskId === null ? null
+        : openTaskIds.includes(saved.selectedTaskId) ? saved.selectedTaskId : openTaskIds[0] ?? null;
+      const tab = selected ? taskPages.get(selected) ?? saved.workspaceTab : saved.workspaceTab;
+      const request = ++taskSelectionRequest;
+      await activateSelection(selected, tab);
+      if (request !== taskSelectionRequest) return;
+      // Render the saved filters and allow the tab strip's own layout to finish.
+      await new Promise<void>((resolve) => {
+        let complete = false;
+        const finish = (): void => {
+          if (complete) return;
+          complete = true;
+          window.clearTimeout(timer);
+          if (request === taskSelectionRequest) {
+            els.taskList.scrollTop = saved.board.top;
+            els.taskList.scrollLeft = saved.board.left;
+            els.openTaskTabs.scrollTop = saved.taskTabScroll.top;
+            els.openTaskTabs.scrollLeft = saved.taskTabScroll.left;
+          }
+          resolve();
+        };
+        // Background tabs can suspend animation frames; they must still open.
+        const timer = window.setTimeout(finish, 150);
+        requestAnimationFrame(() => requestAnimationFrame(finish));
+      });
+    } catch {
+      // A stale reading position must never stop the workspace itself opening.
+      requestRender();
+      dialogs.toast("上次的阅读位置暂时无法恢复，可以重新选择任务或记录。");
+    } finally {
+      // Commit the restored layout before enabling later opening animations.
+      if (saved) void els.appShell.offsetWidth;
+      els.appShell.style.transition = previousTransition;
+      workspaceViewReady = true;
+      persistWorkspaceView();
+    }
+  }
+
+  // Capture view changes separately from content saves. Closing a browser must
+  // finish the small synchronous position write without waiting for disk I/O.
+  document.addEventListener("scroll", scheduleWorkspaceViewSave, { capture: true, passive: true });
+  for (const name of ["click", "input", "change", "keydown"] as const) document.addEventListener(name, scheduleWorkspaceViewSave, true);
+  window.addEventListener("pagehide", persistWorkspaceView);
 
   function requireWritable(): boolean {
     if (backend.available) return true;
@@ -62,42 +177,74 @@ export function bindEvents(
     return false;
   }
 
-  function currentFolderForNewTask(): string {
-    const scope = store.getState().preferences.folderScope;
-    return scope !== "all" && scope !== "root" ? scope : "";
-  }
-
   function readDetailDraft(task: Task): TaskDraft {
     return {
-      title: normalizeText(els.detailTitle.value), notes: normalizeMultilineKeep(els.detailNotes.value), priority: coercePriority(els.detailPriority.value),
+      title: normalizeText(els.detailTitle.value), notes: normalizeMultilineKeep(els.detailNotes.value), priority: els.detailPrioritySwitch.dataset.priority === "high" ? "high" : "low",
       dueDate: els.detailDueDate.value, tag: normalizeText(els.detailTag.value), status: task.status, folderId: els.detailFolder.value || null,
     };
   }
 
-  async function saveOverview(): Promise<boolean> {
+  function setOverviewSaveState(state: typeof overviewSaveState): void {
+    overviewSaveState = state;
+    els.overviewSaveStatus.className = `save-status ${state}`;
+    els.overviewSaveStatus.textContent = ({ saved: "已保存到本地", dirty: "未保存", saving: "保存中…", error: "保存失败，请重试" })[state];
+  }
+
+  function markOverviewDirty(): void {
+    detailDirty = true;
+    overviewEditVersion += 1;
+    setOverviewSaveState("dirty");
     window.clearTimeout(overviewTimer);
-    if (!detailDirty) return true;
-    const task = store.getState().tasks.find((item) => item.id === selectedTaskId);
-    if (!task) return true;
-    const draft = readDetailDraft(task);
-    if (!draft.title) { els.detailTitle.focus(); return false; }
-    els.overviewSaveStatus.className = "save-status saving";
-    els.overviewSaveStatus.textContent = "保存中…";
-    store.dispatch({ type: "update-task", id: task.id, draft, rescheduleReason: els.detailRescheduleReason.value });
-    if (!(await persistState())) {
-      els.overviewSaveStatus.className = "save-status error";
-      els.overviewSaveStatus.textContent = "保存失败";
-      return false;
+    overviewTimer = window.setTimeout(() => { void saveOverview(); }, 700);
+  }
+
+  document.addEventListener("workspace-save-state", () => {
+    if (detailDirty) return;
+    const state = document.documentElement.dataset.workspaceSaveState;
+    if (state === "saved" || state === "saving" || state === "error") setOverviewSaveState(state);
+  });
+
+  function saveOverview(): Promise<boolean> {
+    window.clearTimeout(overviewTimer);
+    if (overviewSaveLoop) return overviewSaveLoop;
+    if (!detailDirty) return Promise.resolve(true);
+    overviewSaveLoop = drainOverviewSaves().finally(() => { overviewSaveLoop = null; });
+    return overviewSaveLoop;
+  }
+
+  async function drainOverviewSaves(): Promise<boolean> {
+    while (detailDirty) {
+      const task = store.getState().tasks.find((item) => item.id === selectedTaskId);
+      if (!task) return false;
+      // IME candidates are not a finished draft. Keep the editor open until composition ends.
+      if (overviewComposing) return false;
+      const draft = readDetailDraft(task);
+      if (!draft.title) { els.detailTitle.focus(); setOverviewSaveState("dirty"); return false; }
+      const version = overviewEditVersion;
+      setOverviewSaveState("saving");
+      store.dispatch({ type: "update-task", id: task.id, draft, rescheduleReason: els.detailRescheduleReason.value });
+      if (!(await persistState())) {
+        setOverviewSaveState("error");
+        return false;
+      }
+      if (selectedTaskId === task.id && overviewEditVersion === version) {
+        detailDirty = false;
+        setOverviewSaveState("saved");
+      }
+      // A newer draft may have arrived during disk I/O. Save it before claiming success.
     }
-    detailDirty = false;
-    els.overviewSaveStatus.className = "save-status saved";
-    els.overviewSaveStatus.textContent = "已保存";
     requestRender();
     return true;
   }
 
   async function flushWorkspace(): Promise<boolean> {
-    return (await saveOverview()) && (await workspace.beforeTaskChange()) && (await persistState());
+    while (true) {
+      if (!(await saveOverview()) || !(await workspace.beforeTaskChange()) || !(await persistState())) return false;
+      // Disk writes can take long enough for another edit to arrive. Drain it
+      // before switching away, even if it arrived during the final index write.
+      if (overviewComposing) return false;
+      if (!detailDirty && !workspace.hasUnsavedChanges()) return true;
+    }
   }
 
   async function runHistoryOperation(operation: "undo" | "redo"): Promise<void> {
@@ -127,10 +274,11 @@ export function bindEvents(
     try {
       await backend.importSnapshot(parsed.workspace);
       await verifyImportedWorkspace(backend, parsed.workspace);
-      store.dispatch({ type: "replace-state", state: parsed.workspace.state });
-      if (!(await persistState())) throw new Error("恢复后的工作区索引保存失败。");
+      clearTaskTabs();
       selectedTaskId = null; detailPanelOpen = false; detailDirty = false; inlineCreate = null;
+      store.dispatch({ type: "replace-state", state: parsed.workspace.state });
       await workspace.activateTask(null, workspaceTab);
+      if (!(await persistState())) throw new Error("恢复后的工作区索引保存失败。");
       const updatedRecovery: ImportRecoveryPoint = {
         ...recovery,
         report: { ...recovery.report, rolledBackAt: new Date().toISOString() },
@@ -147,28 +295,76 @@ export function bindEvents(
     }
   }
 
-  async function selectTask(taskId: string): Promise<void> {
-    if (selectedTaskId === taskId) {
-      detailPanelOpen = true;
-      requestRender();
-      await workspace.activateTask(taskId, workspaceTab);
-      return;
-    }
-    if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再切换。"); return; }
-    selectedTaskId = taskId;
-    detailPanelOpen = true;
-    detailDirty = false;
-    requestRender();
-    await workspace.activateTask(taskId, workspaceTab);
+  function clearTaskTabs(): void {
+    taskSelectionRequest += 1;
+    openTaskIds = [];
+    taskPages.clear();
+    setWorkspaceFullscreen(false);
+    workspace.clearTaskViews();
   }
 
-  async function closeDetail(): Promise<void> {
-    if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再关闭。"); return; }
-    selectedTaskId = null;
-    detailPanelOpen = false;
+  async function activateSelection(taskId: string | null, tab: WorkspaceTab): Promise<void> {
+    workspace.rememberView();
+    selectedTaskId = taskId;
+    workspaceTab = tab;
+    detailPanelOpen = Boolean(taskId);
     detailDirty = false;
+    setOverviewSaveState("saved");
+    if (!taskId) setWorkspaceFullscreen(false);
     requestRender();
-    await workspace.activateTask(null, workspaceTab);
+    await workspace.activateTask(taskId, tab);
+    scheduleWorkspaceViewSave();
+  }
+
+  async function selectTask(taskId: string, tab?: WorkspaceTab, workDate?: string, recordId?: string): Promise<boolean> {
+    const request = ++taskSelectionRequest;
+    const wasOpen = openTaskIds.includes(taskId);
+    if (!store.getState().tasks.some((task) => task.id === taskId)) return false;
+    if (selectedTaskId === taskId && !tab && !workDate) {
+      detailPanelOpen = true;
+      requestRender();
+      return true;
+    }
+    if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再切换。"); return false; }
+    if (request !== taskSelectionRequest || (wasOpen && !openTaskIds.includes(taskId))
+      || !store.getState().tasks.some((task) => task.id === taskId)) return false;
+    if (selectedTaskId) taskPages.set(selectedTaskId, workspaceTab);
+    if (!openTaskIds.includes(taskId)) openTaskIds.push(taskId);
+    await activateSelection(taskId, tab ?? taskPages.get(taskId) ?? workspaceTab);
+    if (request !== taskSelectionRequest || selectedTaskId !== taskId) return false;
+    if (workspaceTab === "worklog" && workDate) await workspace.openWorklogDate(workDate, recordId);
+    return request === taskSelectionRequest && selectedTaskId === taskId;
+  }
+
+  async function closeTaskTab(taskId: string): Promise<void> {
+    const index = openTaskIds.indexOf(taskId);
+    if (index < 0) return;
+    if (selectedTaskId !== taskId) {
+      openTaskIds.splice(index, 1);
+      taskPages.delete(taskId);
+      workspace.forgetTaskView(taskId);
+      requestRender();
+      return;
+    }
+    const request = ++taskSelectionRequest;
+    if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再关闭。"); return; }
+    if (request !== taskSelectionRequest) return;
+    // An inactive tab may have been closed while this save was pending.
+    const currentIndex = openTaskIds.indexOf(taskId);
+    openTaskIds.splice(currentIndex, 1);
+    taskPages.delete(taskId);
+    workspace.forgetTaskView(taskId);
+    const nextId = openTaskIds[currentIndex] ?? openTaskIds[currentIndex - 1] ?? null;
+    await activateSelection(nextId, nextId ? taskPages.get(nextId) ?? workspaceTab : workspaceTab);
+  }
+
+  async function closeDetail(): Promise<boolean> {
+    const request = ++taskSelectionRequest;
+    if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再关闭。"); return false; }
+    if (request !== taskSelectionRequest) return false;
+    if (selectedTaskId) taskPages.set(selectedTaskId, workspaceTab);
+    await activateSelection(null, workspaceTab);
+    return true;
   }
 
   async function prepareSelectedTaskMutation(taskId: string): Promise<boolean> {
@@ -177,11 +373,10 @@ export function bindEvents(
 
   async function deleteTask(task: Task): Promise<void> {
     if (!(await dialogs.confirm("删除任务", `确认删除“${task.title}”吗？任务的工作记录和附件会保留以支持撤销。`))) return;
+    if (!(await prepareSelectedTaskMutation(task.id))) { dialogs.toast("当前任务仍有内容未保存，请重试后再删除。"); return; }
     try {
       await backend.deleteTask(task.id);
-      if (selectedTaskId === task.id) { selectedTaskId = null; detailPanelOpen = false; }
       store.dispatch({ type: "delete-task", id: task.id });
-      await workspace.activateTask(null, workspaceTab);
     } catch (error) {
       dialogs.toast(error instanceof Error ? error.message : "任务删除失败，原任务已保留。");
     }
@@ -208,7 +403,10 @@ export function bindEvents(
     const taskCount = state.tasks.filter((task) => task.folderId === folder.id || Boolean(task.folderId && descendants.has(task.folderId))).length;
     if (descendants.size > 0 || taskCount > 0) {
       const strategy = await dialogs.chooseFolderDeletion(folder, descendants.size, taskCount);
-      if (strategy) store.dispatch({ type: "delete-folder", id: folder.id, strategy });
+      if (strategy) {
+        if (strategy === "delete-branch" && !(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再删除。"); return; }
+        store.dispatch({ type: "delete-folder", id: folder.id, strategy });
+      }
     } else if (await dialogs.confirm("删除文件夹", `确认删除空文件夹“${folder.name}”吗？`)) {
       store.dispatch({ type: "delete-folder", id: folder.id, strategy: "delete-branch" });
     }
@@ -221,16 +419,56 @@ export function bindEvents(
 
   function setInline(kind: "task" | "folder", rawFolderId: string | undefined): void {
     const folderId = !rawFolderId || rawFolderId === "root" ? null : rawFolderId;
-    store.dispatch({ type: "set-view-mode", viewMode: "tree_manual" });
+    quickFilter = "all";
+    tagFilter = "";
+    els.searchInput.value = "";
     store.dispatch({ type: "set-status-filter", filter: "all" });
-    if (folderId) store.dispatch({ type: "toggle-folder", id: folderId, collapsed: false });
+    const state = store.getState();
+    const selected = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+    const targetScope = folderId ?? "root";
+    if (!selected.has(targetScope)) {
+      store.dispatch({ type: "set-folder-scope", folderScope: [...selected, targetScope] });
+    }
+    for (const id of getFolderAncestorIds(state.folders, folderId)) store.dispatch({ type: "toggle-folder", id, collapsed: false });
     inlineCreate = { kind, folderId };
     requestRender();
   }
 
+  // TEST-V09-005：行内编辑任务说明——点击说明变输入框，Enter 保存、Escape 取消、失焦自动保存。
+  function beginTaskNotesEdit(button: HTMLButtonElement): void {
+    const taskId = button.dataset.taskId ?? "";
+    const task = store.getState().tasks.find((item) => item.id === taskId);
+    if (!task) return;
+    let finished = false;
+    const finish = (save: boolean) => { if (finished) return; finished = true; if (save) void saveTaskNotes(taskId, textarea.value); else requestRender(); };
+    const textarea = document.createElement("textarea");
+    textarea.className = "task-notes-editor";
+    textarea.value = task.notes;
+    textarea.setAttribute("aria-label", "任务说明");
+    textarea.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") { event.preventDefault(); finish(false); }
+      else if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); finish(true); }
+    });
+    textarea.addEventListener("blur", () => finish(true));
+    button.replaceWith(textarea);
+    textarea.focus();
+    textarea.select();
+  }
+
+  async function saveTaskNotes(taskId: string, value: string): Promise<void> {
+    if (!requireWritable()) return;
+    store.dispatch({ type: "set-task-notes", id: taskId, notes: normalizeMultilineKeep(value) });
+    if (!(await persistState())) dialogs.toast("说明保存失败，请重试。");
+    requestRender();
+  }
+
   function moveRelative(task: Task, direction: -1 | 1): void {
+    if (els.searchInput.value || quickFilter !== "all" || tagFilter) {
+      announce("清除任务筛选后，可使用上一项、下一项调整顺序；拖动可直接调整当前可见任务。");
+      return;
+    }
     const peers = store.getState().tasks
-      .filter((item) => item.status === "active" && !isOverdue(item) && item.folderId === task.folderId && item.priority === task.priority)
+      .filter((item) => item.status === "active" && !item.pendingResolution && item.folderId === task.folderId)
       .sort(stableTaskOrder);
     const index = peers.findIndex((item) => item.id === task.id);
     if (index < 0) return;
@@ -241,21 +479,18 @@ export function bindEvents(
   }
 
   async function locateTask(task: Task): Promise<void> {
-    if (!(await flushWorkspace())) { dialogs.toast("当前任务仍有内容未保存，请重试后再定位。"); return; }
-    const cleared = Boolean(els.searchInput.value) || store.getState().preferences.activeStatusFilter !== "all" || store.getState().preferences.viewMode !== "tree_manual";
+    if (!(await selectTask(task.id))) return;
+    const cleared = Boolean(els.searchInput.value) || quickFilter !== "all" || Boolean(tagFilter) || store.getState().preferences.activeStatusFilter !== "all";
     els.searchInput.value = "";
-    store.dispatch({ type: "set-view-mode", viewMode: "tree_manual" });
+    quickFilter = "all";
+    tagFilter = "";
     store.dispatch({ type: "set-status-filter", filter: "all" });
     store.dispatch({ type: "set-folder-scope", folderScope: "all" });
     for (const folderId of getFolderAncestorIds(store.getState().folders, task.folderId)) store.dispatch({ type: "toggle-folder", id: folderId, collapsed: false });
-    selectedTaskId = task.id;
-    detailPanelOpen = true;
-    detailDirty = false;
     flashTaskId = task.id;
     window.clearTimeout(flashTimer);
     flashTimer = window.setTimeout(() => { flashTaskId = null; requestRender(); }, 2_000);
     requestRender();
-    await workspace.activateTask(task.id, workspaceTab);
     requestAnimationFrame(() => els.taskList.querySelector<HTMLElement>(`.task-item[data-id="${CSS.escape(task.id)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
     if (cleared) dialogs.toast("已清除搜索或筛选，并在任务树中定位。")
     announce(`已在任务树中定位“${task.title}”。`);
@@ -263,16 +498,17 @@ export function bindEvents(
 
   function openMoveDialog(task: Task): void {
     moveTaskId = task.id;
-    fillFolderSelect(els.moveFolder, store.getState().folders, task.folderId ?? "", "未分类");
+    fillFolderSelect(els.moveFolder, store.getState().folders, task.folderId ?? "", "根目录");
     els.movePriority.value = task.priority;
-    const restricted = isOverdue(task);
+    const restricted = task.status !== "active";
     els.moveFolder.disabled = restricted;
     els.movePriority.disabled = restricted;
-    els.movePrevious.disabled = restricted;
-    els.moveNext.disabled = restricted;
+    const manualOrderUnavailable = Boolean(els.searchInput.value) || quickFilter !== "all" || Boolean(tagFilter);
+    els.movePrevious.disabled = restricted || manualOrderUnavailable;
+    els.moveNext.disabled = restricted || manualOrderUnavailable;
     els.moveSubmit.disabled = restricted;
     els.moveSubmit.hidden = restricted;
-    els.moveRestriction.hidden = !restricted;
+    els.moveRestriction.hidden = true;
     els.moveDialog.showModal();
   }
 
@@ -285,17 +521,173 @@ export function bindEvents(
     els.rescheduleDialog.showModal();
   }
 
-  els.globalNewTask.addEventListener("click", () => {
-    if (!requireWritable()) return;
-    const folderId = currentFolderForNewTask();
-    els.sidebar.classList.remove("is-open");
-    setInline("task", folderId || "root");
-  });
   els.searchInput.addEventListener("input", requestRender);
 
+  async function startTaskFromCurrentFolder(): Promise<void> {
+    if (!requireWritable()) return;
+    if (document.querySelector("dialog[open]") || !(await closeDetail())) return;
+    const state = store.getState();
+    const selected = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+    const branchRoots = state.folders.filter((folder) => selected.has(folder.id) && !getFolderAncestorIds(state.folders, folder.parentId).some((id) => selected.has(id)));
+    setInline("task", !selected.has("root") && branchRoots.length === 1 ? branchRoots[0]!.id : "root");
+  }
+  els.newTaskAction.addEventListener("click", startTaskFromCurrentFolder);
+  els.newTaskAction.title = withShortcut("新建任务", "newTask");
+  els.quickFilters.forEach((button) => button.addEventListener("click", () => {
+    const next = button.dataset.quickFilter;
+    quickFilter = next === "today" || next === "unscheduled" ? next : "all";
+    requestRender();
+  }));
+  els.clearTaskFilters.addEventListener("click", () => {
+    quickFilter = "all";
+    tagFilter = "";
+    els.searchInput.value = "";
+    store.dispatch({ type: "set-status-filter", filter: "all" });
+    requestRender();
+  });
+
+  async function focusTaskSearch(): Promise<void> {
+    if (document.querySelector("dialog[open]") || isLightboxOpen() || !backend.available) return;
+    workspace.exitSectionZoom();
+    setWorkspaceFullscreen(false);
+    if (window.innerWidth < 1180 && detailPanelOpen && !(await closeDetail())) return;
+    setSidebarOpen(false);
+    if (window.innerWidth <= FOLDER_OVERLAY_MAX_VIEWPORT) setFolderOverlayOpen(false);
+    requestAnimationFrame(() => {
+      els.searchInput.focus();
+      els.searchInput.select();
+    });
+  }
+
+  // TEST-V10-008/039：快捷键帮助与搜索聚焦。裸键在输入控件内不拦截；
+  // Ctrl+F 搜索当前文件夹选择范围，Ctrl+Shift+Enter 控制任务工作区全屏。
+  els.shortcutHelp.addEventListener("click", () => dialogs.showShortcuts());
+  renderShortcutHelp(els.shortcutList);
+  const toggleShortcutHelp = (): void => {
+    if (els.shortcutDialog.open) els.shortcutDialog.close();
+    else dialogs.showShortcuts();
+  };
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    const target = event.target as HTMLElement | null;
+    const typing = Boolean(target && (target.closest("input, textarea, select") || target.isContentEditable));
+    const modified = event.ctrlKey || event.metaKey;
+    const key = event.key;
+    const letter = key.length === 1 ? key.toLowerCase() : key;
+    // 输入态也可用的 Ctrl 变体。
+    if (modified && !event.altKey) {
+      if (letter === "n" && !event.shiftKey && backend.available && !document.querySelector("dialog[open]") && !isLightboxOpen()) {
+        event.preventDefault();
+        if (!event.repeat) void startTaskFromCurrentFolder();
+        return;
+      }
+      if (key === "Enter" && event.shiftKey && detailPanelOpen && !document.querySelector("dialog[open]")) {
+        event.preventDefault();
+        setWorkspaceFullscreen(!isWorkspaceFullscreen());
+        return;
+      }
+      if (key === "?" || (event.shiftKey && letter === "/")) {
+        event.preventDefault();
+        toggleShortcutHelp();
+        return;
+      }
+      if ((letter === "f" || letter === "/") && !event.shiftKey && backend.available && !document.querySelector("dialog[open]") && !isLightboxOpen()) {
+        event.preventDefault();
+        void focusTaskSearch();
+        return;
+      }
+      // 撤销/重做：编辑框里保留浏览器原生的文本撤销，不抢。
+      if (!typing && !event.altKey && letter === "z") {
+        event.preventDefault();
+        void runHistoryOperation(event.shiftKey ? "redo" : "undo");
+        return;
+      }
+      return;
+    }
+    if (event.altKey) return;
+    if (key === "?" && !typing) {
+      event.preventDefault();
+      toggleShortcutHelp();
+      return;
+    }
+    if (key === "/" && !typing) {
+      event.preventDefault();
+      void focusTaskSearch();
+      return;
+    }
+  });
+
+  // TEST-V10-011：Esc 分层退出——原生弹窗 / 图片灯箱 / 区块放大自己处理 Esc，
+  // 这些都没有打开时才关闭任务工作区（关闭前会先保存当前编辑）。
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // TEST-V10-028：先收起设置抽屉，再收 ≤880px 的文件夹覆盖层，最后才轮到弹窗/灯箱/任务工作区。
+    if (els.sidebar.classList.contains("is-open")) { event.preventDefault(); setSidebarOpen(false); return; }
+    if (els.folderPanel.classList.contains("is-open")) { event.preventDefault(); setFolderOverlayOpen(false); return; }
+    if (document.querySelector("dialog[open]")) return;
+    if (isLightboxOpen()) return;
+    if (document.querySelector(".zoom-overlay")) return;
+    // TEST-V10-032：区块放大之后、关闭工作区之前退出全屏——Esc 一次只退一层。
+    if (isWorkspaceFullscreen()) { event.preventDefault(); setWorkspaceFullscreen(false); return; }
+    if (!detailPanelOpen || !selectedTaskId) {
+      // TEST-V10-030：没有其它层时，Esc 收起主面板里的文件夹列（≥881px 的常驻模式）。
+      if (window.innerWidth > FOLDER_OVERLAY_MAX_VIEWPORT && !els.workspace.classList.contains("folder-panel-collapsed")) {
+        event.preventDefault();
+        setFolderColumnCollapsed(true);
+      }
+      return;
+    }
+    event.preventDefault();
+    void closeDetail();
+  });
+
+  // TEST-V10-009：顶栏「数据」菜单选中任一项后收起，点击外部也关闭。
+  els.dataMenu.addEventListener("click", (event) => {
+    if ((event.target as HTMLElement).closest("button")) els.dataMenu.open = false;
+  });
+  document.addEventListener("click", (event) => {
+    if (els.dataMenu.open && !(event.target as HTMLElement).closest("#dataMenu")) els.dataMenu.open = false;
+  });
+
   els.statusFilters.forEach((button) => button.addEventListener("click", () => store.dispatch({ type: "set-status-filter", filter: (button.dataset.filter || "all") as TaskFilter })));
-  els.viewModes.forEach((button) => button.addEventListener("click", () => store.dispatch({ type: "set-view-mode", viewMode: (button.dataset.view || "tree_manual") as ViewMode })));
-  els.themeSelect.addEventListener("change", () => store.dispatch({ type: "set-theme", theme: els.themeSelect.value as ThemeMode }));
+  els.sortActions.forEach((button) => button.addEventListener("click", () => {
+    if (!requireWritable()) return;
+    const criterion = button.dataset.sort === "dueDate" ? "dueDate" : "priority";
+    // Sorting keeps the editors mounted, so it need not wait for disk or worklog saves.
+    // Include the latest overview draft before sorting, including during an earlier save.
+    if (detailDirty) {
+      if (overviewComposing) { announce("请完成当前文字输入后再整理。"); return; }
+      const task = store.getState().tasks.find((item) => item.id === selectedTaskId);
+      if (!task) return;
+      const draft = readDetailDraft(task);
+      if (!draft.title) { els.detailTitle.focus(); announce("请先填写任务名称。"); return; }
+      store.dispatch({ type: "update-task", id: task.id, draft, rescheduleReason: els.detailRescheduleReason.value });
+      void saveOverview();
+    }
+    els.taskList.setAttribute("aria-busy", "true");
+    try {
+      const state = store.getState();
+      const taskIds = selectVisibleTasks(state, els.searchInput.value, { quickFilter, tagFilter }).map((task) => task.id);
+      store.dispatch({ type: "sort-current-order", criterion, taskIds });
+      announce(state === store.getState() ? "当前顺序已符合此排序依据。" : `已按${criterion === "priority" ? "优先级" : "日期"}整理当前范围，相同项保留原顺序。`);
+    } catch {
+      dialogs.toast("整理顺序失败，请重试。");
+    } finally {
+      els.taskList.setAttribute("aria-busy", "false");
+    }
+  }));
+  els.clearFolderSelection.addEventListener("click", () => {
+    inlineCreate = null;
+    store.dispatch({ type: "set-folder-scope", folderScope: [] });
+    announce("已取消全部文件夹选择。");
+  });
+  els.themeToggles.forEach((toggle) => toggle.addEventListener("click", () => {
+    store.dispatch({ type: "set-theme", theme: document.documentElement.dataset.theme === "dark" ? "light" : "dark" });
+  }));
+  els.themeSystem.addEventListener("change", () => {
+    const theme: ThemeMode = els.themeSystem.checked ? "system" : document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    store.dispatch({ type: "set-theme", theme });
+  });
   const saveDefaults = () => {
     store.dispatch({ type: "set-default-task-values", dueDate: els.defaultDueDate.value as DefaultTaskDueDate, priority: els.defaultPriority.value as Priority });
   };
@@ -304,6 +696,10 @@ export function bindEvents(
   // TEST-V08-023：近期活跃标记窗口设置。
   els.recentWorklogDays.addEventListener("change", () => {
     store.dispatch({ type: "set-recent-worklog-days", days: Number(els.recentWorklogDays.value) });
+  });
+  // TEST-V09-005：列表是否显示说明。
+  els.showTaskNotesInList.addEventListener("change", () => {
+    store.dispatch({ type: "set-show-task-notes", show: els.showTaskNotesInList.checked });
   });
 
   els.taskList.addEventListener("submit", (event) => {
@@ -323,38 +719,49 @@ export function bindEvents(
         title, notes: "", priority: coercePriority(data.get("priority")), dueDate: String(data.get("dueDate") ?? ""),
         tag: "", status: "active", folderId,
       } });
+      const containerId = folderId ?? "root";
+      if (!isBoardGroupExpanded(store.getState().preferences.expandedHandledContainers, containerId, "pending")) {
+        store.dispatch({ type: "toggle-board-group", containerId, group: "pending" });
+      }
       announce(`已新建任务“${title}”。`);
     }
     inlineCreate = null;
     requestRender();
   });
 
+  // TEST-V09-001：行内创建标题/优先级/截止日期草稿写回状态，重渲染不丢已输入内容。
+  els.taskList.addEventListener("input", (event) => {
+    const el = event.target as HTMLElement;
+    if (!inlineCreate || !el.closest("form.inline-create") || !(el instanceof HTMLInputElement)) return;
+    if (el.name === "title") inlineCreate.draftTitle = el.value;
+    else if (el.name === "dueDate") inlineCreate.draftDueDate = el.value;
+  });
+  els.taskList.addEventListener("change", (event) => {
+    const el = event.target as HTMLElement;
+    if (!inlineCreate || !el.closest("form.inline-create") || !(el instanceof HTMLSelectElement)) return;
+    if (el.name === "priority") inlineCreate.draftPriority = el.value as Priority;
+  });
+
   els.taskList.addEventListener("keydown", async (event) => {
+    if (event.defaultPrevented || event.isComposing) return;
     const target = event.target as HTMLElement;
     if (target.closest("form.inline-create") && event.key === "Escape") {
       event.preventDefault(); inlineCreate = null; requestRender(); return;
     }
-    const divider = target.closest<HTMLElement>(".priority-divider");
-    if (divider && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
-      if (!requireWritable()) return;
-      event.preventDefault();
-      const folderId = divider.dataset.dividerFolderId === "root" ? null : divider.dataset.dividerFolderId ?? null;
-      const candidates = store.getState().tasks.filter((task) => task.status === "active" && task.folderId === folderId && !isOverdue(task)).sort(stableTaskOrder);
-      const highCount = candidates.filter((task) => task.priority === "high").length + (event.key === "ArrowDown" ? 1 : -1);
-      store.dispatch({ type: "move-priority-divider", folderId, highCount });
-      announce("已调整高、低优先级分界。");
-      return;
-    }
-    if (target.closest("button, input, select, summary")) return;
+    if (target.closest("button, input, textarea, select, summary, [contenteditable='true']")) return;
     const row = target.closest<HTMLElement>(".task-item");
     if (!row?.dataset.id) return;
     const task = store.getState().tasks.find((item) => item.id === row.dataset.id);
     if (!task) return;
     if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
-      event.preventDefault(); moveRelative(task, event.key === "ArrowUp" ? -1 : 1); return;
+      event.preventDefault();
+      if (requireWritable() && await prepareSelectedTaskMutation(task.id)) moveRelative(task, event.key === "ArrowUp" ? -1 : 1);
+      return;
     }
     if (event.altKey && (event.key === "1" || event.key === "2")) {
-      event.preventDefault(); store.dispatch({ type: "set-task-priority", id: task.id, priority: event.key === "1" ? "high" : "low" }); return;
+      event.preventDefault();
+      if (requireWritable() && await prepareSelectedTaskMutation(task.id)) store.dispatch({ type: "set-task-priority", id: task.id, priority: event.key === "1" ? "high" : "low" });
+      return;
     }
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); await selectTask(task.id); return; }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -369,23 +776,30 @@ export function bindEvents(
     const target = event.target as HTMLElement;
     // TEST-V08-011：点击文件夹头部的按钮以外区域（标题、图标、计数、留白）切换展开/折叠。
     const heading = target.closest<HTMLElement>(".tree-group-heading[data-toggle-folder-id]");
+    if (heading?.dataset.toggleFolderId && consumeSuppressedFolderClick(heading.dataset.toggleFolderId)) return;
     if (heading && !target.closest("button, summary, input, select, a")) {
       store.dispatch({ type: "toggle-folder", id: heading.dataset.toggleFolderId ?? "" });
       return;
     }
     const button = target.closest<HTMLButtonElement>("button[data-action]");
     const action = button?.dataset.action;
+    if (action === "filter-tag" && button?.dataset.tag) {
+      tagFilter = button.dataset.tag;
+      requestRender();
+      return;
+    }
     if (action === "toggle-folder" && button?.dataset.folderId) { store.dispatch({ type: "toggle-folder", id: button.dataset.folderId }); return; }
     if (action === "start-inline-task" || action === "start-inline-folder") { if (requireWritable()) setInline(action === "start-inline-task" ? "task" : "folder", button?.dataset.folderId); return; }
     if (action === "cancel-inline") { inlineCreate = null; requestRender(); return; }
     if (action === "save-inline") return;
-    if (action === "toggle-handled" && button?.dataset.containerId) { store.dispatch({ type: "toggle-handled-section", containerId: button.dataset.containerId }); return; }
-    if (action === "suggest-order") {
-      if (!requireWritable()) return;
-      const folderId = button?.dataset.folderId === "root" ? null : button?.dataset.folderId ?? null;
-      if (await dialogs.confirm("按截止日期整理", "将保持高、低优先级分区，并在各分区内按截止日期重新排列。继续吗？")) store.dispatch({ type: "apply-suggested-order", folderId });
-      return;
+    if (action === "toggle-board-group" && button?.dataset.containerId) {
+      const group = button.dataset.group;
+      if (group === "pending" || group === "completed" || group === "discarded") {
+        store.dispatch({ type: "toggle-board-group", containerId: button.dataset.containerId, group });
+        return;
+      }
     }
+    if (action === "edit-task-notes") { if (button) beginTaskNotesEdit(button); return; }
     if ((action === "rename-folder" || action === "move-folder" || action === "delete-folder") && button?.dataset.folderId) {
       await manageFolder(action, button.dataset.folderId);
       return;
@@ -415,31 +829,79 @@ export function bindEvents(
     if (action === "locate-task") await locateTask(task);
   });
 
-  els.detailForm.addEventListener("input", () => {
-    detailDirty = true;
-    els.overviewSaveStatus.className = "save-status dirty";
-    els.overviewSaveStatus.textContent = "未保存";
-    window.clearTimeout(overviewTimer);
-    overviewTimer = window.setTimeout(() => { void saveOverview(); }, 700);
-  });
+  els.detailForm.addEventListener("input", markOverviewDirty);
+  els.detailForm.addEventListener("compositionstart", () => { overviewComposing = true; });
+  els.detailForm.addEventListener("compositionend", () => { overviewComposing = false; markOverviewDirty(); });
   els.detailForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (await saveOverview()) dialogs.toast("任务概览已保存。");
   });
-  els.cancelDetail.addEventListener("click", () => { detailDirty = false; requestRender(); });
+  // TEST-V10-043：优先级开关——一点即切，立即落库（与列表行的 Alt+1/2、拖过分隔线等价）。
+  els.detailPrioritySwitch.addEventListener("click", async () => {
+    if (!requireWritable()) return;
+    const task = store.getState().tasks.find((item) => item.id === selectedTaskId);
+    if (!task || task.status !== "active") return;
+    const next = els.detailPrioritySwitch.dataset.priority === "high" ? "low" : "high";
+    els.detailPrioritySwitch.dataset.priority = next;
+    markOverviewDirty();
+    if (await saveOverview()) {
+      const saved = store.getState().tasks.find((item) => item.id === task.id);
+      if (saved?.priority === next) dialogs.toast(next === "high" ? "已设为高优先级 · Ctrl+Z 撤销" : "已设为普通优先级 · Ctrl+Z 撤销");
+    }
+  });
+  // TEST-V10-043：日期快捷 chips——写回日期输入框并复用既有 input 事件（700ms 自动保存）。
+  els.dateChips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const offset = chip.dataset.dueOffset;
+      const clear = chip.dataset.dueClear === "true";
+      const date = new Date();
+      date.setDate(date.getDate() + (clear ? 0 : Number(offset ?? 0)));
+      const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      els.detailDueDate.value = clear ? "" : iso;
+      els.detailDueDate.dispatchEvent(new Event("input", { bubbles: true }));
+      els.detailDueDate.focus();
+    });
+  });
+  els.cancelDetail.addEventListener("click", closeDetail);
   els.detailClose.addEventListener("click", closeDetail);
+  els.openTaskTabs.addEventListener("click", async (event) => {
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
+    if (target?.dataset.closeTaskTab) {
+      const restoreFocus = document.activeElement === target;
+      await closeTaskTab(target.dataset.closeTaskTab);
+      if (restoreFocus && !target.isConnected) {
+        const next = els.openTaskTabs.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
+        (next ?? els.taskList.querySelector<HTMLElement>(".task-item") ?? els.searchInput).focus();
+      }
+    } else if (target?.dataset.taskTabId) await selectTask(target.dataset.taskTabId);
+  });
+  els.openTaskTabs.addEventListener("keydown", async (event) => {
+    const current = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-task-tab-id]");
+    if (!current) return;
+    const index = openTaskIds.indexOf(current.dataset.taskTabId ?? "");
+    if (index < 0) return;
+    if (event.key === "Delete") {
+      event.preventDefault();
+      await closeTaskTab(openTaskIds[index]!);
+      (els.openTaskTabs.querySelector<HTMLButtonElement>('[aria-selected="true"]')
+        ?? els.taskList.querySelector<HTMLElement>(".task-item") ?? els.searchInput).focus();
+      return;
+    }
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? openTaskIds.length - 1
+      : (index + (event.key === "ArrowRight" ? 1 : -1) + openTaskIds.length) % openTaskIds.length;
+    const nextId = openTaskIds[nextIndex]!;
+    if (await selectTask(nextId)) {
+      els.openTaskTabs.querySelector<HTMLButtonElement>(`[data-task-tab-id="${CSS.escape(nextId)}"]`)?.focus();
+    }
+  });
   els.workspaceTabs.addEventListener("click", async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-workspace-tab]");
     if (!button) return;
     const nextTab = (button.dataset.workspaceTab ?? "overview") as WorkspaceTab;
-    if (nextTab === workspaceTab) return;
-    if (!(await workspace.beforeTaskChange())) {
-      dialogs.toast("当前工作区仍有内容未保存，标签切换已取消。");
-      return;
-    }
-    workspaceTab = nextTab;
-    requestRender();
-    await workspace.setTab(workspaceTab);
+    if (nextTab === workspaceTab || !selectedTaskId) return;
+    await selectTask(selectedTaskId, nextTab);
   });
   els.workspaceTabs.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -450,20 +912,24 @@ export function bindEvents(
     tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]?.click();
   });
 
-  els.newFolder.addEventListener("click", async () => {
-    if (!requireWritable()) return;
-    const draft = await dialogs.editFolder(null, store.getState().folders, null);
-    if (draft) store.dispatch({ type: "add-folder", draft });
-  });
-
   els.folderTree.addEventListener("click", async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-action]");
     const action = button?.dataset.action;
     const folderId = button?.dataset.folderId;
     if (!action) return;
+    if (folderId && consumeSuppressedFolderClick(folderId)) return;
     if (action === "select-folder" && folderId) {
-      store.dispatch({ type: "set-folder-scope", folderScope: folderId as FolderScope });
-      els.sidebar.classList.remove("is-open");
+      const state = store.getState();
+      const previousSelection = getSelectedFolderIds(state.folders, state.preferences.folderScope);
+      inlineCreate = null;
+      store.dispatch({ type: "set-folder-scope", folderScope: toggleFolderScope(state.folders, state.preferences.folderScope, folderId) });
+      const selected = getSelectedFolderIds(state.folders, store.getState().preferences.folderScope);
+      const expandIds = new Set<string>();
+      for (const id of selected) {
+        if (!previousSelection.has(id)) for (const ancestorId of getFolderAncestorIds(state.folders, id)) expandIds.add(ancestorId);
+      }
+      for (const id of expandIds) store.dispatch({ type: "toggle-folder", id, collapsed: false });
+      requestAnimationFrame(() => els.folderTree.querySelector<HTMLButtonElement>(`[data-action="select-folder"][data-folder-id="${CSS.escape(folderId)}"]`)?.focus());
       return;
     }
     if (action === "start-inline-task" || action === "start-inline-folder") {
@@ -479,17 +945,19 @@ export function bindEvents(
     await manageFolder(action, folderId);
   });
 
-  els.moveDialogForm.addEventListener("submit", (event) => {
+  els.moveDialogForm.addEventListener("submit", async (event) => {
     if (!backend.available) { event.preventDefault(); requireWritable(); return; }
     event.preventDefault();
     const task = store.getState().tasks.find((item) => item.id === moveTaskId);
-    if (!task || isOverdue(task)) return;
+    if (!task || !(await prepareSelectedTaskMutation(task.id))) return;
     const folderId = els.moveFolder.value || null;
     const priority = coercePriority(els.movePriority.value);
-    const end = store.getState().tasks.filter((item) => item.id !== task.id && item.status === "active" && !isOverdue(item) && item.folderId === folderId && item.priority === priority).length;
+    const end = store.getState().tasks.filter((item) => item.id !== task.id && item.status === "active" && !item.pendingResolution && item.folderId === folderId).length;
+    const before = store.getState();
     store.dispatch({ type: "move-task", id: task.id, folderId, priority, targetIndex: end });
+    if (store.getState() === before) { els.moveDialog.close(); return; }
     els.moveDialog.close();
-    announce(`已移动“${task.title}”。`);
+    if (await persistState()) announce(`已移动“${task.title}”。`);
   });
   els.movePrevious.addEventListener("click", () => { const task = store.getState().tasks.find((item) => item.id === moveTaskId); if (task) moveRelative(task, -1); els.moveDialog.close(); });
   els.moveNext.addEventListener("click", () => { const task = store.getState().tasks.find((item) => item.id === moveTaskId); if (task) moveRelative(task, 1); els.moveDialog.close(); });
@@ -498,6 +966,14 @@ export function bindEvents(
     if (!task) return;
     els.moveDialog.close();
     await deleteTask(task);
+  });
+  els.moveDiscard.addEventListener("click", async () => {
+    if (!requireWritable()) return;
+    const task = store.getState().tasks.find((item) => item.id === moveTaskId);
+    if (!task || !(await prepareSelectedTaskMutation(task.id))) return;
+    store.dispatch({ type: "start-task-resolution", id: task.id, targetStatus: "discarded" });
+    els.moveDialog.close();
+    if (await persistState()) announce(`“${task.title}”已标记为不再需要，8 秒内可以撤销。`);
   });
   els.moveDialog.addEventListener("close", () => { moveTaskId = null; });
 
@@ -517,37 +993,159 @@ export function bindEvents(
   });
   els.rescheduleDialog.addEventListener("close", () => { rescheduleTaskId = null; });
 
-  els.navToggle.addEventListener("click", () => els.sidebar.classList.add("is-open"));
-  els.sidebarClose.addEventListener("click", () => els.sidebar.classList.remove("is-open"));
+  // TEST-V10-028：侧栏（纯设置）在所有宽度都是覆盖式抽屉；打开状态同步到 app-shell，
+  // 以便显示贴在抽屉右缘的分隔条。Esc 分层退出时优先收起它（见上方 keydown）。
+  function setSidebarOpen(open: boolean): void {
+    els.sidebar.classList.toggle("is-open", open);
+    els.appShell.classList.toggle("sidebar-open", open);
+    els.navToggle.setAttribute("aria-expanded", String(open));
+    els.navToggle.title = open ? "关闭设置" : "打开设置";
+    els.navToggle.setAttribute("aria-label", els.navToggle.title);
+  }
+  els.navToggle.addEventListener("click", () => setSidebarOpen(!els.sidebar.classList.contains("is-open")));
+  els.sidebarClose.addEventListener("click", () => setSidebarOpen(false));
+  // 点抽屉外部（主面板/工作区）收起，避免它一直遮着内容；拖动分隔条不算点外部。
+  document.addEventListener("pointerdown", (event) => {
+    if (!els.sidebar.classList.contains("is-open")) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("#sidebar") || target.closest("#navToggle") || target.closest("#sidebarResizer")) return;
+    setSidebarOpen(false);
+  });
+
+  // TEST-V10-032：任务工作区全屏（会话内状态，不写入偏好）：面板铺满视口，侧栏与任务区让位。
+  // Esc 只吃掉一层；切换任务沿用当前显示模式，关闭工作区时退出全屏。
+  function isWorkspaceFullscreen(): boolean {
+    return els.appShell.classList.contains("workspace-full");
+  }
+  function setWorkspaceFullscreen(on: boolean): void {
+    els.appShell.classList.toggle("workspace-full", on);
+    // TEST-V10-039：悬停提示带上键位（aria-label 保持纯动作名，避免影响读屏与选择器）。
+    const label = on ? "退出全屏" : "全屏显示任务工作区";
+    els.detailFullscreen.setAttribute("aria-pressed", String(on));
+    els.detailFullscreen.title = withShortcut(label, "fullscreen");
+    els.detailFullscreen.setAttribute("aria-label", label);
+    els.detailFullscreen.querySelector("svg, i")?.remove();
+    els.detailFullscreen.prepend(icon(on ? "Minimize2" : "Maximize2", 24));
+  }
+  els.detailFullscreen.addEventListener("click", () => setWorkspaceFullscreen(!isWorkspaceFullscreen()));
+
+  // TEST-V10-028：文件夹面板——≥881px 折叠主面板里的树列；≤880px 作为从左侧滑出的覆盖层。
+  function setFolderOverlayOpen(open: boolean): void {
+    els.folderPanel.classList.toggle("is-open", open);
+    const label = open ? "收起文件夹面板" : "展开文件夹面板";
+    els.folderPanelToggle.title = label;
+    els.folderPanelToggle.setAttribute("aria-label", label);
+    els.folderPanelToggle.setAttribute("aria-expanded", String(open));
+  }
+  function setFolderColumnCollapsed(collapsed: boolean): void {
+    els.workspace.classList.toggle("folder-panel-collapsed", collapsed);
+    const label = collapsed ? "展开文件夹面板" : "折叠文件夹面板";
+    els.folderPanelToggle.title = label;
+    els.folderPanelToggle.setAttribute("aria-label", label);
+    els.folderPanelToggle.setAttribute("aria-expanded", String(!collapsed));
+  }
+  els.folderPanelToggle.addEventListener("click", () => {
+    if (window.innerWidth <= FOLDER_OVERLAY_MAX_VIEWPORT) {
+      setFolderOverlayOpen(!els.folderPanel.classList.contains("is-open"));
+      return;
+    }
+    setFolderColumnCollapsed(!els.workspace.classList.contains("folder-panel-collapsed"));
+  });
   window.addEventListener("resize", requestRender);
+  // TEST-V10-043：界面风格切换（与明暗主题正交，落在偏好里持久化）。
+  els.interfaceStyles.forEach((button) => {
+    button.addEventListener("click", () => {
+      const style = button.dataset.styleValue as InterfaceStyle | undefined;
+      if (!style) return;
+      store.dispatch({ type: "set-interface-style", interfaceStyle: style });
+      requestRender();
+      void persistState();
+    });
+  });
   els.undoAction.addEventListener("click", () => { void runHistoryOperation("undo"); });
   els.redoAction.addEventListener("click", () => { void runHistoryOperation("redo"); });
+  // TEST-V10-013：拖拽范围由 workspaceSizeBounds 统一计算（旧实现写死 560–680）。
+  // 拖动时在分隔条上显示当前宽度，双击恢复默认宽度。
   els.detailResizer.addEventListener("pointerdown", (event) => {
     if (window.innerWidth < 1180) return;
     event.preventDefault();
     els.detailResizer.setPointerCapture(event.pointerId);
+    els.detailResizer.classList.add("is-dragging");
+    const applyWidth = (width: number): number => {
+      // TEST-V10-028：设置抽屉是覆盖层（不占布局宽度），但主面板里的文件夹列要一起预留。
+      const folderReservation = folderPanelReservation(window.innerWidth, els.workspace.classList.contains("folder-panel-collapsed"));
+      const clamped = clampWorkspaceWidth(width, window.innerWidth, 0, folderReservation);
+      document.documentElement.style.setProperty("--workspace-width", `${clamped}px`);
+      els.detailResizer.dataset.width = `${clamped}px`;
+      return clamped;
+    };
+    applyWidth(window.innerWidth - event.clientX);
     const move = (moveEvent: PointerEvent) => {
-      const sidebarWidth = els.sidebar.getBoundingClientRect().width || 220;
-      const maximum = Math.max(560, Math.min(680, window.innerWidth - sidebarWidth - 420));
-      const width = Math.max(560, Math.min(maximum, window.innerWidth - moveEvent.clientX));
-      document.documentElement.style.setProperty("--workspace-width", `${width}px`);
+      applyWidth(window.innerWidth - moveEvent.clientX);
     };
     const end = (endEvent: PointerEvent) => {
       els.detailResizer.releasePointerCapture(endEvent.pointerId);
       els.detailResizer.removeEventListener("pointermove", move);
       els.detailResizer.removeEventListener("pointerup", end);
+      els.detailResizer.classList.remove("is-dragging");
+      delete els.detailResizer.dataset.width;
       const width = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--workspace-width"), 10);
       store.dispatch({ type: "set-workspace-width", width });
     };
     els.detailResizer.addEventListener("pointermove", move);
     els.detailResizer.addEventListener("pointerup", end);
   });
+  els.detailResizer.addEventListener("dblclick", () => {
+    if (window.innerWidth < 1180) return;
+    store.dispatch({ type: "set-workspace-width", width: WORKSPACE_WIDTH_DEFAULT });
+  });
   els.detailResizer.addEventListener("keydown", (event) => {
     if (window.innerWidth < 1180) return;
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    const delta = event.key === "ArrowLeft" ? 16 : -16;
+    // Shift 加速：一次 64px，便于在大范围里快速跳。
+    const step = event.shiftKey ? 64 : 16;
+    const delta = event.key === "ArrowLeft" ? step : -step;
     store.dispatch({ type: "set-workspace-width", width: store.getState().preferences.workspaceWidth + delta });
+  });
+  // TEST-V10-027/028：拖动设置抽屉的右缘调整宽度；双击复位，方向键微调（Shift 加速 64px）。
+  // 分隔条只在抽屉打开时显示（.app-shell.sidebar-open），因此所有宽度都能用。
+  const SIDEBAR_RESIZER_INSET = 6;
+  const applySidebarWidth = (width: number): number => {
+    const clamped = clampSidebarWidth(width, window.innerWidth);
+    document.documentElement.style.setProperty("--sidebar-user-width", `${clamped}px`);
+    els.sidebarResizer.dataset.width = `${clamped}px`;
+    return clamped;
+  };
+  els.sidebarResizer.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    els.sidebarResizer.setPointerCapture(event.pointerId);
+    els.sidebarResizer.classList.add("is-dragging");
+    // 热区左缘在「抽屉宽度 − 6px」处，所以目标宽度 = clientX + 6。
+    applySidebarWidth(event.clientX + SIDEBAR_RESIZER_INSET);
+    const move = (moveEvent: PointerEvent) => { applySidebarWidth(moveEvent.clientX); };
+    const end = (endEvent: PointerEvent) => {
+      els.sidebarResizer.releasePointerCapture(endEvent.pointerId);
+      els.sidebarResizer.removeEventListener("pointermove", move);
+      els.sidebarResizer.removeEventListener("pointerup", end);
+      els.sidebarResizer.classList.remove("is-dragging");
+      delete els.sidebarResizer.dataset.width;
+      const width = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sidebar-user-width"), 10);
+      store.dispatch({ type: "set-sidebar-width", width });
+    };
+    els.sidebarResizer.addEventListener("pointermove", move);
+    els.sidebarResizer.addEventListener("pointerup", end);
+  });
+  els.sidebarResizer.addEventListener("dblclick", () => {
+    store.dispatch({ type: "set-sidebar-width", width: SIDEBAR_WIDTH_DEFAULT });
+  });
+  els.sidebarResizer.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const step = event.shiftKey ? 64 : 16;
+    // 分隔条在侧栏右缘：向右变宽，向左变窄。
+    const delta = event.key === "ArrowRight" ? step : -step;
+    store.dispatch({ type: "set-sidebar-width", width: store.getState().preferences.sidebarWidth + delta });
   });
   els.exportData.addEventListener("click", async () => {
     if (!(await flushWorkspace())) { dialogs.toast("仍有内容未保存，备份已取消。"); return; }
@@ -632,8 +1230,10 @@ export function bindEvents(
     }
     progress.setStage("done", "导入与完整性校验已完成。");
     progress.close();
+    clearTaskTabs();
     selectedTaskId = null; detailPanelOpen = false; detailDirty = false; inlineCreate = null;
     store.dispatch({ type: "replace-state", state: nextWorkspace.state });
+    await workspace.activateTask(null, workspaceTab);
     if (!(await persistState())) {
       try { if (rollbackSnapshot) await backend.importSnapshot(rollbackSnapshot); }
       catch { importGuardActive = false; dialogs.toast("合并后的状态保存失败，自动回滚未完成；请使用刚下载的导入前备份恢复。"); return; }
@@ -643,17 +1243,17 @@ export function bindEvents(
       dialogs.toast("合并后的状态保存失败，已恢复导入前数据。");
       return;
     }
-    await workspace.activateTask(null, workspaceTab);
     onActivityChanged?.();
     importGuardActive = false;
     latestImportReport ??= { ...report, status: "completed", completedAt: new Date().toISOString(), verified: true };
     showImportResult(els, latestImportReport, async () => {
       if (!rollbackSnapshot) return false;
       await backend.importSnapshot(rollbackSnapshot);
-      store.dispatch({ type: "replace-state", state: rollbackSnapshot.state });
-      if (!(await persistState())) return false;
+      clearTaskTabs();
       selectedTaskId = null; detailPanelOpen = false; detailDirty = false; inlineCreate = null;
+      store.dispatch({ type: "replace-state", state: rollbackSnapshot.state });
       await workspace.activateTask(null, workspaceTab);
+      if (!(await persistState())) return false;
       latestImportReport = { ...latestImportReport, rolledBackAt: new Date().toISOString() };
       if (safetyBackup) await backend.saveImportRecovery?.({ createdAt: recoveryCreatedAt, backup: safetyBackup, report: latestImportReport });
       rollbackSnapshot = null;
@@ -665,35 +1265,52 @@ export function bindEvents(
     });
     dialogs.toast(selection.mode === "restore" ? "全量恢复已完成并通过校验。" : "备份合并已完成并通过校验。");
   });
-  els.resetDemo.addEventListener("click", async () => {
-    if (!requireWritable()) return;
-    if (!(await dialogs.confirm("重置为示例数据", "这会用示例任务和文件夹替换当前浏览器中的全部数据，继续吗？"))) return;
-    resetOperation = (async () => {
-      try { await backend.clear(); }
-      catch { dialogs.toast("工作记录存储无法清理，重置已取消。"); return; }
-      selectedTaskId = null; detailPanelOpen = false; detailDirty = false; inlineCreate = null; els.searchInput.value = "";
-      store.dispatch({ type: "reset" });
-      if (!(await persistState())) { dialogs.toast("示例数据保存失败，请重试。"); return; }
-      await workspace.activateTask(null, workspaceTab);
-      dialogs.toast("已重置为示例数据。");
-    })();
-    await resetOperation;
-  });
 
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") store.dispatch({ type: "finalize-expired-resolutions" }); });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") persistWorkspaceView();
+    if (document.visibilityState === "visible") store.dispatch({ type: "finalize-expired-resolutions" });
+    else if (!importGuardActive) void flushWorkspace();
+  });
   window.addEventListener("beforeunload", (event) => {
-    if (!importGuardActive) return;
+    persistWorkspaceView();
+    const diskState = document.documentElement.dataset.workspaceSaveState;
+    const inlineDirty = Boolean(inlineCreate?.draftTitle?.trim());
+    if (!importGuardActive && !detailDirty && !overviewSaveLoop && !workspace.hasUnsavedChanges() && !inlineDirty && diskState !== "saving" && diskState !== "error") return;
     event.preventDefault();
     event.returnValue = "";
+    if (!importGuardActive) void flushWorkspace();
   });
 
   return {
-    getViewState: () => ({ query: els.searchInput.value, selectedTaskId, detailPanelOpen, detailDirty, workspaceTab, inlineCreate, flashTaskId }),
+    getViewState: () => ({ query: els.searchInput.value, selectedTaskId, openTaskIds, detailPanelOpen, detailDirty, overviewSaveState, workspaceTab, inlineCreate, flashTaskId, quickFilter, tagFilter }),
     flushWorkspace,
+    restoreWorkspaceView,
+    scheduleWorkspaceViewSave,
+    persistWorkspaceView,
+    async openTask(taskId, tab = "overview", workDate, recordId) {
+      await selectTask(taskId, tab, workDate, recordId);
+    },
     reconcileSelection() {
+      const taskIds = new Set(store.getState().tasks.map((task) => task.id));
+      const selectedIndex = openTaskIds.indexOf(selectedTaskId ?? "");
+      for (const taskId of openTaskIds) {
+        if (taskIds.has(taskId)) continue;
+        taskPages.delete(taskId);
+        workspace.forgetTaskView(taskId);
+      }
+      openTaskIds = openTaskIds.filter((id) => taskIds.has(id));
       if (!selectedTaskId) return;
-      const visibleIds = new Set(selectVisibleTasks(store.getState(), els.searchInput.value).map((task) => task.id));
-      if (!visibleIds.has(selectedTaskId)) { selectedTaskId = null; detailPanelOpen = false; detailDirty = false; void workspace.activateTask(null, workspaceTab); }
+      // Filters only change the list. Keep the current editor and its unsaved draft intact.
+      if (!taskIds.has(selectedTaskId)) {
+        taskSelectionRequest += 1;
+        selectedTaskId = openTaskIds[Math.max(0, Math.min(selectedIndex, openTaskIds.length - 1))] ?? null;
+        detailPanelOpen = Boolean(selectedTaskId); detailDirty = false;
+        workspaceTab = selectedTaskId ? taskPages.get(selectedTaskId) ?? workspaceTab : workspaceTab;
+        setOverviewSaveState("saved");
+        if (!selectedTaskId) setWorkspaceFullscreen(false);
+        void workspace.activateTask(selectedTaskId, workspaceTab);
+      }
     },
     reconcileResolutionTimers() {
       store.dispatch({ type: "finalize-expired-resolutions" });
@@ -714,7 +1331,7 @@ function stableTaskOrder(a: Task, b: Task): number {
 
 type ImportCenterResult = { mode: "merge"; decisions: Record<string, MergeDecision> } | { mode: "restore" };
 
-function openImportCenter(els: Elements, plan: MergePlan, sourceName: string, sourceVersion: "legacy-json" | 5 | 6): Promise<ImportCenterResult | null> {
+function openImportCenter(els: Elements, plan: MergePlan, sourceName: string, sourceVersion: "legacy-json" | 5 | 6 | 7): Promise<ImportCenterResult | null> {
   const statusLabels: Record<string, string> = {
     "new": "新增",
     "safe-update": "安全更新",
@@ -727,7 +1344,7 @@ function openImportCenter(els: Elements, plan: MergePlan, sourceName: string, so
   const decisionLabels: Record<MergeDecision, string> = { "keep-current": "保留当前", "use-imported": "采用导入项", "keep-both": "两者都保留", "skip": "跳过" };
   els.importSourceName.textContent = sourceName;
   const metadata = plan.incoming.metadata;
-  const sourceParts = [sourceVersion === 6 ? "v6 完整备份" : sourceVersion === 5 ? "v5 兼容备份" : "旧版 JSON 备份"];
+  const sourceParts = [sourceVersion === 7 ? "v7 版本记录备份" : sourceVersion === 6 ? "v6 完整备份" : sourceVersion === 5 ? "v5 兼容备份" : "旧版 JSON 备份"];
   if (metadata?.exportedAt) sourceParts.push(`导出于 ${formatImportDate(metadata.exportedAt)}`);
   if (metadata?.workspaceId) sourceParts.push(`来源 ${compactIdentifier(metadata.workspaceId)}`);
   els.importSourceMeta.textContent = sourceParts.join(" · ");

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openSettingsDrawer } from "./sidebar-helpers.mjs";
 import { registerWorkspaceBackendContract } from "./workspace-backend.contract.mjs";
 
 const contractDirectory = "workspace-backend-contract";
@@ -38,7 +39,8 @@ registerWorkspaceBackendContract("LocalDirectoryBackend", async (page) => {
 
   expect(layout.names).toEqual(expect.arrayContaining(["file:workspace.json", "directory:tasks", "directory:trash"]));
   expect(layout.taskNames).toEqual(expect.arrayContaining(["file:task.json", "file:description.md", "directory:worklogs", "directory:attachments"]));
-  expect(layout.worklogNames).toContain("2026-08-12.md");
+  expect(layout.worklogNames).toHaveLength(1);
+  expect(layout.worklogNames[0]).toMatch(/^worklog-v4-[a-f0-9-]+\.md$/);
   expect(layout.attachmentNames.some((name) => name.includes("renamed.txt"))).toBe(true);
   expect(layout.format).toBe("task-workbench-workspace");
 });
@@ -167,13 +169,14 @@ test("directory picker creates an empty local workspace without browser fallback
   });
   await page.goto("/");
   await expect(page.locator(".task-item")).toHaveCount(0);
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await expect(page.locator("#workspaceSetupDialog")).toBeVisible();
   await page.locator("#workspaceSetupEmpty").click();
   await page.waitForLoadState("domcontentloaded");
   await expect(page.locator("#workspaceStorageStatus")).toHaveText("本地目录：picker-workspace");
   await expect(page.locator(".task-item")).toHaveCount(0);
-  const createControls = page.locator("#globalNewTask, #newFolder, .create-task-action, .create-folder-action");
+  const createControls = page.locator(".create-task-action, .create-folder-action");
   await expect(createControls).not.toHaveCount(0);
   for (const control of await createControls.all()) {
     await expect(control).toBeEnabled();
@@ -203,17 +206,18 @@ test("local workspace writes keep browser storage free of business data", async 
   });
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await page.locator("#workspaceSetupEmpty").click();
   await page.waitForLoadState("domcontentloaded");
   await expect(page.locator("#workspaceStorageStatus")).toHaveText("本地目录：storage-purity-workspace");
 
-  await page.locator("#globalNewTask").click();
+  await page.locator(".root-create-actions .create-task-action").click();
   const form = page.locator('form.inline-create[data-inline-kind="task"][data-folder-id="root"]');
   await form.locator('input[name="title"]').fill("本地目录纯度验证");
   await form.locator('input[name="title"]').press("Enter");
-  await expect(page.getByRole("option", { name: /本地目录纯度验证/ })).toBeVisible();
-  await page.getByRole("option", { name: /本地目录纯度验证/ }).locator(".task-main").click();
+  await expect(page.getByRole("listitem", { name: /本地目录纯度验证/ })).toBeVisible();
+  await page.getByRole("listitem", { name: /本地目录纯度验证/ }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#newWorklog").click();
@@ -317,6 +321,7 @@ test("removed saved directory falls back safely and can be replaced", async ({ p
     };
   });
   await page.goto("/");
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await page.locator("#workspaceSetupEmpty").click();
   await page.waitForLoadState("domcontentloaded");
@@ -336,8 +341,9 @@ test("removed saved directory falls back safely and can be replaced", async ({ p
   await expect(page.locator("#chooseWorkspaceDirectory")).toHaveAccessibleName("改选本地目录");
   await expect(page.locator("#reauthorizeWorkspaceDirectory")).toBeHidden();
   await expect(page.locator(".task-item")).toHaveCount(0);
-  await expect(page.locator("#globalNewTask")).toBeDisabled();
+  await expect(page.locator(".root-create-actions .create-task-action")).toBeDisabled();
 
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await expect(page.locator("#workspaceSetupDialog")).toBeVisible();
   await page.locator("#workspaceSetupEmpty").click();
@@ -422,7 +428,7 @@ test("external description, worklog, and attachment changes are rejected", async
     const state = globalThis.__createDefaultStateForTests();
     const task = { ...state.tasks[0], id: "conflict-task", title: "冲突测试", descriptionMarkdown: "browser description" };
     await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
-    await backend.saveWorkLog({ taskId: task.id, workDate: "2026-08-13", contentMarkdown: "browser log", progressPercent: 10 });
+    const worklog = await backend.saveWorkLog({ taskId: task.id, workDate: "2026-08-13", contentMarkdown: "browser log", progressPercent: 10 });
     const attachment = await backend.putAttachment(task.id, new File(["browser attachment"], "notes.txt", { type: "text/plain" }));
     await backend.loadWorkspace();
     await backend.getWorkLog(task.id, "2026-08-13");
@@ -436,7 +442,12 @@ test("external description, worklog, and attachment changes are rejected", async
     };
     await write(taskDirectory, "description.md", "external description");
     const worklogs = await taskDirectory.getDirectoryHandle("worklogs");
-    await write(worklogs, "2026-08-13.md", "external log");
+    let worklogName = "";
+    for await (const [name, handle] of worklogs.entries()) {
+      if (handle.kind === "file" && (await (await handle.getFile()).text()).includes(`id: ${JSON.stringify(worklog.id)}\n`)) worklogName = name;
+    }
+    if (!worklogName) throw new Error("The saved worklog file could not be found.");
+    await write(worklogs, worklogName, "external log");
     const attachments = await taskDirectory.getDirectoryHandle("attachments");
     const names = [];
     for await (const [name] of attachments.entries()) names.push(name);
@@ -445,7 +456,7 @@ test("external description, worklog, and attachment changes are rejected", async
     const messages = [];
     for (const operation of [
       () => backend.saveDescription(task.id, "next description"),
-      () => backend.saveWorkLog({ taskId: task.id, workDate: "2026-08-13", contentMarkdown: "next log", progressPercent: 20 }),
+      () => backend.saveWorkLog({ id: worklog.id, taskId: task.id, workDate: worklog.workDate, contentMarkdown: "next log", progressPercent: 20 }),
       () => backend.saveAttachment(attachment.id, new Blob(["next attachment"], { type: "text/plain" })),
     ]) {
       try { await operation(); messages.push(""); }
@@ -543,7 +554,9 @@ test("permission and write failures preserve the last durable content", async ({
 
     const denied = new Proxy(directory, {
       get(target, property) {
-        if (property === "queryPermission") return async () => "denied";
+        if (property === "getFileHandle" || property === "getDirectoryHandle") return async () => {
+          throw new DOMException("本地工作区需要重新授权后才能读写。", "NotAllowedError");
+        };
         const value = Reflect.get(target, property, target);
         return typeof value === "function" ? value.bind(target) : value;
       },
@@ -682,7 +695,7 @@ test("createWritable, write, and close failures roll back the original file", as
   }
 });
 
-test("description conflicts offer cancel, conflict copy, and external reload", async ({ page }) => {
+test("worklog conflicts offer cancel, conflict copy, and external reload (TEST-V10-033)", async ({ page }) => {
   await page.addInitScript(() => {
     window.showDirectoryPicker = async () => {
       const root = await navigator.storage.getDirectory();
@@ -694,53 +707,73 @@ test("description conflicts offer cancel, conflict copy, and external reload", a
   });
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("task-workbench-state-v5", JSON.stringify(globalThis.__createDefaultStateForTests())));
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await page.locator("#workspaceSetupImport").click();
   await page.waitForLoadState("domcontentloaded");
   await expect(page.locator("#workspaceStorageStatus")).toHaveText("本地目录：conflict-ui-workspace");
-  await page.getByRole("option", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
-  await expect(page.locator("#descriptionEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
+  // TEST-V10-033：长期描述编辑器下线，外部修改冲突流程由实际选中的工作记录文件覆盖。
+  await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
 
-  const writeExternalDescription = (content) => page.evaluate(async (value) => {
+  const editor = page.locator("#worklogEditor [contenteditable='true'], #worklogEditor textarea").first();
+
+  // 先保存独立记录，按其实际 ID 找到文件后再模拟外部修改。
+  await editor.fill("browser-draft-zero");
+  await expect(page.locator("#worklogSaveStatus")).toHaveText("已保存", { timeout: 10_000 });
+  const worklogName = await page.evaluate(async () => {
+    const record = (await globalThis.__workspaceBackendForTests.listWorkLogs("task-1"))[0];
+    if (!record) throw new Error("The initial UI worklog was not saved.");
+    const root = await navigator.storage.getDirectory();
+    const workspace = await root.getDirectoryHandle("conflict-ui-workspace");
+    const task = await (await workspace.getDirectoryHandle("tasks")).getDirectoryHandle(encodeURIComponent(record.taskId));
+    const worklogs = await task.getDirectoryHandle("worklogs");
+    for await (const [name, handle] of worklogs.entries()) {
+      if (handle.kind === "file" && (await (await handle.getFile()).text()).includes(`id: ${JSON.stringify(record.id)}\n`)) return name;
+    }
+    throw new Error("The saved UI worklog file could not be found.");
+  });
+  const writeExternalWorklog = (content) => page.evaluate(async ({ name, value }) => {
     const root = await navigator.storage.getDirectory();
     const workspace = await root.getDirectoryHandle("conflict-ui-workspace");
     const task = await (await workspace.getDirectoryHandle("tasks")).getDirectoryHandle(encodeURIComponent("task-1"));
-    const writable = await (await task.getFileHandle("description.md")).createWritable();
+    const worklogs = await task.getDirectoryHandle("worklogs", { create: true });
+    const writable = await (await worklogs.getFileHandle(name)).createWritable();
     await writable.write(value);
     await writable.close();
-  }, content);
-  const editor = page.locator("#descriptionEditor [contenteditable='true'], #descriptionEditor textarea").first();
-
-  await writeExternalDescription("external-one");
+  }, { name: worklogName, value: content });
+  await writeExternalWorklog("external-one");
   await editor.fill("browser-draft-one");
   await expect(page.locator("#conflictDialog")).toBeVisible({ timeout: 5_000 });
   await page.locator("#conflictCancel").click();
-  await expect(page.locator("#descriptionSaveStatus")).toContainText("已被其它程序修改");
+  await expect(page.locator("#worklogSaveStatus")).toContainText("已被其它程序修改");
   await expect(editor).toHaveValue("browser-draft-one");
 
-  await page.locator("#descriptionRetry").click();
+  await page.locator("#worklogRetry").click();
   await expect(page.locator("#conflictDialog")).toBeVisible();
   await page.locator("#conflictCopy").click();
-  await expect(page.locator("#toast")).toContainText("已保存为 description.conflict-");
-  await expect(page.locator("#descriptionEditor textarea")).toHaveValue("external-one", { timeout: 20_000 });
-  const copy = await page.evaluate(async () => {
+  await expect(page.locator("#worklogEditor textarea")).toHaveValue("external-one", { timeout: 20_000 });
+  const copy = await page.evaluate(async (originalName) => {
     const root = await navigator.storage.getDirectory();
     const workspace = await root.getDirectoryHandle("conflict-ui-workspace");
     const task = await (await workspace.getDirectoryHandle("tasks")).getDirectoryHandle(encodeURIComponent("task-1"));
-    for await (const [name, handle] of task.entries()) {
-      if (handle.kind === "file" && name.startsWith("description.conflict-")) return (await handle.getFile()).text();
+    const worklogs = await task.getDirectoryHandle("worklogs");
+    for await (const [name, handle] of worklogs.entries()) {
+      if (handle.kind === "file" && name !== originalName && name.includes(".conflict-")) return { name, content: await (await handle.getFile()).text() };
     }
-    return "";
-  });
-  expect(copy.trimEnd()).toBe("browser-draft-one");
+    return null;
+  }, worklogName);
+  expect(copy).not.toBeNull();
+  expect(copy.content.trimEnd()).toBe("browser-draft-one");
+  await expect(page.locator("#toast")).toContainText(`已保存为 worklogs/${copy.name}`);
 
-  await writeExternalDescription("external-two");
-  const refreshedEditor = page.locator("#descriptionEditor [contenteditable='true'], #descriptionEditor textarea").first();
+  await writeExternalWorklog("external-two");
+  const refreshedEditor = page.locator("#worklogEditor [contenteditable='true'], #worklogEditor textarea").first();
   await refreshedEditor.fill("browser-draft-two");
   await expect(page.locator("#conflictDialog")).toBeVisible({ timeout: 5_000 });
   await page.locator("#conflictReload").click();
-  await expect(page.locator("#descriptionEditor textarea")).toHaveValue("external-two", { timeout: 20_000 });
+  await expect(page.locator("#worklogEditor textarea")).toHaveValue("external-two", { timeout: 20_000 });
 });
 
 test("task delete, UI undo, and reload restore all local task files", async ({ page }) => {
@@ -755,13 +788,14 @@ test("task delete, UI undo, and reload restore all local task files", async ({ p
   });
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("task-workbench-state-v5", JSON.stringify(globalThis.__createDefaultStateForTests())));
+  await openSettingsDrawer(page);
   await page.locator("#chooseWorkspaceDirectory").click();
   await Promise.all([
     page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame()),
     page.locator("#workspaceSetupImport").click(),
   ]);
   await expect(page.locator("html")).toHaveAttribute("data-app-ready", "true");
-  await page.getByRole("option", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogEditor")).toHaveAttribute("data-editor-state", /ready|fallback/, { timeout: 20_000 });
   await page.locator("#worklogEditor [contenteditable='true'], #worklogEditor textarea").first().fill("删除撤销后仍在");
@@ -771,17 +805,17 @@ test("task delete, UI undo, and reload restore all local task files", async ({ p
   await expect(page.locator(".attachment-row")).toHaveCount(1);
   await page.locator("#detailClose").click();
 
-  const row = page.getByRole("option", { name: /确定今天最重要的一件事/ });
+  const row = page.getByRole("listitem", { name: /确定今天最重要的一件事/ });
   await row.getByRole("button", { name: "更多任务操作" }).click();
   await page.locator("#moveDelete").click();
   await page.locator("#confirmOk").click();
   await expect(row).toHaveCount(0);
   await page.getByRole("button", { name: "撤销" }).click();
-  await expect(page.getByRole("option", { name: /确定今天最重要的一件事/ })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: /确定今天最重要的一件事/ })).toBeVisible();
   await expect(page.locator("#toast")).toContainText("撤销已保存");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-app-ready", "true");
-  await page.getByRole("option", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
+  await page.getByRole("listitem", { name: /确定今天最重要的一件事/ }).locator(".task-main").click();
   await page.locator("#worklogTab").click();
   await expect(page.locator("#worklogHistory")).toContainText("删除撤销后仍在");
   await page.locator("#attachmentsTab").click();
@@ -796,3 +830,582 @@ test("task delete, UI undo, and reload restore all local task files", async ({ p
   });
   expect(layout).not.toContain(encodeURIComponent("task-1"));
 });
+
+// TEST-V10-019：附件文件树后端能力。以下用例直接驱动 LocalDirectoryBackend，验证路径规则、
+// 安全写入协议（写新位置→校验→删旧位置→改元数据）与失败回滚。
+
+async function openFolderWorkspace(page, directoryName) {
+  await page.goto("/");
+  await page.waitForFunction(() => Boolean(globalThis.__localDirectoryBackendForTests));
+  return page.evaluate(async ({ directoryName }) => {
+    const root = await navigator.storage.getDirectory();
+    try { await root.removeEntry(directoryName, { recursive: true }); } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== "NotFoundError") throw error;
+    }
+    await root.getDirectoryHandle(directoryName, { create: true });
+    return directoryName;
+  }, { directoryName });
+}
+
+test("attachment folders: creation rules, depth limits and empty-folder persistence (TEST-V10-019)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-folder-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-folder-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "folder-task", title: "文件夹任务", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+
+    const errors = {};
+    const attempt = async (key, run) => {
+      try { await run(); errors[key] = ""; } catch (error) { errors[key] = error.message; }
+    };
+    await attempt("tooDeep", () => backend.createAttachmentFolder(task.id, "A/B/C/D/E"));
+    await attempt("illegalName", () => backend.createAttachmentFolder(task.id, "归档/报告?"));
+    await attempt("reservedName", () => backend.createAttachmentFolder(task.id, "归档/CON"));
+    await attempt("missingParent", () => backend.createAttachmentFolder(task.id, "X/Y"));
+    await backend.createAttachmentFolder(task.id, "A");
+    await backend.createAttachmentFolder(task.id, "A/B");
+    await backend.createAttachmentFolder(task.id, "A/B/C");
+    await backend.createAttachmentFolder(task.id, "A/B/C/D");
+    await attempt("duplicate", () => backend.createAttachmentFolder(task.id, "A/B"));
+    const before = await backend.listAttachmentFolders(task.id);
+    backend.close();
+
+    // 重新打开同一个工作区：空目录必须还在（元数据里的 attachmentFolders 才是事实源）。
+    const reopened = new globalThis.__localDirectoryBackendForTests(directory);
+    await reopened.loadWorkspace();
+    const after = await reopened.listAttachmentFolders(task.id);
+    reopened.close();
+
+    const tasks = await directory.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const taskFile = JSON.parse(await (await (await taskDirectory.getFileHandle("task.json")).getFile()).text());
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const diskEntries = [];
+    for await (const [name, handle] of attachments.entries()) diskEntries.push(`${handle.kind}:${name}`);
+    return {
+      errors,
+      before,
+      after,
+      schemaVersion: taskFile.schemaVersion,
+      attachmentFolders: taskFile.attachmentFolders,
+      diskEntries,
+    };
+  });
+
+  expect(result.errors.tooDeep).toContain("最多 4 层");
+  expect(result.errors.illegalName).toContain("不能包含");
+  expect(result.errors.reservedName).toContain("保留名称");
+  expect(result.errors.missingParent).toContain("不存在");
+  expect(result.errors.duplicate).toContain("已存在");
+  expect(result.before).toEqual(["A", "A/B", "A/B/C", "A/B/C/D"]);
+  expect(result.after).toEqual(result.before);
+  expect(result.schemaVersion).toBe(4);
+  expect(result.attachmentFolders).toEqual(["A", "A/B", "A/B/C", "A/B/C/D"]);
+  expect(result.diskEntries).toEqual(["directory:A"]);
+});
+
+test("uploading a folder stores it as real nested directories (TEST-V10-020)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-upload-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-upload-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "upload-task", title: "上传任务", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+
+    const nested = await backend.putAttachment(task.id, new File(["嵌套内容"], "报告/2026/预算.xlsx", { type: "application/vnd.ms-excel" }));
+    const plain = await backend.putAttachment(task.id, new File(["扁平内容"], "扁平.txt", { type: "text/plain" }));
+    const errors = {};
+    try { await backend.putAttachment(task.id, new File(["x"], "a/b/c/d/e/deep.txt")); } catch (error) { errors.tooDeep = error.message; }
+    try { await backend.putAttachment(task.id, new File(["x"], "归档/报?告/x.txt")); } catch (error) { errors.illegal = error.message; }
+
+    const folders = await backend.listAttachmentFolders(task.id);
+    const metas = await backend.listAttachments(task.id);
+    const nestedMeta = metas.find((item) => item.id === nested.id);
+    const plainMeta = metas.find((item) => item.id === plain.id);
+    const text = await (await backend.readAttachment(nested.id)).text();
+
+    const tasks = await directory.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const rootEntries = [];
+    for await (const [name, handle] of attachments.entries()) rootEntries.push(`${handle.kind}:${name}`);
+    const year = await (await attachments.getDirectoryHandle("报告")).getDirectoryHandle("2026");
+    const yearEntries = [];
+    for await (const [name] of year.entries()) yearEntries.push(name);
+    const taskFile = JSON.parse(await (await (await taskDirectory.getFileHandle("task.json")).getFile()).text());
+    backend.close();
+    return {
+      errors,
+      folders,
+      nestedName: nestedMeta?.name ?? null,
+      nestedFolder: nestedMeta?.folder ?? null,
+      nestedKind: nestedMeta?.kind ?? null,
+      plainName: plainMeta?.name ?? null,
+      plainHasFolder: Object.prototype.hasOwnProperty.call(plainMeta ?? {}, "folder"),
+      text,
+      rootEntries,
+      yearEntries,
+      attachmentFolders: taskFile.attachmentFolders,
+      schemaVersion: taskFile.schemaVersion,
+    };
+  });
+
+  expect(result.errors.tooDeep).toContain("最多 4 层");
+  expect(result.errors.illegal).toContain("不能包含");
+  expect(result.folders).toEqual(["报告", "报告/2026"]);
+  expect(result.nestedName).toBe("预算.xlsx");
+  expect(result.nestedFolder).toBe("报告/2026");
+  expect(result.nestedKind).toBe("office");
+  expect(result.plainName).toBe("扁平.txt");
+  expect(result.plainHasFolder).toBe(false);
+  expect(result.text).toBe("嵌套内容");
+  expect(result.rootEntries.filter((entry) => entry.startsWith("directory:"))).toEqual(["directory:报告"]);
+  const rootFiles = result.rootEntries.filter((entry) => entry.startsWith("file:"));
+  expect(rootFiles).toHaveLength(1);
+  expect(rootFiles[0].endsWith("--扁平.txt")).toBe(true);
+  expect(result.yearEntries.some((name) => name.endsWith("--预算.xlsx"))).toBe(true);
+  expect(result.attachmentFolders).toEqual(["报告", "报告/2026"]);
+  expect(result.schemaVersion).toBe(4);
+});
+
+test("moving an attachment keeps content and hash, and rewrites the disk location (TEST-V10-019)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-move-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-move-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "move-task", title: "移动任务", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+    await backend.createAttachmentFolder(task.id, "归档");
+    await backend.createAttachmentFolder(task.id, "归档/2026");
+    const attachment = await backend.putAttachment(task.id, new File(["移动前内容"], "报告.pdf", { type: "application/pdf" }));
+    const beforeMeta = (await backend.listAttachments(task.id))[0];
+
+    let missingFolderError = "";
+    try { await backend.moveAttachment(attachment.id, "不存在"); } catch (error) { missingFolderError = error.message; }
+    await backend.moveAttachment(attachment.id, "归档/2026");
+    const movedMeta = (await backend.listAttachments(task.id))[0];
+    const movedText = await (await backend.readAttachment(attachment.id)).text();
+
+    const tasks = await directory.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const rootEntries = [];
+    for await (const [name, handle] of attachments.entries()) rootEntries.push(`${handle.kind}:${name}`);
+    const archive = await attachments.getDirectoryHandle("归档");
+    const archiveEntries = [];
+    for await (const [name, handle] of archive.entries()) archiveEntries.push(`${handle.kind}:${name}`);
+    const nestedEntries = [];
+    for await (const [name] of (await archive.getDirectoryHandle("2026")).entries()) nestedEntries.push(name);
+
+    // 再移动回根目录：folder 键必须被移除，而不是留下空字符串。
+    await backend.moveAttachment(attachment.id, "");
+    const backMeta = (await backend.listAttachments(task.id))[0];
+    const backEntries = [];
+    for await (const [name, handle] of attachments.entries()) backEntries.push(`${handle.kind}:${name}`);
+    backend.close();
+    return {
+      missingFolderError,
+      beforeFolder: beforeMeta?.folder ?? null,
+      beforeHash: beforeMeta?.contentHash ?? null,
+      movedFolder: movedMeta?.folder ?? null,
+      movedHash: movedMeta?.contentHash ?? null,
+      backHasFolderKey: Object.prototype.hasOwnProperty.call(backMeta ?? {}, "folder"),
+      movedText,
+      rootEntries,
+      archiveEntries,
+      nestedEntries,
+      backEntries,
+    };
+  });
+
+  expect(result.missingFolderError).toContain("不存在");
+  expect(result.beforeFolder).toBeNull();
+  expect(result.movedFolder).toBe("归档/2026");
+  expect(result.movedHash).toBe(result.beforeHash);
+  expect(result.movedText).toBe("移动前内容");
+  expect(result.backHasFolderKey).toBe(false);
+  expect(result.rootEntries).toEqual(["directory:归档"]);
+  expect(result.archiveEntries).toEqual(["directory:2026"]);
+  expect(result.nestedEntries.some((name) => name.endsWith("--报告.pdf"))).toBe(true);
+  expect(result.backEntries).toEqual(expect.arrayContaining(["directory:归档", expect.stringMatching(/--报告\.pdf$/)]));
+});
+
+test("renaming an attachment folder rewrites descendants and drops the old directory (TEST-V10-019)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-folder-rename-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-folder-rename-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "rename-folder-task", title: "改目录名", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+    await backend.createAttachmentFolder(task.id, "旧目录");
+    await backend.createAttachmentFolder(task.id, "旧目录/子目录");
+    await backend.createAttachmentFolder(task.id, "另一个");
+    const attachment = await backend.putAttachment(task.id, new File(["改名后仍在"], "截图.png", { type: "image/png" }));
+    await backend.moveAttachment(attachment.id, "旧目录/子目录");
+
+    const errors = {};
+    try { await backend.renameAttachmentFolder(task.id, "", "x"); } catch (error) { errors.root = error.message; }
+    try { await backend.renameAttachmentFolder(task.id, "另一个", "旧目录"); } catch (error) { errors.existing = error.message; }
+    try { await backend.renameAttachmentFolder(task.id, "不存在的目录", "x"); } catch (error) { errors.missing = error.message; }
+    const target = await backend.renameAttachmentFolder(task.id, "旧目录", "新目录");
+    const folders = await backend.listAttachmentFolders(task.id);
+    const meta = (await backend.listAttachments(task.id))[0];
+    const text = await (await backend.readAttachment(attachment.id)).text();
+
+    const tasks = await directory.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const rootEntries = [];
+    for await (const [name, handle] of attachments.entries()) rootEntries.push(`${handle.kind}:${name}`);
+    const nested = await (await attachments.getDirectoryHandle("新目录")).getDirectoryHandle("子目录");
+    const nestedEntries = [];
+    for await (const [name] of nested.entries()) nestedEntries.push(name);
+    backend.close();
+    return { errors, target, folders, folder: meta?.folder ?? null, text, rootEntries, nestedEntries };
+  });
+
+  expect(result.errors.root).toContain("不能重命名根目录");
+  expect(result.errors.existing).toContain("已存在");
+  expect(result.errors.missing).toContain("不存在");
+  expect(result.target).toBe("新目录");
+  expect(result.folders).toEqual(["另一个", "新目录", "新目录/子目录"]);
+  expect(result.folder).toBe("新目录/子目录");
+  expect(result.text).toBe("改名后仍在");
+  expect(result.rootEntries).toEqual(["directory:新目录", "directory:另一个"]);
+  expect(result.nestedEntries.some((name) => name.endsWith("--截图.png"))).toBe(true);
+});
+
+test("moving an attachment folder to another parent relocates the whole subtree (TEST-V10-020)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-folder-move-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-folder-move-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "move-folder-task", title: "移动目录", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+    await backend.createAttachmentFolder(task.id, "报告");
+    await backend.createAttachmentFolder(task.id, "报告/2026");
+    await backend.createAttachmentFolder(task.id, "归档");
+    const attachment = await backend.putAttachment(task.id, new File(["跨父级移动"], "预算.xlsx", { type: "application/vnd.ms-excel" }));
+    await backend.moveAttachment(attachment.id, "报告/2026");
+
+    const errors = {};
+    const attempt = async (key, run) => {
+      try { errors[key] = `ok:${await run()}`; } catch (error) { errors[key] = error.message; }
+    };
+    await attempt("intoDescendant", () => backend.moveAttachmentFolder(task.id, "报告", "报告/2026"));
+    await attempt("missingParent", () => backend.moveAttachmentFolder(task.id, "归档", "不存在"));
+    // 移到自己当前所在的上级 = 路径不变，按无操作处理（拖到面包屑根目录就是这种情况）。
+    await attempt("sameParent", () => backend.moveAttachmentFolder(task.id, "归档", ""));
+
+    const target = await backend.moveAttachmentFolder(task.id, "报告", "归档");
+    const folders = await backend.listAttachmentFolders(task.id);
+    const meta = (await backend.listAttachments(task.id))[0];
+    const text = await (await backend.readAttachment(attachment.id)).text();
+
+    const tasks = await directory.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const rootEntries = [];
+    for await (const [name, handle] of attachments.entries()) rootEntries.push(`${handle.kind}:${name}`);
+    const moved = await (await (await attachments.getDirectoryHandle("归档")).getDirectoryHandle("报告")).getDirectoryHandle("2026");
+    const movedEntries = [];
+    for await (const [name] of moved.entries()) movedEntries.push(name);
+    backend.close();
+    return {
+      errors,
+      target,
+      folders,
+      folder: meta?.folder ?? null,
+      text,
+      rootEntries,
+      movedEntries,
+    };
+  });
+
+  expect(result.errors.intoDescendant).toContain("不能把");
+  expect(result.errors.missingParent).toContain("不存在");
+  expect(result.errors.sameParent).toBe("ok:归档");
+  expect(result.target).toBe("归档/报告");
+  expect(result.folders).toEqual(["归档", "归档/报告", "归档/报告/2026"]);
+  expect(result.folder).toBe("归档/报告/2026");
+  expect(result.text).toBe("跨父级移动");
+  expect(result.rootEntries).toEqual(["directory:归档"]);
+  expect(result.movedEntries.some((name) => name.endsWith("--预算.xlsx"))).toBe(true);
+});
+
+test("importing a snapshot restores empty attachment folders (TEST-V10-022)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-folder-import-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-folder-import-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "import-folder-task", title: "导入目录", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+    await backend.createAttachmentFolder(task.id, "归档");
+    await backend.createAttachmentFolder(task.id, "归档/空目录");
+    await backend.putAttachment(task.id, new File(["预算内容"], "归档/预算.xlsx", { type: "application/vnd.ms-excel" }));
+    const snapshot = await backend.exportSnapshot();
+    backend.close();
+
+    try { await root.removeEntry("attachment-folder-import-target", { recursive: true }); } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== "NotFoundError") throw error;
+    }
+    const target = await root.getDirectoryHandle("attachment-folder-import-target", { create: true });
+    const imported = new globalThis.__localDirectoryBackendForTests(target);
+    await imported.importSnapshot(snapshot);
+    const folders = await imported.listAttachmentFolders(task.id);
+    const metas = await imported.listAttachments(task.id);
+    // 空目录能改名，说明磁盘目录真的建出来了（不是只写在元数据里）。
+    let renameError = "";
+    try { await imported.renameAttachmentFolder(task.id, "归档/空目录", "改过名"); } catch (error) { renameError = error.message; }
+    const afterRename = await imported.listAttachmentFolders(task.id);
+    imported.close();
+
+    const tasks = await target.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const archive = await attachments.getDirectoryHandle("归档");
+    const diskEntries = [];
+    for await (const [name, handle] of archive.entries()) diskEntries.push(`${handle.kind}:${name}`);
+    const taskFile = JSON.parse(await (await (await taskDirectory.getFileHandle("task.json")).getFile()).text());
+    return {
+      exportedFolders: snapshot.attachmentFolders?.[task.id] ?? null,
+      folders,
+      metas: metas.map((item) => ({ name: item.name, folder: item.folder ?? "" })),
+      renameError,
+      afterRename,
+      diskEntries,
+      attachmentFolders: taskFile.attachmentFolders,
+    };
+  });
+
+  expect(result.exportedFolders).toEqual(["归档", "归档/空目录"]);
+  expect(result.folders).toEqual(["归档", "归档/空目录"]);
+  expect(result.metas).toEqual([{ name: "预算.xlsx", folder: "归档" }]);
+  expect(result.renameError).toBe("");
+  expect(result.afterRename).toEqual(["归档", "归档/改过名"]);
+  expect(result.diskEntries.filter((entry) => entry.startsWith("directory:"))).toEqual(["directory:改过名"]);
+  const fileEntries = result.diskEntries.filter((entry) => entry.startsWith("file:"));
+  expect(fileEntries).toHaveLength(1);
+  expect(fileEntries[0].endsWith("--预算.xlsx")).toBe(true);
+  expect(result.attachmentFolders).toEqual(["归档", "归档/改过名"]);
+});
+
+test("deleting an attachment folder removes files, metadata and writes tombstones (TEST-V10-019)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-folder-delete-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-folder-delete-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "delete-folder-task", title: "递归删除", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+    await backend.createAttachmentFolder(task.id, "待删");
+    await backend.createAttachmentFolder(task.id, "待删/子目录");
+    const kept = await backend.putAttachment(task.id, new File(["保留的附件"], "保留.txt", { type: "text/plain" }));
+    const doomedRoot = await backend.putAttachment(task.id, new File(["根层待删"], "根层.txt", { type: "text/plain" }));
+    const doomedNested = await backend.putAttachment(task.id, new File(["子层待删"], "子层.txt", { type: "text/plain" }));
+    await backend.moveAttachment(doomedRoot.id, "待删");
+    await backend.moveAttachment(doomedNested.id, "待删/子目录");
+
+    const deleted = await backend.deleteAttachmentFolder(task.id, "待删");
+    const folders = await backend.listAttachmentFolders(task.id);
+    const remaining = await backend.listAttachments(task.id);
+    const keptText = await (await backend.readAttachment(kept.id)).text();
+    const doomedRead = await backend.readAttachment(doomedNested.id);
+    let repeatError = "";
+    try { await backend.deleteAttachmentFolder(task.id, "待删"); } catch (error) { repeatError = error.message; }
+
+    const tasks = await directory.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const diskEntries = [];
+    for await (const [name, handle] of attachments.entries()) diskEntries.push(`${handle.kind}:${name}`);
+    const index = JSON.parse(await (await (await directory.getFileHandle("workspace.json")).getFile()).text());
+    const tombstoned = (index.tombstones ?? []).filter((item) => item.entityType === "attachment").map((item) => item.entityId);
+    backend.close();
+    return { deleted, folders, remainingIds: remaining.map((item) => item.id), keptText, doomedRead, repeatError, diskEntries, tombstoned };
+  });
+
+  expect(result.deleted).toHaveLength(2);
+  expect(new Set(result.deleted).size).toBe(2);
+  expect(result.folders).toEqual([]);
+  expect(result.remainingIds).toHaveLength(1);
+  expect(result.keptText).toBe("保留的附件");
+  expect(result.doomedRead).toBeNull();
+  expect(result.repeatError).toContain("不存在");
+  expect(result.diskEntries).toHaveLength(1);
+  expect(result.diskEntries[0].endsWith("--保留.txt")).toBe(true);
+  for (const id of result.deleted) expect(result.tombstoned).toContain(id);
+});
+
+test("failed folder rename and attachment move roll back without losing content (TEST-V10-019)", async ({ page }) => {
+  await openFolderWorkspace(page, "attachment-rollback-workspace");
+  const result = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle("attachment-rollback-workspace");
+    const backend = new globalThis.__localDirectoryBackendForTests(directory);
+    const state = globalThis.__createDefaultStateForTests();
+    const task = { ...state.tasks[0], id: "rollback-task", title: "回滚任务", descriptionMarkdown: "" };
+    await backend.saveWorkspaceIndex({ ...state, tasks: [task] });
+    await backend.createAttachmentFolder(task.id, "源目录");
+    await backend.createAttachmentFolder(task.id, "目标目录");
+    const attachment = await backend.putAttachment(task.id, new File(["必须保住的内容"], "重要.txt", { type: "text/plain" }));
+    await backend.moveAttachment(attachment.id, "源目录");
+    backend.close();
+
+    const tasks = await directory.getDirectoryHandle("tasks");
+    const taskDirectory = await tasks.getDirectoryHandle(encodeURIComponent(task.id));
+    const originalGetFileHandle = taskDirectory.getFileHandle.bind(taskDirectory);
+    const originalGetDirectoryHandle = taskDirectory.getDirectoryHandle.bind(taskDirectory);
+
+    // 场景一：改目录名时 task.json 写入失败 → 新建的目标目录必须被回滚，源目录与元数据保持原样。
+    const failingTaskDirectory = new Proxy(taskDirectory, {
+      get(target, property) {
+        if (property === "getFileHandle") {
+          return async (name, options) => {
+            const handle = await originalGetFileHandle(name, options);
+            if (name !== "task.json") return handle;
+            return new Proxy(handle, {
+              get(fileTarget, fileProperty) {
+                if (fileProperty === "createWritable") return async () => { throw new DOMException("injected task.json write failure", "QuotaExceededError"); };
+                const value = Reflect.get(fileTarget, fileProperty, fileTarget);
+                return typeof value === "function" ? value.bind(fileTarget) : value;
+              },
+            });
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const failingTasks = new Proxy(tasks, {
+      get(target, property) {
+        if (property === "getDirectoryHandle") return async (name, options) => name === encodeURIComponent(task.id) ? failingTaskDirectory : target.getDirectoryHandle(name, options);
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const failingRoot = new Proxy(directory, {
+      get(target, property) {
+        if (property === "getDirectoryHandle") return async (name, options) => name === "tasks" ? failingTasks : target.getDirectoryHandle(name, options);
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const failingBackend = new globalThis.__localDirectoryBackendForTests(failingRoot);
+    await failingBackend.loadWorkspace();
+    let renameError = "";
+    try { await failingBackend.renameAttachmentFolder(task.id, "源目录", "改名后目录"); } catch (error) { renameError = error.message; }
+    failingBackend.close();
+
+    const attachments = await taskDirectory.getDirectoryHandle("attachments");
+    const afterRenameEntries = [];
+    for await (const [name, handle] of attachments.entries()) afterRenameEntries.push(`${handle.kind}:${name}`);
+    let orphanCheck = "missing";
+    try {
+      const orphan = await attachments.getDirectoryHandle("改名后目录");
+      const names = [];
+      for await (const [name] of orphan.entries()) names.push(name);
+      orphanCheck = `exists:${names.length}`;
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== "NotFoundError") throw error;
+    }
+
+    // 场景二：移动附件时删除源文件失败 → 目标副本必须被回滚，源文件与 folder 元数据保持原样。
+    const failingAttachments = new Proxy(attachments, {
+      get(target, property) {
+        if (property === "getDirectoryHandle") {
+          return async (name, options) => {
+            const handle = await target.getDirectoryHandle(name, options);
+            if (name !== "源目录") return handle;
+            return new Proxy(handle, {
+              get(dirTarget, dirProperty) {
+                if (dirProperty === "removeEntry") return async () => { throw new DOMException("injected remove failure", "AbortError"); };
+                const value = Reflect.get(dirTarget, dirProperty, dirTarget);
+                return typeof value === "function" ? value.bind(dirTarget) : value;
+              },
+            });
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const moveTaskDirectory = new Proxy(taskDirectory, {
+      get(target, property) {
+        if (property === "getDirectoryHandle") return async (name, options) => name === "attachments" ? failingAttachments : originalGetDirectoryHandle(name, options);
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const moveTasks = new Proxy(tasks, {
+      get(target, property) {
+        if (property === "getDirectoryHandle") return async (name, options) => name === encodeURIComponent(task.id) ? moveTaskDirectory : target.getDirectoryHandle(name, options);
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const moveRoot = new Proxy(directory, {
+      get(target, property) {
+        if (property === "getDirectoryHandle") return async (name, options) => name === "tasks" ? moveTasks : target.getDirectoryHandle(name, options);
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const moveBackend = new globalThis.__localDirectoryBackendForTests(moveRoot);
+    await moveBackend.loadWorkspace();
+    let moveError = "";
+    try { await moveBackend.moveAttachment(attachment.id, "目标目录"); } catch (error) { moveError = error.message; }
+    moveBackend.close();
+
+    const verify = new globalThis.__localDirectoryBackendForTests(directory);
+    await verify.loadWorkspace();
+    const meta = (await verify.listAttachments(task.id))[0];
+    const text = await (await verify.readAttachment(attachment.id)).text();
+    const folders = await verify.listAttachmentFolders(task.id);
+    const sourceEntries = [];
+    for await (const [name] of (await attachments.getDirectoryHandle("源目录")).entries()) sourceEntries.push(name);
+    const targetEntries = [];
+    for await (const [name] of (await attachments.getDirectoryHandle("目标目录")).entries()) targetEntries.push(name);
+    const leftoverTemporary = [];
+    for await (const [name] of taskDirectory.entries()) if (name.startsWith("tmp-")) leftoverTemporary.push(name);
+    verify.close();
+    return {
+      renameError,
+      moveError,
+      afterRenameEntries,
+      orphanCheck,
+      folder: meta?.folder ?? null,
+      text,
+      folders,
+      sourceEntries,
+      targetEntries,
+      leftoverTemporary,
+    };
+  });
+
+  expect(result.renameError).toBeTruthy();
+  expect(result.afterRenameEntries.sort()).toEqual(["directory:源目录", "directory:目标目录"].sort());
+  expect(result.orphanCheck).toBe("missing");
+  expect(result.moveError).toContain("移动失败");
+  expect(result.folder).toBe("源目录");
+  expect(result.text).toBe("必须保住的内容");
+  expect(result.folders.sort()).toEqual(["源目录", "目标目录"].sort());
+  expect(result.sourceEntries.some((name) => name.endsWith("--重要.txt"))).toBe(true);
+  expect(result.targetEntries).toEqual([]);
+  expect(result.leftoverTemporary).toEqual([]);
+});
+

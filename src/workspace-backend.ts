@@ -7,6 +7,7 @@ export interface WorkspaceLoadResult {
   state: AppState;
   recovered: boolean;
   message: string;
+  workspaceId?: string;
 }
 
 export interface WorkspaceSnapshot {
@@ -14,6 +15,9 @@ export interface WorkspaceSnapshot {
   workLogs: WorkLog[];
   attachments: AttachmentMeta[];
   attachmentBlobs: Map<string, Blob>;
+  // TEST-V10-022：附件目录清单（taskId → 相对路径）。空目录不在附件元数据里，必须单独随快照与备份往返，
+  // 否则「新建后导出再导入」会凭空少掉空文件夹。
+  attachmentFolders?: Record<string, string[]>;
   metadata?: WorkspaceSnapshotMetadata;
 }
 
@@ -43,7 +47,7 @@ export interface SnapshotContentSummary {
 }
 
 export interface WorkspaceSnapshotMetadata {
-  schemaVersion: 6;
+  schemaVersion: 6 | 7;
   workspaceId: string;
   snapshotId: string;
   parentSnapshotId: string | null;
@@ -82,6 +86,7 @@ export class WorkspaceConflictError extends Error {
 export interface WorkspaceBackend {
   readonly available: boolean;
   readonly errorMessage: string;
+  readonly workspaceId?: string | undefined;
 
   loadWorkspace(): Promise<WorkspaceLoadResult>;
   saveWorkspaceIndex(state: AppState): Promise<void>;
@@ -91,9 +96,12 @@ export interface WorkspaceBackend {
   saveDescription(taskId: string, descriptionMarkdown: string): Promise<void>;
 
   getWorkLog(taskId: string, workDate: string, recordId?: string): Promise<WorkLog | null>;
-  listWorkLogs(taskId: string): Promise<WorkLog[]>;
+  listWorkLogs(taskId: string, includeDeleted?: boolean): Promise<WorkLog[]>;
   saveWorkLog(input: WorkLogInput, now?: number): Promise<WorkLog>;
-  // TEST-V08-024：把记录移动到另一个日期；同任务同日期已存在记录时报错。返回移动后的记录。
+  setWorkLogFixed(id: string, fixed: boolean, now?: number): Promise<WorkLog>;
+  purgeWorkLog(id: string): Promise<void>;
+  readWorkLogAttachment?(recordId: string, attachmentId: string): Promise<Blob | null>;
+  // TEST-V08-024：未固定叶子可以改日期；同一任务同一天允许多条独立记录。返回移动后的记录。
   changeWorkLogDate(id: string, workDate: string, now?: number): Promise<WorkLog>;
   deleteWorkLog(id: string): Promise<void>;
   restoreWorkLog(record: WorkLog): Promise<void>;
@@ -104,6 +112,17 @@ export interface WorkspaceBackend {
   saveAttachment(id: string, content: Blob): Promise<void>;
   renameAttachment(id: string, name: string): Promise<void>;
   deleteAttachment(id: string): Promise<void>;
+  // TEST-V10-019：附件文件树能力。File System Access API 没有 move/rename，实现统一走
+  // “写入新位置并校验 → 删除旧位置 → 改元数据”，任一步失败都回滚新文件并保留原状。
+  // 目录路径为 "/" 分隔的相对路径，"" 表示根目录；层数上限见 ATTACHMENT_FOLDER_MAX_DEPTH。
+  listAttachmentFolders(taskId: string): Promise<string[]>;
+  createAttachmentFolder(taskId: string, path: string): Promise<string>;
+  renameAttachmentFolder(taskId: string, path: string, name: string): Promise<string>;
+  // 跨父级移动目录（拖拽到别的目录）；目标不能是自己或自己的子孙，返回移动后的路径。
+  moveAttachmentFolder(taskId: string, path: string, targetFolder: string): Promise<string>;
+  moveAttachment(id: string, targetFolder: string): Promise<void>;
+  // 递归删除目录及其下全部附件，返回被删除的附件 id（供引用同步与提示使用）。
+  deleteAttachmentFolder(taskId: string, path: string): Promise<string[]>;
   saveConflictCopy(target: WorkspaceConflictTarget, content: Blob): Promise<string>;
   estimateStorage(): Promise<StorageEstimate>;
   // TEST-V08-020：可选能力，用系统文件选择器定位到任务目录（纯 Web 无法直接呼出资源管理器）。

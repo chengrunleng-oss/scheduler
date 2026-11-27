@@ -2,12 +2,51 @@ import { canAddFolder, canMoveFolder, getFolderDepth, normalizeText } from "../d
 import type { Folder, FolderDeleteStrategy, FolderDraft } from "../types.js";
 import type { Elements } from "./selectors.js";
 
+export interface PromptTextOptions {
+  title: string;
+  label: string;
+  value?: string;
+  placeholder?: string;
+  confirmText?: string;
+  // 返回错误文案则不关闭弹窗、把错误显示在输入框下方；返回 null 表示通过。
+  validate?: (value: string) => string | null;
+  // TEST-V10-021：可选附加开关（如「同时更新 Markdown 引用（N 处）」），勾选结果随输入一起返回。
+  toggle?: {
+    label: string;
+    checked?: boolean;
+    // 随输入实时更新的说明文字（例如预览引用文字会改成什么）。
+    describe?: (value: string) => string;
+  };
+}
+
+export interface PromptTextResult {
+  value: string;
+  toggle: boolean;
+}
+
+export interface ChoiceOption {
+  value: string;
+  label: string;
+}
+
+export interface ChooseOptionOptions {
+  title: string;
+  label: string;
+  value?: string;
+  options: ChoiceOption[];
+}
+
 export interface Dialogs {
   editFolder(folder: Folder | null, folders: Folder[], initialParentId?: string | null): Promise<FolderDraft | null>;
   moveFolder(folder: Folder, folders: Folder[]): Promise<{ parentId: string | null; targetIndex: number } | null>;
   chooseFolderDeletion(folder: Folder, childFolderCount: number, taskCount: number): Promise<FolderDeleteStrategy | null>;
   confirm(title: string, message: string): Promise<boolean>;
   chooseWorkspaceSetup(directoryName: string): Promise<"import" | "empty" | null>;
+  // TEST-V10-020：通用文本输入与单选项弹窗（附件文件夹新建/重命名、移动附件与目录）。
+  promptText(options: PromptTextOptions): Promise<PromptTextResult | null>;
+  chooseOption(options: ChooseOptionOptions): Promise<string | null>;
+  // TEST-V10-008：快捷键帮助（只读展示，关闭由 data-close-dialog 统一处理）。
+  showShortcuts(): void;
   resolveConflict(message: string): Promise<"reload" | "copy" | "cancel">;
   toast(message: string): void;
 }
@@ -178,6 +217,94 @@ export function createDialogs(els: Elements): Dialogs {
         els.workspaceSetupCancel.addEventListener("click", onCancel);
         els.workspaceSetupDialog.addEventListener("close", onCancel, { once: true });
         els.workspaceSetupDialog.showModal();
+      });
+    },
+
+    showShortcuts() {
+      if (!els.shortcutDialog.open) els.shortcutDialog.showModal();
+    },
+
+    promptText(options) {
+      els.textPromptTitle.textContent = options.title;
+      els.textPromptLabel.textContent = options.label;
+      els.textPromptInput.value = options.value ?? "";
+      els.textPromptInput.placeholder = options.placeholder ?? "";
+      els.textPromptConfirm.textContent = options.confirmText ?? "确定";
+      els.textPromptError.hidden = true;
+      els.textPromptError.textContent = "";
+      const toggleOption = options.toggle;
+      els.textPromptToggleField.hidden = !toggleOption;
+      els.textPromptToggle.checked = toggleOption?.checked ?? false;
+      els.textPromptToggleLabel.textContent = toggleOption?.label ?? "";
+      const refreshHint = () => {
+        const hint = toggleOption?.describe?.(els.textPromptInput.value.trim()) ?? "";
+        els.textPromptHint.textContent = hint;
+        els.textPromptHint.hidden = !hint;
+      };
+      refreshHint();
+      els.textPromptInput.addEventListener("input", refreshHint);
+
+      return new Promise((resolve) => {
+        const onSubmit = (event: SubmitEvent) => {
+          event.preventDefault();
+          const value = els.textPromptInput.value.trim();
+          const problem = options.validate ? options.validate(value) : value ? null : "名称不能为空。";
+          if (problem) {
+            els.textPromptError.textContent = problem;
+            els.textPromptError.hidden = false;
+            els.textPromptInput.focus();
+            return;
+          }
+          const toggle = !els.textPromptToggleField.hidden && els.textPromptToggle.checked;
+          cleanup();
+          closeDialog(els.textPromptDialog);
+          resolve({ value, toggle });
+        };
+        const onClose = () => {
+          cleanup();
+          resolve(null);
+        };
+        const cleanup = () => {
+          els.textPromptForm.removeEventListener("submit", onSubmit);
+          els.textPromptDialog.removeEventListener("close", onClose);
+          els.textPromptInput.removeEventListener("input", refreshHint);
+        };
+
+        els.textPromptForm.addEventListener("submit", onSubmit);
+        els.textPromptDialog.addEventListener("close", onClose, { once: true });
+        els.textPromptDialog.showModal();
+        els.textPromptInput.focus();
+        els.textPromptInput.select();
+      });
+    },
+
+    chooseOption(options) {
+      els.choiceTitle.textContent = options.title;
+      els.choiceLabel.textContent = options.label;
+      els.choiceSelect.replaceChildren(...options.options.map((item) => new Option(item.label, item.value)));
+      els.choiceSelect.value = options.value ?? options.options[0]?.value ?? "";
+
+      return new Promise((resolve) => {
+        const onSubmit = (event: SubmitEvent) => {
+          event.preventDefault();
+          const value = els.choiceSelect.value;
+          cleanup();
+          closeDialog(els.choiceDialog);
+          resolve(value);
+        };
+        const onClose = () => {
+          cleanup();
+          resolve(null);
+        };
+        const cleanup = () => {
+          els.choiceForm.removeEventListener("submit", onSubmit);
+          els.choiceDialog.removeEventListener("close", onClose);
+        };
+
+        els.choiceForm.addEventListener("submit", onSubmit);
+        els.choiceDialog.addEventListener("close", onClose, { once: true });
+        els.choiceDialog.showModal();
+        els.choiceSelect.focus();
       });
     },
 

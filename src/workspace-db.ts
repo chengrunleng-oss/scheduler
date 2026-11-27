@@ -1,4 +1,5 @@
 import { createId, normalizeDate } from "./domain.js";
+import { listAttachmentFolderPaths } from "./attachment-tree.js";
 import { loadStateFromStorage, saveStateToStorage } from "./storage.js";
 import type { AppState, AttachmentKind, AttachmentMeta, Task, WorkLog } from "./types.js";
 import { MAX_ATTACHMENT_BYTES, type StorageEstimate, type WorkspaceBackend, type WorkspaceConflictTarget, type WorkspaceLoadResult, type WorkspaceSnapshot, type WorkLogInput } from "./workspace-backend.js";
@@ -108,6 +109,14 @@ export class LegacyBrowserImportReader implements WorkspaceBackend {
     await transactionDone(transaction);
   }
 
+  async setWorkLogFixed(_id: string, _fixed: boolean): Promise<WorkLog> {
+    throw new Error("旧浏览器数据仅供迁移，请在本地工作区中管理记录版本。");
+  }
+
+  async purgeWorkLog(_id: string): Promise<void> {
+    throw new Error("旧浏览器数据仅供迁移，请在本地工作区中管理记录版本。");
+  }
+
   // TEST-V08-024：旧浏览器数据迁移源的记录改期，供界面统一调用。
   async changeWorkLogDate(id: string, workDate: string, now = Date.now()): Promise<WorkLog> {
     this.assertAvailable();
@@ -195,6 +204,32 @@ export class LegacyBrowserImportReader implements WorkspaceBackend {
 
   async saveConflictCopy(_target: WorkspaceConflictTarget, _content: Blob): Promise<string> {
     throw new Error("浏览器存储不需要创建本地文件冲突副本。");
+  }
+
+  // TEST-V10-020：旧浏览器存储只有扁平附件（没有 attachmentFolders），目录清单只能从 meta.folder 推导；
+  // 空目录无法持久化，目录改写操作见下方几个方法（显式不支持）。
+  async listAttachmentFolders(taskId: string): Promise<string[]> {
+    return listAttachmentFolderPaths(undefined, await this.listAttachments(taskId));
+  }
+
+  async createAttachmentFolder(_taskId: string, _path: string): Promise<string> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  }
+
+  async renameAttachmentFolder(_taskId: string, _path: string, _name: string): Promise<string> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  }
+
+  async moveAttachmentFolder(_taskId: string, _path: string, _targetFolder: string): Promise<string> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  }
+
+  async moveAttachment(_id: string, _targetFolder: string): Promise<void> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
+  }
+
+  async deleteAttachmentFolder(_taskId: string, _path: string): Promise<string[]> {
+    throw new Error("旧浏览器数据读取不支持附件文件夹管理。");
   }
 
   async estimateStorage(): Promise<StorageEstimate> {
@@ -290,6 +325,8 @@ export function detectAttachmentKind(name: string, type: string): AttachmentKind
   const extension = name.split(".").pop()?.toLowerCase() ?? "";
   if (type === "image/svg+xml" || extension === "svg" || type === "text/html" || ["html", "htm"].includes(extension)) return "text";
   if (type.startsWith("image/")) return "image";
+  // TEST-V08-032：视频附件（mp4/webm/ogg）作为可预览播放的 video 类型。
+  if (type.startsWith("video/") || ["mp4", "webm", "ogg", "ogv"].includes(extension)) return "video";
   if (type === "application/pdf" || extension === "pdf") return "pdf";
   if (type.startsWith("text/") || ["md", "markdown", "txt", "json", "csv", "log"].includes(extension)) return "text";
   if (["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp"].includes(extension)) return "office";

@@ -1,24 +1,26 @@
+/* TEST-V10-024：宽屏三轨布局里面板是 grid 项（relative/static），必须清掉基础 fixed 规则留下的 top: 64px，
+   否则整块下移 64px——上方露出 64px 空白、底部被顶出视口 64px。 */
 @media (min-width: 1340px) {
   /* TEST-V08-012：宽屏始终保留第三轨，打开工作区时轨道平滑展开而不是瞬间跳变。 */
-  .app-shell { grid-template-columns: var(--sidebar-width) minmax(0, 1fr) 0px; transition: grid-template-columns 190ms ease; }
-  .app-shell.workspace-open { grid-template-columns: var(--sidebar-width) minmax(500px, 1fr) clamp(480px, var(--workspace-width, 620px), 680px); }
-  .app-shell.workspace-open .sidebar { width: var(--sidebar-width); }
-  .app-shell.workspace-open .detail-panel { position: static; z-index: auto; grid-column: 3; width: 100%; height: 100dvh; border-top: 0; box-shadow: none; transform: none; transition: none; overflow: hidden; animation: workspace-panel-in 190ms ease; }
-  /* TEST-V08-012：工作区打开后保留表头行，改为与两行任务卡对齐的双行表头。 */
-  .app-shell.workspace-open .list-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title actions actions" "meta priority date"; gap: 5px 8px; align-content: center; min-height: 56px; padding: 0 10px; }
-  .app-shell.workspace-open .list-head > span:nth-child(1) { grid-area: title; }
-  .app-shell.workspace-open .list-head > span:nth-child(2) { grid-area: priority; }
-  .app-shell.workspace-open .list-head > span:nth-child(3) { grid-area: date; }
-  .app-shell.workspace-open .list-head > span:nth-child(4) { grid-area: actions; justify-self: end; }
-  .app-shell.workspace-open .task-item { min-height: 84px; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title actions actions" "meta priority date"; gap: 5px 8px; padding-block: 8px; }
-  .app-shell.workspace-open .task-main { display: contents; }
-  .app-shell.workspace-open .task-title-line { grid-area: title; min-height: 40px; }
-  .app-shell.workspace-open .task-title-line strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .app-shell { grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns 190ms ease; }
+  .app-shell.workspace-open { grid-template-columns: minmax(var(--board-min, 420px), 1fr) clamp(var(--workspace-min, 360px), var(--workspace-width, 620px), var(--workspace-max, 680px)); }
+  .app-shell.workspace-open .detail-panel { position: relative; z-index: auto; grid-column: 2; width: 100%; height: 100dvh; border-top: 0; inset: auto; box-shadow: none; transform: none; transition: none; overflow: hidden; animation: workspace-panel-in 190ms ease; }
+  /* TEST-V08-012：工作区打开后保留单行表头标题行（不换行，避免「操作/优先级/截止日期」折行）。
+     TEST-V10-025：表头与任务行共用同一套列模板（基础规则已是 var(--task-columns)）与弹性列间距——
+     原来表头是 minmax(0,1fr) auto auto auto、行也是 auto auto auto，但两侧内容不同
+     （表头是 24/36/48px 文字，行是 40/104/175px 控件），于是同一行里表头「优先级/截止日期」
+     和药丸、日期各在各的位置，行与行之间也会左右跳。 */
+  .app-shell.workspace-open .list-head,
+  .app-shell.workspace-open .task-item { gap: 5px var(--task-gap, 14px); }
+  .app-shell.workspace-open .list-head { min-height: 36px; }
+  .app-shell.workspace-open .list-head > span:nth-child(4) { justify-self: end; }
+  .app-shell.workspace-open .list-head > span { white-space: nowrap; }
+  /* TEST-V10-010：工作区展开后任务项保持单行（不再拆分「操作」到第二行）。 */
+  .app-shell.workspace-open .task-item { padding-block: 6px; }
+  .app-shell.workspace-open .task-title-line strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell.workspace-open .task-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-shell.workspace-open .task-item.is-draggable .task-title-line { cursor: grab; touch-action: pan-y; }
-  .app-shell.workspace-open .task-meta { grid-area: meta; overflow: hidden; margin: 0 0 0 40px; text-overflow: ellipsis; white-space: nowrap; }
-  .app-shell.workspace-open .priority { grid-area: priority; }
-  .app-shell.workspace-open .task-item time { grid-area: date; margin-left: 0; white-space: nowrap; }
-  .app-shell.workspace-open .task-actions { grid-area: actions; width: max-content; align-self: start; justify-content: flex-end; margin-left: 0; flex-wrap: nowrap; }
+  .app-shell.workspace-open .task-actions { justify-content: flex-end; flex-wrap: nowrap; }
 }
 
 @keyframes workspace-panel-in {
@@ -26,7 +28,25 @@
   to { opacity: 1; }
 }
 
+/* TEST-V10-026：任务区被压窄后（拖宽工作区面板，或窗口本身就窄），
+   四列单行会把标题列挤到只剩几十像素——用户实测 366px 的任务行里标题只剩约 39px，
+   而右侧仍是 优先级 40 + 截止日期 64 + 操作 130 + 间隙 ≈ 258px。
+   标题是主要信息，因此任务区内容宽度不足 470px 时换成两行排版：
+   第一行标题独占整行（只剩拖拽手柄的 40px），第二行「优先级 + 截止日期 + 操作按钮」。
+   阈值 470px 的来历：单行需要 右侧三列(3 按钮 234 / 逾期 319) + 三个弹性间隙(≥24)，
+   留出 180px 以上标题宽度即需 ≥470px；工作区打开到 620/680 面板（任务区内容 508/488）仍是单行，
+   不会退回 TEST-V10-010 修掉的「打开工作区就折两行」。 */
+@container task-board (max-width: 470px) {
+  .list-head { display: none; }
+  .task-item { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "main main main" "priority date actions"; gap: 8px 10px; }
+  .task-main { grid-area: main; }
+  .priority { grid-area: priority; }
+  .task-item time { grid-area: date; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task-actions { grid-area: actions; justify-content: flex-end; margin-left: 0; flex-wrap: nowrap; }
+}
+
 /* TEST-V08-022：组件级放大。长期描述/每日记录/历史记录各自的全屏阅读层。 */
+.editor-section.zoom-overlay .workspace-section-body { display: contents; }
 .editor-section.zoom-overlay,
 .worklog-history-section.zoom-overlay {
   position: fixed;
@@ -36,50 +56,116 @@
   flex-direction: column;
   gap: 14px;
   background: var(--bg);
-  /* TEST-V08-025：内容居中阅读（最大约 1120px 行宽），避免全屏下超长行。 */
-  padding: 18px max(26px, calc((100vw - 1120px) / 2)) 26px;
+  /* TEST-V08-025：内容居中阅读（最大约 1120px 行宽），避免全屏下超长行。
+     TEST-V10-017：行宽改为 --zoom-doc-width，可由左右边界拖拽调节。 */
+  padding: 18px max(26px, calc((100vw - var(--zoom-doc-width, 1120px)) / 2)) 26px;
   overflow-y: auto;
 }
-.zoom-overlay .markdown-editor { flex: 1 1 auto; min-height: 60dvh; }
+/* TEST-V08-046：放大视图占满视口，去掉便利贴的外边距/边框/圆角（保留文档表面背景）。 */
+.editor-section.zoom-overlay,
+.worklog-history-section.zoom-overlay {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+/* TEST-V08-028：放大层编辑器撑满剩余高度，源码/预览窗格各自内滚，长文档可完整滚动查看。 */
+/* TEST-V08-035：工作区三个区块标题栏吸顶，滚动浏览长文档时标题与操作按钮始终可见。 */
+.worklog-panel .workspace-section-heading,
+.zoom-overlay .workspace-section-heading {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  border-bottom: 1px solid var(--line);
+  margin: 0 -2px 2px;
+  padding: 6px 2px;
+}
+.worklog-panel .workspace-section-heading { background: var(--doc-surface); }
+.zoom-overlay .workspace-section-heading { background: var(--doc-surface); }
+
+/* TEST-V08-037：历史记录日期表头随滚动吸顶，贴在区块标题栏下方，多条记录逐条顶替。 */
+.worklog-panel { --sticky-heading-height: 53px; }
+/* TEST-V10-034：记录行不再就地展开，吸顶日期表头与展开动画随之作废。 */
+.worklog-history-section.zoom-overlay { --sticky-heading-height: 0px; }
+
+/* TEST-V08-030：区块表头整条可点折叠（交互元素除外）。 */
+.section-heading-toggleable { cursor: pointer; }
+.section-heading-toggleable:hover { color: var(--teal); }
+.section-heading-toggleable button, .section-heading-toggleable label, .section-heading-toggleable input { cursor: auto; }
+
+.zoom-overlay .markdown-editor { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.zoom-overlay .markdown-editor .markdown-shell { flex: 1 1 auto; min-height: 0; }
+.zoom-overlay .markdown-fallback { min-height: 0; }
+/* TEST-V08-034：放大后源码区自动铺展到窗口底部，禁用手动 resize（退出放大恢复）。 */
+.zoom-overlay .markdown-source { min-height: 0; resize: none; height: auto !important; }
 .zoom-overlay .worklog-history { flex: 1 1 auto; min-height: 0; }
-/* TEST-V08-025：放大视图必须完整展示历史内容，覆盖展开态 420px 上限与内滚动。 */
-.zoom-overlay .worklog-history-item.expanded .history-content { max-height: none; overflow: visible; }
 .zoom-overlay .workspace-section-heading { font-size: 16px; }
 .zoom-overlay .markdown-editor .editor,
-.zoom-overlay .markdown-source,
-.zoom-overlay .history-content {
+.zoom-overlay .markdown-source {
   font-size: 16.5px;
   line-height: 1.75;
 }
 .section-zoom[aria-pressed="true"] { color: var(--teal); border-color: var(--line-strong); background: var(--teal-soft); }
+
+/* TEST-V10-017：放大视图左右边界可拖拽调宽，文档列始终居中。 */
+.zoom-edge-handle {
+  position: fixed;
+  z-index: 63;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  cursor: col-resize;
+  touch-action: none;
+  display: none;
+}
+:root[data-zoom-active="true"] .zoom-edge-handle { display: block; }
+.zoom-edge-handle::after { position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; background: color-mix(in srgb, var(--line-strong) 88%, transparent); content: ""; }
+.zoom-edge-handle:hover, .zoom-edge-handle:focus-visible { background: color-mix(in srgb, var(--teal) 10%, transparent); }
+.zoom-edge-handle:hover::after, .zoom-edge-handle:focus-visible::after { background: var(--teal); }
+.zoom-edge-handle.left { left: calc(max(26px, (100vw - var(--zoom-doc-width, 1120px)) / 2) - 7px); }
+.zoom-edge-handle.right { left: calc(100vw - max(26px, (100vw - var(--zoom-doc-width, 1120px)) / 2) - 7px); }
+@media (max-width: 880px) {
+  .zoom-edge-handle { display: none !important; }
+}
+.section-history-expand[aria-pressed="true"] { color: var(--teal); border-color: var(--line-strong); background: var(--teal-soft); }
 .section-zoom-icon { display: inline-flex; }
 
-/* TEST-V08-026：历史记录放大视图改为“左侧日期目录 + 右侧记录列表”布局。 */
+/* TEST-V08-026：记录列表放大视图改为“左侧日期目录 + 右侧记录列表”布局。
+   TEST-V10-034：多了一行「新建记录 / 补记日期」工具条，跨两列排在最前面。 */
 .worklog-history-section.zoom-overlay {
   display: grid;
   grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
   gap: 6px 18px;
 }
 .worklog-history-section.zoom-overlay .workspace-section-heading { grid-column: 1 / -1; }
+.worklog-history-section.zoom-overlay .records-create { grid-column: 1 / -1; }
 .worklog-history-section.zoom-overlay .history-zoom-toc {
   grid-column: 1;
-  grid-row: 2 / -1;
-  position: sticky;
-  top: 0;
+  grid-row: 3 / -1;
+  /* TEST-V08-041：TOC 不吸顶——它独占标题头下方的网格列，长列表时自身内滚，
+     日期条目永远不会滑进吸顶标题头下面。 */
   align-self: start;
   max-height: calc(100dvh - 150px);
   overflow-y: auto;
+  background: var(--doc-surface);
   border-right: 1px solid var(--line);
   padding-right: 12px;
 }
-.worklog-history-section.zoom-overlay .worklog-undo { grid-column: 2; grid-row: 2; align-self: start; }
-.worklog-history-section.zoom-overlay .worklog-history { grid-column: 2; grid-row: 3; align-self: start; }
+.worklog-history-section.zoom-overlay .worklog-undo { grid-column: 2; grid-row: 3; align-self: start; }
+.worklog-history-section.zoom-overlay .worklog-history {
+  grid-column: 2;
+  grid-row: 4;
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+  /* TEST-V08-043：条目行按内容高度排列、不拉伸分摊列表剩余空间，折叠全部条目后不再出现大间隙。 */
+  align-content: start;
+}
 @media (max-width: 880px) {
   .worklog-history-section.zoom-overlay { grid-template-columns: 1fr; }
   .worklog-history-section.zoom-overlay .history-zoom-toc {
     grid-column: 1;
-    grid-row: 2;
+    grid-row: 3;
     position: static;
     flex-direction: row;
     flex-wrap: wrap;
@@ -89,60 +175,80 @@
     border-bottom: 1px solid var(--line);
     padding: 0 0 8px;
   }
-  .worklog-history-section.zoom-overlay .worklog-undo { grid-column: 1; grid-row: 3; }
-  .worklog-history-section.zoom-overlay .worklog-history { grid-column: 1; grid-row: 4; }
+  .worklog-history-section.zoom-overlay .worklog-undo { grid-column: 1; grid-row: 4; }
+  .worklog-history-section.zoom-overlay .worklog-history { grid-column: 1; grid-row: 5; }
 }
 
-/* TEST-V08-024：历史记录展开/折叠的高度动画。 */
-.history-content-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 220ms ease; }
-.worklog-history-item.expanded .history-content-wrap { grid-template-rows: 1fr; }
-.history-content-wrap > .history-content { min-height: 0; overflow: hidden; margin: 0; }
-.worklog-history-item.expanded .history-content { max-height: 420px; overflow-y: auto; padding: 10px 12px; }
+/* TEST-V10-034：记录行不再就地展开渲染 md（编译稿由右侧窗格承载），展开动画与旋转箭头作废。 */
 .worklog-history-item .history-date { display: flex; align-items: center; gap: 6px; }
-.worklog-history-item .history-date .lucide-icon { transition: transform 220ms ease; }
-.worklog-history-item.expanded .history-date .lucide-icon { transform: rotate(180deg); }
+
+/* TEST-V10-034：工作区面板/全屏下宽度不足时，记录列表与当前记录改为上下两段，
+   列表变成横向日期条（与放大视图窄屏目录同一套思路）。阈值与 JS 常量 WORKLOG_PANES_STACKED_MAX 对齐。 */
+@container worklog-workbench (max-width: 520px) {
+  .worklog-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  /* TEST-V10-040：折叠「当前记录」后它只应占一条标题栏（小标签），剩余高度交还给记录列表，
+     而不是留一大块空白卡片。 */
+  .worklog-workbench:has(> .record-section.section-collapsed) { grid-template-rows: minmax(0, 1fr) auto; }
+  .worklog-records { grid-template-rows: auto auto auto; }
+  .worklog-history { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+  .worklog-history-item { flex: 0 0 auto; }
+  .worklog-history-head { grid-template-columns: auto auto; }
+  .history-summary, .history-actions { display: none; }
+}
+
+/* TEST-V10-042：移动端排版修复。
+   ① 文件夹标题一律单行省略——之前 390px 下标题被按钮挤成 1 字 1 行（「工/作」竖排）；
+   ② 次要的「新建任务 / 新建子文件夹」收进「…」菜单，标题拿回宽度；
+   ③ 任务行动作按钮收到 32px、间距 4px，行高从 134px 降下来；
+   ④ 拖动提示在窄屏没有意义，隐藏。 */
+@media (max-width: 880px) {
+  .tree-group-heading strong { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree-group-heading .group-count { margin-left: 4px; flex: 0 0 auto; }
+  .group-heading .group-actions { flex: 0 0 auto; }
+  .board-toolbar .mode-hint { display: none; }
+  .task-actions .icon-button { width: 32px; height: 32px; }
+  .task-actions { gap: 4px; }
+}
+@media (max-width: 520px) {
+  .group-actions .create-task-action,
+  .group-actions .create-folder-action { display: none; }
+  .tree-group-heading { gap: 4px; padding: 5px 6px; }
+  .task-actions .icon-button { width: 30px; height: 30px; }
+}
 
 @media (min-width: 881px) and (max-width: 1179px) {
   .app-shell.workspace-open .workspace { display: none; }
-  .app-shell.workspace-open .detail-panel { position: static; z-index: auto; grid-column: 2; width: 100%; height: 100dvh; border-top: 0; box-shadow: none; transform: none; transition: none; }
+  .app-shell.workspace-open .detail-panel { position: static; z-index: auto; grid-column: 1; width: 100%; height: 100dvh; border-top: 0; inset: auto; box-shadow: none; transform: none; transition: none; }
   .app-shell.workspace-open .detail-resizer { display: none; }
 }
 
 /* TEST-V08-017：1180-1339 同样使用三轨布局并允许拖拽分界调节工作区宽度（图标导航留出空间）。 */
 @media (min-width: 1180px) and (max-width: 1339px) {
-  .app-shell { grid-template-columns: var(--sidebar-width) minmax(0, 1fr) 0px; transition: grid-template-columns 190ms ease; }
-  .app-shell.workspace-open { grid-template-columns: var(--sidebar-width) minmax(420px, 1fr) clamp(560px, var(--workspace-width, 620px), 680px); }
-  .app-shell.workspace-open .sidebar { width: var(--sidebar-width); }
-  .app-shell.workspace-open .detail-panel { position: static; z-index: auto; grid-column: 3; width: 100%; height: 100dvh; border-top: 0; box-shadow: none; transform: none; transition: none; overflow: hidden; animation: workspace-panel-in 190ms ease; }
+  .app-shell { grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns 190ms ease; }
+  .app-shell.workspace-open { grid-template-columns: minmax(var(--board-min, 420px), 1fr) clamp(var(--workspace-min, 360px), var(--workspace-width, 620px), var(--workspace-max, 680px)); }
+  .app-shell.workspace-open .detail-panel { position: relative; z-index: auto; grid-column: 2; width: 100%; height: 100dvh; border-top: 0; inset: auto; box-shadow: none; transform: none; transition: none; overflow: hidden; animation: workspace-panel-in 190ms ease; }
 }
 
 @media (max-width: 1339px) {
-  :root { --sidebar-width: 72px; --task-columns: minmax(0, 1fr) 64px 112px minmax(176px, max-content); }
-  .app-shell { grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
-  .sidebar { width: var(--sidebar-width); overflow-x: hidden; }
-  .brand { grid-template-columns: 40px; justify-content: center; padding-inline: 16px; }
-  .brand-copy, .sidebar-create span, .folder-section, .defaults-section, .overview-section { display: none; }
-  .sidebar-create { padding-inline: 16px; }
-  .sidebar-create .button { width: 40px; padding: 0; }
-  .board-toolbar { align-items: stretch; flex-direction: column; }
+  /* TEST-V10-025：不再按断点硬改列宽——原来的 64/112/176 与 56/92/136 里，
+     操作列的下限小于四个按钮的实际宽度（175），截止日期列的下限又大于短文案，
+     窄屏和宽屏都被列内死白吃掉标题宽度。现在统一用内容真实宽度 + 随条目宽度弹性伸缩的列间距。 */
+  .board-toolbar { align-items: stretch; flex-direction: column; gap: 10px; }
+  .board-toolbar .search-wrap { max-width: none; flex: 0 0 auto; }
+  .board-toolbar .status-segments { margin-left: 0; }
   .search-wrap { width: 100%; }
   .view-segments { overflow-x: auto; }
   .view-segments .segment { flex: 1 0 auto; }
 }
 
 @media (max-width: 880px) {
-  :root { --sidebar-width: 232px; --task-columns: minmax(0, 1fr) 56px 92px minmax(136px, max-content); }
   .app-shell { display: block; }
   .app-shell.workspace-open .workspace { visibility: hidden; }
-  .sidebar { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(320px, 88vw); overflow-y: auto; box-shadow: var(--shadow); transform: translateX(-102%); transition-property: transform; }
-  .sidebar.is-open { transform: translateX(0); }
-  .sidebar .brand { grid-template-columns: 38px minmax(0, 1fr) 40px; justify-content: initial; padding-inline: 14px; }
-  .sidebar .brand-copy, .sidebar .folder-section, .sidebar .defaults-section, .sidebar .overview-section { display: block; }
-  .sidebar .sidebar-create { padding-inline: 14px; }
-  .sidebar .sidebar-create .button { width: 100%; padding-inline: 13px; }
-  .sidebar .sidebar-create span { display: inline; }
-  .icon-button.sidebar-close, .icon-button.nav-toggle { display: inline-grid; }
-  .workspace { width: 100%; height: 100dvh; }
+  /* TEST-V10-028：≤880px 时文件夹树改为从左侧滑出的覆盖层（列布局在小屏放不下）。 */
+  .workspace, .workspace.folder-panel-collapsed { grid-template-columns: minmax(0, 1fr); grid-template-areas: "topbar" "board"; width: 100%; height: 100dvh; }
+  .folder-panel, .workspace.folder-panel-collapsed .folder-panel { position: fixed; z-index: 39; top: 0; bottom: 0; left: 0; display: grid; align-content: start; width: min(320px, 88vw); overflow-y: auto; background: var(--surface); box-shadow: var(--shadow); transform: translateX(-102%); }
+  /* 打开态必须同时覆盖「折叠列」那条更高特异性的规则，否则从桌面折叠后切到手机就打不开。 */
+  .folder-panel.is-open, .workspace.folder-panel-collapsed .folder-panel.is-open { transform: translateX(0); }
   .filterbar { align-items: flex-start; flex-direction: column; }
   .status-segments { max-width: 100%; overflow-x: auto; }
   .mode-hint { padding-left: 2px; }
@@ -157,7 +263,6 @@
   .topbar-actions { gap: 3px; }
   .folder-row { grid-template-columns: 44px minmax(0, 1fr); }
   .folder-toggle-spacer { width: 44px; height: 44px; }
-  .theme-control { display: none; }
   .board { padding: 10px; }
   .segment { min-height: 38px; }
   .group-actions { gap: 0 !important; }
@@ -165,11 +270,14 @@
   .tree-container .tree-container { margin-left: 7px; }
   .priority-divider { margin-left: -4px; }
   .task-item { padding: 10px 8px; }
+  /* TEST-V10-026：下面这段两行排版与上面的 @container task-board (max-width: 470px) 相同，
+     手机端保留一份是为了在浏览器不支持容器查询时（虽然 color-mix/100dvh 已经把门槛提到更高）
+     仍然拿到正确排版；两处数值必须保持一致。 */
   .list-head { display: none; }
-  .task-item { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main priority" "date actions"; gap: 8px 10px; }
+  .task-item { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "main main main" "priority date actions"; gap: 8px 10px; }
   .task-main { grid-area: main; }
   .priority { grid-area: priority; }
-  .task-item time { grid-area: date; margin-left: 40px; align-self: center; }
+  .task-item time { grid-area: date; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .task-actions { grid-area: actions; justify-content: flex-end; margin-left: 0; flex-wrap: nowrap; }
   .task-actions .icon-button { flex-basis: 44px; }
   .detail-close { width: var(--hit-target); min-width: var(--hit-target); flex-basis: var(--hit-target); }
@@ -182,16 +290,46 @@
   .detail-resizer { display: none; }
   .detail-actions, .modal-actions { align-items: stretch; flex-direction: column-reverse; }
   .detail-actions .button, .modal-actions .button { width: 100%; }
-  .folder-actions { display: flex; }
   .root-create-actions { align-items: stretch; flex-direction: column; }
   .root-create-button { width: 100%; }
   .worklog-panel, .attachments-panel { padding-inline: 12px; }
-  .markdown-fallback, .markdown-fallback.preview-mode { grid-template-columns: 1fr; }
-  .markdown-fallback .markdown-preview { display: none; }
-  .markdown-fallback.preview-mode .markdown-source { display: none; border-right: 0; }
-  .markdown-fallback.preview-mode .markdown-preview { display: block; }
+  /* TEST-V10-034：源码/编译稿两块都保留（上下分栏），窄屏只隐藏拖拽分隔条（手指拖不精确）。 */
+  .markdown-fallback, .markdown-fallback.preview-mode { grid-template-columns: minmax(0, 1fr); }
+  .markdown-fallback.preview-mode { grid-template-rows: minmax(0, var(--md-source-ratio, 50%)) 12px minmax(0, 1fr); }
+  .markdown-fallback .markdown-splitter { display: none; }
   .markdown-source { border-right: 0; border-bottom: 1px solid var(--line); }
+  /* TEST-V10-032：≤560px 面板本身就是整屏浮层，全屏开关没有增量价值，隐藏它。 */
+  .detail-fullscreen { display: none; }
   .attachment-toolbar { align-items: stretch; flex-direction: column; }
   .attachment-row { grid-template-columns: 1fr; }
+  /* TEST-V10-020：窄屏下目录行与文件行一样单列，操作按钮靠右。 */
+  .attachment-folder-row { grid-template-columns: 1fr; }
+  .attachment-folder-row .attachment-info { flex-wrap: wrap; min-width: 0; }
+  .attachment-folder-row .attachment-actions { justify-content: flex-end; }
   .attachment-actions { justify-content: flex-end; }
+}
+
+/* TEST-V10-032：任务工作区全屏。会话内状态（类挂在 #appShell 上，不写入偏好）：
+   面板铺满视口，侧栏与任务区让位；分隔条隐藏（--workspace-width 原样保留，退出后宽度不变）。
+   规则放在所有断点之后，靠同级更高优先级（.app-shell.workspace-full …）覆盖各断点的面板定位。 */
+.app-shell.workspace-full .sidebar,
+.app-shell.workspace-full .workspace { visibility: hidden; }
+.app-shell.workspace-full .detail-panel {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  border: 0;
+  border-top: 0;
+  border-left: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+.app-shell.workspace-full .detail-resizer { display: none; }
+/* 窄屏（≤560px）面板本来就是整屏浮层，全屏按钮不显示；这里保留同一条定位以防窗口缩到手机上时状态残留。 */
+@media (max-width: 560px) {
+  .app-shell.workspace-full .detail-panel { top: 0; right: auto; bottom: auto; left: 0; transform: none; }
 }

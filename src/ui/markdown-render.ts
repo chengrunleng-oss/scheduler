@@ -1,13 +1,32 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
+import type { AttachmentMeta, WorkLog } from "../types.js";
 import type { WorkspaceBackend } from "../workspace-backend.js";
+import { transformOutsideCodeFences } from "./markdown-fences.js";
+import { registerMarkdownMath } from "./markdown-math.js";
+import { containsMermaid, renderMermaidDiagrams } from "./markdown-mermaid.js";
 
 // Markdown 渲染层：marked 解析 + DOMPurify 消毒 + attachment: 引用解析。
 // attachment: 引用在进入 marked 之前先改写为带 data-* 标记的占位 HTML（原样
 // scheme 会被 DOMPurify 当作非法 URI 剔除），渲染后再按附件 ID 解析为对象 URL。
+// TEST-V10-035：解析前注册数学扩展（$...$ / $$...$$ → Temml 原生 MathML）。
+
+registerMarkdownMath();
+
+// MathML 的运算符间距依赖 form 属性（\sin、\lim 等前缀算符），DOMPurify 默认会剔除它。
+const SANITIZE_OPTIONS = { ADD_ATTR: ["form"] };
 
 export function renderPlainMarkdown(markdown: string): string {
-  return DOMPurify.sanitize(marked.parse(prepareAttachmentReferences(prepareLegacyReferences(markdown)), { async: false }) as string);
+  return DOMPurify.sanitize(
+    marked.parse(prepareAttachmentReferences(prepareLegacyReferences(markdown)), { async: false }) as string,
+    SANITIZE_OPTIONS,
+  );
+}
+
+// TEST-V10-036：Mermaid 图在消毒之后注入（SVG 的 inline style / foreignObject 过不了 DOMPurify 白名单）。
+async function applyMermaid(html: string): Promise<string> {
+  if (!containsMermaid(html)) return html;
+  return renderMermaidDiagrams(html);
 }
 
 export interface MarkdownRenderer {
@@ -15,17 +34,34 @@ export interface MarkdownRenderer {
   release(): void;
 }
 
-export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string | null): MarkdownRenderer {
+export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string | null, record: WorkLog | null = null): MarkdownRenderer {
   const urls = new Map<string, string>();
+  // TEST-V08-032：附件类型缓存，视频附件渲染为内嵌播放器。
+  let metaCache: AttachmentMeta[] | null = null;
+
+  async function listMetas(): Promise<AttachmentMeta[]> {
+    if (!metaCache) metaCache = taskId ? await backend.listAttachments(taskId) : [];
+    return metaCache;
+  }
 
   async function resolveAttachment(id: string): Promise<string | null> {
     const cached = urls.get(id);
     if (cached) return cached;
-    const blob = await backend.readAttachment(id);
+    const blob = record && backend.readWorkLogAttachment
+      ? await backend.readWorkLogAttachment(record.id, id)
+      : await backend.readAttachment(record?.attachmentRefs?.[id] ?? id);
     if (!blob) { urls.delete(id); return null; }
     const url = URL.createObjectURL(blob);
     urls.set(id, url);
     return url;
+  }
+
+  async function resolveKind(id: string): Promise<AttachmentMeta["kind"] | null> {
+    if (record?.attachmentRefs?.[id]) {
+      const blob = await backend.readAttachment(record.attachmentRefs[id]!);
+      if (blob?.type.startsWith("video/")) return "video";
+    }
+    return (await listMetas()).find((meta) => meta.id === id)?.kind ?? null;
   }
 
   function placeholder(text: string): HTMLElement {
@@ -34,7 +70,7 @@ export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string
 
   return {
     async render(markdown: string): Promise<string> {
-      const html = renderPlainMarkdown(markdown);
+      const html = await applyMermaid(renderPlainMarkdown(markdown));
       if (!/data-attachment-(image|link)/.test(html)) return html;
       const template = document.createElement("template");
       template.innerHTML = html;
@@ -45,6 +81,16 @@ export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string
         const alt = image.getAttribute("alt") ?? "";
         const url = await resolveAttachment(id);
         if (!url) { image.replaceWith(placeholder(`图片“${alt || id}”已失效（附件可能已删除）`)); continue; }
+        if (await resolveKind(id) === "video") {
+          // 视频附件用图片语法引用时渲染为内嵌播放器。
+          const video = document.createElement("video");
+          video.src = url;
+          video.controls = true;
+          video.title = alt || id;
+          video.className = "attachment-video";
+          image.replaceWith(video);
+          continue;
+        }
         const element = image as HTMLImageElement;
         element.src = url;
         element.removeAttribute("data-attachment-image");
@@ -55,13 +101,24 @@ export function createMarkdownRenderer(backend: WorkspaceBackend, taskId: string
         const text = link.textContent ?? id;
         const url = await resolveAttachment(id);
         if (!url) { link.replaceWith(placeholder(`附件“${text}”已失效（附件可能已删除）`)); continue; }
+        if (await resolveKind(id) === "video") {
+          const video = document.createElement("video");
+          video.src = url;
+          video.controls = true;
+          video.title = text;
+          video.className = "attachment-video";
+          link.replaceWith(video);
+          continue;
+        }
         const anchor = link as HTMLAnchorElement;
         anchor.href = url;
         anchor.target = "_blank";
         anchor.rel = "noopener";
+        // TEST-V09-008：保留附件 id，供点击时把不可预览(office/binary)附件重定向到「打开任务文件夹」。
+        anchor.dataset.attachmentId = id;
         anchor.removeAttribute("data-attachment-link");
       }
-      return template.innerHTML;
+      return applyMermaid(template.innerHTML);
     },
     release() {
       for (const url of urls.values()) URL.revokeObjectURL(url);
@@ -90,10 +147,8 @@ export function prepareAttachmentReferences(markdown: string): string {
     }));
 }
 
-function transformOutsideCodeFences(markdown: string, transform: (text: string) => string): string {
-  const segments = markdown.split(/^```/gm);
-  return segments.map((segment, index) => (index % 2 === 1 ? segment : transform(segment))).join("```");
-}
+// TEST-V10-021：附件引用的「跳过围栏代码块」切分同时供重命名同步使用，避免改到代码块里的示例。
+export { transformOutsideCodeFences } from "./markdown-fences.js";
 
 export function attachmentImageMarkdown(name: string, id: string): string {
   return `![${name}](attachment:${id})`;

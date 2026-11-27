@@ -1,0 +1,62 @@
+.record-body { grid-template-rows: auto auto minmax(0, 1fr); }
+.record-version-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; border-bottom: 1px solid var(--doc-line); padding: 6px 0 8px; }
+.record-version-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--muted); font-size: 12px; }
+.record-version-state { color: var(--text); }
+.record-version-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.worklog-fixed-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.worklog-fixed-switch:hover { background: var(--surface-muted); }
+.worklog-fixed-switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.worklog-fixed-track { position: relative; flex: 0 0 auto; width: 32px; height: 20px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-muted); transition: background-color 140ms ease, border-color 140ms ease; }
+.worklog-fixed-thumb { position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: transform 140ms ease; }
+.worklog-fixed-switch[aria-checked="true"] .worklog-fixed-track { border-color: var(--teal); background: var(--teal); }
+.worklog-fixed-switch[aria-checked="true"] .worklog-fixed-thumb { transform: translateX(12px); background: var(--on-accent); }
+.worklog-fixed-switch[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  .worklog-fixed-track, .worklog-fixed-thumb { transition: none; }
+}
+.record-chain-root { opacity: .78; }
+.record-source { font-size: 12px; min-height: 28px; }
+.history-version { grid-column: 1 / -1; color: var(--muted); font-size: 11px; padding-block: 2px; }
+.worklog-history-item .history-actions { flex-wrap: wrap; }
+.worklog-records { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+.worklog-records .worklog-history { grid-row: 5; }
+.worklog-records .history-zoom-toc[hidden], .worklog-records .worklog-undo[hidden] { display: none; }
+.worklog-compare-dialog { width: min(1260px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--doc-line); border-radius: 14px; background: var(--doc-surface); color: var(--text); }
+.worklog-compare-card { display: grid; grid-template-rows: auto auto auto auto auto minmax(0, 1fr); gap: 12px; padding: 20px; height: min(860px, calc(100dvh - 36px)); box-sizing: border-box; }
+.worklog-compare-card .modal-head { margin: 0; }
+.worklog-compare-card h2 { margin: 0; font-size: 20px; }
+.worklog-compare-subtitle, .worklog-compare-relation { margin: 0; color: var(--muted); font-size: 12px; }
+.worklog-compare-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.worklog-compare-selector { flex: 1 1 240px; display: grid; gap: 5px; min-width: 0; font-size: 12px; }
+.worklog-compare-controls select { width: 100%; min-width: 0; max-width: 100%; border: 1px solid var(--doc-line); border-radius: 7px; background: var(--doc-surface); color: var(--text); padding: 8px; font: inherit; }
+.worklog-compare-controls > select { width: auto; }
+.worklog-compare-filter { display: flex; align-items: center; white-space: nowrap; gap: 5px; min-height: 34px; font-size: 12px; }
+.worklog-compare-metadata { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 12px; color: var(--muted); }
+.worklog-compare-body { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: auto; border: 1px solid var(--doc-line); border-radius: 8px; }
+.worklog-compare-column { min-width: 0; overflow-wrap: anywhere; }
+.worklog-compare-column + .worklog-compare-column { border-left: 1px solid var(--doc-line); }
+.worklog-compare-column > h3 { margin: 0; position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--doc-line); background: var(--doc-surface); padding: 10px 14px; font-size: 13px; }
+.worklog-compare-rendered { padding: 16px; font-size: 14px; line-height: 1.65; }
+.worklog-compare-rendered img, .worklog-compare-rendered video { max-width: 100%; height: auto; }
+.worklog-compare-rendered pre { overflow: auto; }
+.worklog-diff-block { border-left: 3px solid; padding-inline: 10px; border-radius: 3px; }
+.worklog-diff-block::before { content: attr(data-change); display: block; font: 11px/1.6 system-ui, sans-serif; opacity: .8; }
+table.worklog-diff-block::before { display: table-caption; caption-side: top; text-align: left; }
+.worklog-diff-block.added, .worklog-diff-line.added { background: color-mix(in srgb, #2f9e65 13%, transparent); border-color: #2f9e65; }
+.worklog-diff-block.removed, .worklog-diff-line.removed { background: color-mix(in srgb, #d05252 13%, transparent); border-color: #d05252; }
+.worklog-compare-source { padding-block: 8px; font: 12px/1.7 ui-monospace, Consolas, monospace; }
+.worklog-diff-line { min-height: 1.7em; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline: 12px; }
+.worklog-diff-line.placeholder { opacity: .45; background: var(--surface-muted); }
+@media (max-width: 700px) {
+  .worklog-compare-dialog { width: calc(100vw - 12px); max-height: calc(100dvh - 12px); }
+  .worklog-compare-card { padding: 12px; height: calc(100dvh - 16px); gap: 9px; }
+  .worklog-compare-body { grid-template-columns: minmax(0, 1fr); }
+  .worklog-compare-column + .worklog-compare-column { border-left: 0; border-top: 1px solid var(--doc-line); }
+  .worklog-compare-selector { flex-basis: 100%; }
+}
+@container worklog-workbench (max-width: 520px) {
+  .worklog-history-item .history-actions { display: flex; }
+  .worklog-history-item .history-version { display: block; }
+  .record-version-toolbar { align-items: start; }
+  .record-version-info { flex-basis: 100%; }
+}
